@@ -75,11 +75,19 @@ async function rpcUp() {
 /** Stop a previous fork (surfpool + mark keeper) and a previous fork-mode rescuer. Windows orphans them (D-203), so match by command line. */
 function stopFork() {
   if (process.platform === "win32") {
-    const ps = "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'surfpool(\\.exe)? start|mark-keeper\\.mts|cli\\.ts --mode fork' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }";
+    // Only the surfpool on OUR port (Agent A may run its own fork), our mark keeper and fork-mode rescuers.
+    const ps = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'surfpool(\\.exe)? start.*--port ${values.port}\\b|mark-keeper\\.mts|cli\\.ts --mode fork' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
     spawnSync("powershell", ["-NoProfile", "-Command", ps], { stdio: "ignore" });
   } else {
-    spawnSync("pkill", ["-f", "surfpool start|mark-keeper\\.mts|cli\\.ts --mode fork"], { stdio: "ignore" });
+    spawnSync("pkill", ["-f", `surfpool start.*--port ${values.port}\\b|mark-keeper\\.mts|cli\\.ts --mode fork`], { stdio: "ignore" });
   }
+}
+
+function stopStaleRescuers() {
+  if (process.platform === "win32") {
+    const ps = "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'cli\\.ts --mode fork' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }";
+    spawnSync("powershell", ["-NoProfile", "-Command", ps], { stdio: "ignore" });
+  } else spawnSync("pkill", ["-f", "cli\\.ts --mode fork"], { stdio: "ignore" });
 }
 
 /** Run one of the fork scripts to completion, streaming its output indented. */
@@ -141,6 +149,7 @@ const health = new HawkeyeHealthSource(client, [symbol]);
 
 // ------------------------------------------------------------------------------------------------ 4. rescuer
 say("starting the rescuer (fork mode, events on http://127.0.0.1:8787/events)");
+stopStaleRescuers(); // a rescuer left over from an interrupted run would hold :8787 and act on old twins
 const rescues: any[] = [];
 const rescuer: ChildProcess = spawn(process.execPath, [TSX_CLI, "src/cli.ts", "--mode", "fork", "--watchlist", join(ROOT, "rescuer", "data", "fork-watchlist.json"), "--preset", values.preset!], {
   cwd: join(ROOT, "rescuer"),
@@ -184,6 +193,7 @@ process.on("SIGINT", () => {
   stopRescuer();
   process.exit(130);
 });
+process.on("exit", stopRescuer); // also on a throw in steps 5–6 (spawnSync works inside exit handlers)
 for (let i = 0; i < 60 && !rescuerExited && !rescuerLog.some((l) => l.includes("events server")); i++) await sleep(500);
 if (rescuerExited || !rescuerLog.some((l) => l.includes("events server"))) throw new Error(`rescuer did not start (rescuer/data/fork/demo-rescuer.log):\n${rescuerLog.slice(-10).join("\n")}`);
 console.log(`  ${c.dim}rescuer up (pid ${rescuer.pid}, logs: rescuer/data/fork/demo-rescuer.log)${c.r}`);

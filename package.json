@@ -5,6 +5,6 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "setup": "bash scripts/setup.sh",
-    "demo": "corepack pnpm --filter @ripcord/rescuer demo"
+    "demo": "node rescuer/node_modules/tsx/dist/cli.mjs scripts/demo.mts"
   }
 }

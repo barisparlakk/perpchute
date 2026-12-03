@@ -57,14 +57,10 @@ export async function send(rpc: Rpc, ixs: Instruction[], w: ForkWallet, label: s
     )
   );
   const wire = getBase64EncodedWireTransaction(await signTransaction([w.keyPair], compileTransaction(msg)));
-  // Surfpool loads accounts from mainnet lazily; a rate-limited fetch can fail a simulation once ("Internal error", or a
-  // half-loaded account such as Ember's "Input mint mismatch"). Retry once before treating the failure as real (D-208).
+  // Surfpool can answer a simulate with an RPC "Internal error" when its lazy mainnet fetch times out: retry that
+  // transport failure once (D-208). A simulation that RAN and failed is never retried: it is the real answer.
   const simulate = () => rpc<any>("simulateTransaction", [wire, { encoding: "base64", commitment: "confirmed" }]);
-  let sim = await simulate().catch(() => null);
-  if (!sim || sim.value.err) {
-    await new Promise((r) => setTimeout(r, 1500));
-    sim = await simulate();
-  }
+  const sim = await simulate().catch(async () => (await new Promise((r) => setTimeout(r, 1500)), simulate()));
   if (sim.value.err) {
     const logs: string[] = sim.value.logs ?? [];
     if (process.env.FORK_SEND_LOGS) console.error(`--- ${label} simulation logs ---\n${logs.join("\n")}\n---`); // debug aid, fork only
