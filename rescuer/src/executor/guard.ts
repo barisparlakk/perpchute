@@ -221,3 +221,25 @@ export function guardErrorName(text: string): string | null {
   if (!m) return null;
   return GUARD_ERRORS[Number(m[1])] ?? null;
 }
+
+/** Guard constants.rs WINDOW_SLOTS: the rolling window for max_total_bps. */
+export const GUARD_WINDOW_SLOTS = 216_000n;
+
+/** bps already reduced in the current window at `slot` (rules::apply_window resets it after WINDOW_SLOTS). */
+export function windowUsedBps(slot: bigint, prot: Pick<ProtectionAccount, "windowStartSlot" | "windowReducedBps">): number {
+  return slot - prot.windowStartSlot >= GUARD_WINDOW_SLOTS ? 0 : prot.windowReducedBps;
+}
+
+/** Largest size ≤ `size` whose step (rules::step_bps, rounded up) still fits max_total_bps − used. 0n = window spent. */
+export function fitWindow(size: bigint, absLots: bigint, usedBps: number, maxTotalBps: number): bigint {
+  if (absLots <= 0n) return 0n;
+  const left = BigInt(Math.max(0, maxTotalBps - usedBps));
+  const stepBps = (size * 10_000n + absLots - 1n) / absLots;
+  return stepBps <= left ? size : (left * absLots) / 10_000n;
+}
+
+export const BPF_LOADER_UPGRADEABLE = "BPFLoaderUpgradeab1e11111111111111111111111" as Address;
+/** The Guard's ProgramData account (upgradeable loader PDA [program id]). A's D-110 config init checks its upgrade authority. */
+export async function guardProgramDataPda(): Promise<Address> {
+  return (await getProgramDerivedAddress({ programAddress: BPF_LOADER_UPGRADEABLE, seeds: [enc.encode(GUARD_PROGRAM_ID)] }))[0];
+}

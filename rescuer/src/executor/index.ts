@@ -13,7 +13,7 @@ import type { TraderHealth } from "../phoenix/health";
 import { fromWireSymbol, toWireSymbol } from "../phoenix/symbols";
 import { findMarket, readMark, type Rpc } from "../fork/cheats";
 import { ORDER_CU, send, traderAccountOf, type ForkWallet } from "../fork/trader";
-import { decodeProtection, guardErrorName, parseRescueExecuted, protectionPda, rescueIx, type PhoenixMarketAccounts, type ProtectionAccount } from "./guard";
+import { decodeProtection, fitWindow, guardErrorName, windowUsedBps, parseRescueExecuted, protectionPda, rescueIx, type PhoenixMarketAccounts, type ProtectionAccount } from "./guard";
 
 export type ExecOutcome =
   | { status: "rescued"; event: RescueEvent; signature: string }
@@ -67,8 +67,13 @@ export class ForkExecutor {
     if (!pos || pos.baseLots === 0n) return { status: "skipped", reason: `no ${symbol} position` };
     const abs = pos.baseLots < 0n ? -pos.baseLots : pos.baseLots;
     const cap = (abs * BigInt(p.maxStepBps)) / 10_000n; // on-chain policy wins over the planner's preset
-    const size = BigInt(step.sizeLots) < cap ? BigInt(step.sizeLots) : cap;
+    let size = BigInt(step.sizeLots) < cap ? BigInt(step.sizeLots) : cap;
     if (size <= 0n) return { status: "skipped", reason: "size rounds to 0 under max_step_bps" };
+    // Rolling window (Guard rules::apply_window): the steps' bps (rounded up) within WINDOW_SLOTS stay ≤ max_total_bps.
+    // Fit the step into what is left instead of sending a tx the Guard rejects with WindowCapExceeded (D-208).
+    const used = windowUsedBps(slot, prot);
+    size = fitWindow(size, abs, used, p.maxTotalBps);
+    if (size <= 0n) return { status: "skipped", reason: `window cap reached: ${used}/${p.maxTotalBps} bps reduced in this window` };
 
     // Limit price band: a long is closed by selling (worst = mark − band), a short by buying (worst = mark + band).
     const mark = await readMark(rpc, client, symbol);

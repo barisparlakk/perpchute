@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { AccountRole, address, getAddressDecoder, getAddressEncoder } from "@solana/kit";
 import { PRESETS } from "@ripcord/shared";
 import idl from "../src/executor/ripcord_guard.idl.json";
-import { decodeProtection, encodePolicy, guardErrorName, parseRescueExecuted, protectionPda, rescueIx } from "../src/executor/guard";
+import { GUARD_WINDOW_SLOTS, decodeProtection, encodePolicy, fitWindow, guardErrorName, parseRescueExecuted, protectionPda, rescueIx, windowUsedBps } from "../src/executor/guard";
 
 /** Deterministic test keys: 32 bytes of n. */
 const A = (n: number) => address(getAddressDecoder().decode(new Uint8Array(32).fill(n)));
@@ -68,3 +68,15 @@ test("guard: policy round-trips through a Protection account; error codes map to
 
 function u64(v: bigint) { const b = Buffer.alloc(8); b.writeBigUInt64LE(v); return b; }
 function u32(v: number) { const b = Buffer.alloc(4); b.writeUInt32LE(v); return b; }
+
+test("window cap: steps are fitted into max_total_bps like rules::apply_window (D-208)", () => {
+  // conservative: max_total 7500; three 20% steps used 6000 → a 20% step (192 of 960) is cut to 15% (144)
+  assert.equal(fitWindow(192n, 960n, 6000, 7500), 144n);
+  assert.equal(fitWindow(192n, 960n, 0, 7500), 192n);
+  assert.equal(fitWindow(10n, 960n, 7500, 7500), 0n);
+  // the fitted size never rounds up past the cap (step_bps rounds up)
+  const s = fitWindow(300n, 1001n, 6000, 7500);
+  assert.ok((s * 10_000n + 1001n - 1n) / 1001n <= 1500n);
+  assert.equal(windowUsedBps(1000n, { windowStartSlot: 900n, windowReducedBps: 6000 }), 6000);
+  assert.equal(windowUsedBps(900n + GUARD_WINDOW_SLOTS, { windowStartSlot: 900n, windowReducedBps: 6000 }), 0);
+});
