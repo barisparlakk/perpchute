@@ -435,6 +435,14 @@ impl Env {
         )
     }
 
+    pub fn set_protocol_fee_ix(&self, signer: &Pubkey, fee_bps: u16) -> Instruction {
+        self.ix(
+            "set_protocol_fee",
+            &fee_bps.to_le_bytes(),
+            vec![AccountMeta::new_readonly(*signer, true), AccountMeta::new(config_pda(), false)],
+        )
+    }
+
     pub fn update_policy_ix(&self, signer: &Pubkey, protection: &Pubkey, policy: &Policy) -> Instruction {
         let mut args = Vec::new();
         policy.encode(&mut args);

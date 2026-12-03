@@ -596,3 +596,106 @@ fn reduce_only_cu_with_a_resting_order() {
     let cu = f.send(vec![f.rescue_ix(size, edge)]).unwrap_or_else(|e| panic!("reduce with a resting order: {e}"));
     println!("reduce-only with 1 resting order: {cu} CU");
 }
+
+// ---------- Protocol fee (D-112) ----------
+
+impl Fork {
+    /// Sets `Config.protocol_fee_bps` in place and makes sure the admin's USDC ATA exists; returns
+    /// the treasury. Test setup only: the snapshot Config's admin key is not ours, so the fee is
+    /// written directly instead of through `set_protocol_fee` (admin.rs covers the setter).
+    fn set_fee_bps(&mut self, bps: u16) -> Pubkey {
+        let mut cfg = self.env.svm.get_account(&config_pda()).expect("config");
+        cfg.data[45..47].copy_from_slice(&bps.to_le_bytes());
+        let admin = Pubkey::try_from(&cfg.data[8..40]).unwrap();
+        self.env.svm.set_account(config_pda(), cfg).unwrap();
+        let treasury = ata(&admin, &USDC_MINT);
+        if token_amount(&self.env.svm, &treasury).is_none() {
+            self.env.set_token_account(treasury, &admin, 0);
+        }
+        treasury
+    }
+
+    fn reduce_ix_with(&self, size: u64, limit: u64, treasury: Option<&Pubkey>) -> Instruction {
+        let mut ix = self.rescue_ix(size, limit);
+        ix.accounts.extend(treasury.map(|t| AccountMeta::new(*t, false)));
+        ix
+    }
+
+    /// Policy bounty_base and bounty_cap (USDC atoms).
+    fn bounty_base_cap(&self) -> (u64, u64) {
+        let p = self.env.protection(&self.protection()).unwrap().policy_bytes;
+        let rd = |o: usize| u64::from_le_bytes(p[o..o + 8].try_into().unwrap());
+        (rd(17), rd(27))
+    }
+}
+
+/// One `ReduceOnly` at the band edge, with or without a fee. Returns (escrow debit, rescuer, treasury, total_bounty_paid).
+fn reduce_with_fee(fee_bps: u16) -> Option<(u64, u64, u64, u64)> {
+    let mut f = Fork::load()?;
+    let (v, _, max_step, slippage) = arm(&mut f);
+    let size = (v.base_lots.unsigned_abs() as u128 * max_step as u128 / 10_000) as u64;
+    let (edge, _) = band(v.base_lots > 0, v.mark, slippage as u64);
+    let treasury = (fee_bps > 0).then(|| f.set_fee_bps(fee_bps));
+    let (escrow0, ..) = f.ledger();
+    let cu = f.send(vec![f.reduce_ix_with(size, edge, treasury.as_ref())]).unwrap_or_else(|e| panic!("rescue with fee {fee_bps}: {e}"));
+    println!("reduce with fee {fee_bps} bps: {cu} CU");
+    let (escrow1, paid, ..) = f.ledger();
+    let fee = treasury.map_or(0, |t| token_amount(&f.env.svm, &t).unwrap());
+    let total = f.env.protection(&f.protection()).unwrap().total_bounty_paid;
+    Some((escrow0 - escrow1, paid, fee, total))
+}
+
+#[test]
+fn i5_protocol_fee_refusals_leave_the_ledger_untouched() {
+    let Some(mut f) = Fork::load() else { return };
+    let (v, _, max_step, slippage) = arm(&mut f);
+    let size = (v.base_lots.unsigned_abs() as u128 * max_step as u128 / 10_000) as u64;
+    let (edge, _) = band(v.base_lots > 0, v.mark, slippage as u64);
+    let treasury = f.set_fee_bps(1_000);
+    let before = (f.ledger(), f.view(0).base_lots);
+    let code = f.env.idl.err("InvalidTreasury");
+    assert_custom(f.send(vec![f.reduce_ix_with(size, edge, None)]).map(|_| ()), code);
+    let own = f.rescuer_usdc;
+    assert_custom(f.send(vec![f.reduce_ix_with(size, edge, Some(&own))]).map(|_| ()), code);
+    assert_eq!((f.ledger(), f.view(0).base_lots), before, "nothing traded, nothing paid");
+    assert_eq!(token_amount(&f.env.svm, &treasury), Some(0));
+}
+
+#[test]
+fn i5_protocol_fee_is_a_share_of_the_bounty_not_an_extra_charge() {
+    let Some((debit0, paid0, fee0, total0)) = reduce_with_fee(0) else { return };
+    let (debit, paid, fee, total) = reduce_with_fee(1_000).unwrap();
+    println!("reduce: fee 0 → rescuer {paid0} | fee 10% → rescuer {paid} + treasury {fee} (escrow debit {debit0} / {debit})");
+    assert_eq!(fee0, 0);
+    assert_eq!((debit0, total0), (paid0, paid0), "without a fee the rescuer gets the whole bounty");
+    // The owner pays exactly the same; the fee comes out of the rescuer's bounty.
+    assert_eq!(debit, debit0);
+    assert_eq!(paid + fee, debit);
+    assert_eq!(fee, debit * 1_000 / 10_000);
+    assert!(fee > 0);
+    assert_eq!(total, debit, "total_bounty_paid counts the escrow debit");
+}
+
+#[test]
+fn i5_protocol_fee_on_a_cancel_bounded_by_the_escrow() {
+    // CancelRiskIncreasing pays bounty_base; an escrow of 19 atoms bounds it to 19, and the 10%
+    // fee floors to 1, so the rescuer gets 18.
+    let Some(mut f) = Fork::load() else { return };
+    let (v, ..) = arm(&mut f);
+    let (same, _) = far_orders(&v, 100);
+    f.rest_orders(&[same]);
+    let treasury = f.set_fee_bps(1_000);
+    let (base, cap) = f.bounty_base_cap();
+    let escrow = ata(&f.protection(), &USDC_MINT);
+    let protection = f.protection();
+    f.env.set_token_account(escrow, &protection, 19);
+    let gross = base.min(cap).min(19);
+    let mut ix = f.cancel_ix();
+    ix.accounts.push(AccountMeta::new(treasury, false));
+    f.send(vec![ix]).unwrap_or_else(|e| panic!("cancel with fee: {e}"));
+    let fee = gross * 1_000 / 10_000;
+    assert_eq!(token_amount(&f.env.svm, &escrow), Some(19 - gross));
+    assert_eq!(token_amount(&f.env.svm, &treasury), Some(fee));
+    assert_eq!(token_amount(&f.env.svm, &f.rescuer_usdc), Some(gross - fee));
+    println!("cancel: base {base} cap {cap} escrow 19 → bounty {gross}: rescuer {} treasury {fee}", gross - fee);
+}
