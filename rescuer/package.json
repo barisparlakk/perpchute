@@ -7,6 +7,7 @@
     "start": "tsx src/cli.ts",
     "shadow": "tsx src/cli.ts --mode shadow",
     "fork": "tsx src/cli.ts --mode fork",
+    "replay": "tsx src/cli.ts --mode replay",
     "test": "tsx --test test/*.test.ts",
     "spike:s4": "tsx spikes/s4-shadow-simulate.ts",
     "spike:s3:seed": "tsx spikes/s3-fork-seed.ts",

@@ -352,3 +352,41 @@ Evidence (fresh fork, then reuse runs; conservative preset; 100 USDC, long 1500 
 - `stopFork()` kills only the surfpool on our `--port`, plus our mark keeper and fork-mode rescuers. A stale rescuer is killed before each run, and the rescuer is stopped on any exit.
 - Not verified: the "keeper idle → restart" branch on a reused fork; redeploying a *changed* `.so` onto a reused fork (Surfpool's program cache). **A new Guard build ⇒ `pnpm demo -- --fresh`.**
 
+
+## D-209 · 2026-12-03 · Agent B · Rescuer reads the Guard IDL from packages/shared
+- `rescuer/src/executor/guard.ts` and `rescuer/test/executor.test.ts` import `packages/shared/idl/ripcord_guard.json` (A's file, on main since 479ddd8). The local copy `rescuer/src/executor/ripcord_guard.idl.json` is deleted. Before deleting it, I checked that both files parse to the same JSON; only the line endings differ.
+- The import is a relative path. `@ripcord/shared` exports only `.` and `./fixtures/*`, so this change does not touch shared.
+- A new Guard IDL now reaches the rescuer through main alone. Tests: 26/26.
+
+## D-210 · 2026-12-03 · Agent B · M7 `replay` mode: C's replayed liquidations → Guard gates → competing bots → events
+`pnpm --filter @ripcord/rescuer start -- --mode replay [--replay-file risk/data/replay/<preset>.json] [--preset balanced] [--speed 600] [--seed 42] [--once]`
+
+- **No chain, no keys, no sends.** At startup it runs the same `assertNoSigner` and send guard as shadow mode. Events have `mode:"replay"`, `signature:null`, `slot:null`, `protection:null`, and rescuer ids `replay:<bot>`, so they can never pass for a real address.
+- **Input, best first:**
+  1. C's results file (`ripcord_risk.replay` output) has, per step: time, price, score before/after, and size as a fraction of the original position. Base units become lots via Phoenix `/v1/view/exchange/markets` `baseLotsDecimals`, the same source as C's `engine.lot_decimals`. If that call fails, sizes stay in base units and the run logs it.
+  2. The Risk API `GET /replay/events` returns `ReplayEvent[]`, which has no per-step score or time. The tick is set to `wouldTriggerAt`, `preScore` = trigger, later steps are 1 min apart and use the previous `expectedScoreAfter`. These ticks are flagged `approx`. When the API answers with `X-Ripcord-Source: fixture`, the run is labelled `risk-api-fixture` in the log and on `/health` ("every number is fake").
+  3. **Today the API still serves fixtures and C's results are gitignored on C's machine, so the real 30-day run needs C's file. See STATUS "Needs".** The API also caps `limit` at 1000, below C's 2,771 episodes.
+- **Guard gates (off-chain mirror of the fork executor + Guard rules), per trader account across its episodes:**
+  - `preScore ≥ triggerScore`;
+  - cooldown = `cooldownSlots × 400 ms`;
+  - `step_bps` = fraction **of the current position**, rounded up, ≤ `maxStepBps`;
+  - rolling window: the sum of `step_bps` within 216,000 slots ≤ `maxTotalBps`;
+  - `pre − post ≥ minImprovement`.
+  - A step that fails a gate is counted by reason, not emitted.
+- **Bounty** = the on-chain formula `min(bountyBase + bountyBps·notional, bountyCap)`. Without a notional it uses C's `bounty_usd`, or 0 if that is missing too.
+- **Tiers** use the score-only approximation from C's `engine.map_tier`: ≥1000 Liquidatable, ≥500 AtRisk, otherwise Safe. Replay has no margins to compute exact tiers.
+- **Competing rescuers:** 3 simulated bots with latency, jitter and miss-rate profiles (`replay:sprinter`, `replay:steady`, `replay:lazy`) race for each accepted step. The race uses a seeded PRNG (mulberry32), so a run is reproducible for a given `--seed`. The fastest bot that does not miss wins the bounty; if every bot misses, the step is "unclaimed".
+- **Outputs:**
+  - `data/replay-events.jsonl` is separate from fork events and truncated each run.
+  - SSE `/events` uses the same frames as fork.
+  - `/stats` is the bot leaderboard. `EventStore.stats(mode)` counts replay *or* fork, never both.
+  - `/health.replay` holds the source, input and report (accepted, rejected by reason, unclaimed, approx ticks, leaderboard with median latency).
+  - `--speed` = historical ms per real ms, gaps capped at 2 s. The default is 600, so 30 days play in about an hour or less; `--once` runs with no waits and exits.
+- **Finding for C:** `replay.py` caps `frac_of_original` at `maxStepBps` (and the total at `maxTotalBps`) **of the original position**. The Guard measures `step_bps` against the **current** position. So a second 25% step of a balanced rescue is 33% of what is left and is rejected with `max-step`. C's prevented % is therefore an upper bound on what the deployed Guard allows. Replay mode counts how many steps this affects once it runs on C's real file.
+- **Evidence:**
+  - Unit tests: 6 new, 32/32 in total (gates, conversions, bounty, race determinism, replay-only stats).
+  - End to end on a 3-step sample in C's file format, with live Phoenix decimals:
+    - SOL 12.5 → 1250 lots, BTC 0.05 → 500 lots;
+    - 2 accepted, 1 rejected `max-step` (exactly the finding above);
+    - events and leaderboard served.
+  - API path against a local mock that sends the fixture header: the source is labelled `risk-api-fixture` on `/health`, `/stats` shows the leaderboard, and `/events` serves the replay events.
