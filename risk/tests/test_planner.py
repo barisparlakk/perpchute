@@ -92,3 +92,20 @@ def test_liq_price_formula_reproduces_phoenix_on_mainnet_sample():
     r = 0.723731 / value
     p = planner.liq_price_after("long", size, value / size, r, 9.153415, 0.0)
     assert p == pytest.approx(float(pos["liquidationPrice"]["ui"]), rel=1e-4)
+
+
+def test_lots_and_taker_fee():
+    """Same as the aggressive case with SOL lots (2 decimals) and 3.5 bps taker fee:
+    fee = 2.5 · 100 · 0.00035 = 0.0875 → EC 51.9125 → 37.5/51.9125 = 722.37; 2.5 SOL = 250 lots."""
+    p = planner.plan_from_trader_view(tv_long(52), {"SOL": 0.002}, DEEP,
+                                      planner.PRESETS["aggressive"], REF, ts=1,
+                                      lot_dec={"SOL": 2}, taker_fee={"SOL": 0.00035})
+    (step,) = p.steps
+    assert step.size_lots == "250"
+    assert p.expected_score_after == pytest.approx(37.5 / 51.9125 * 1000, abs=0.01)
+
+
+def test_to_lots():
+    from ripcord_risk.engine import to_lots
+
+    assert to_lots(6.54, 2) == "654" and to_lots(0.0011, 4) == "11" and to_lots(2.5, None) == "2.5"

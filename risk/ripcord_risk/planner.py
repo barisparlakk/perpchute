@@ -6,7 +6,7 @@ Model (all numbers from the live TraderView + L2 book; nothing invented):
   computeRiskTier), so 1000 is the Liquidatable boundary.
 * Closing fraction f of position i at book prices:
     MM_after  = MM − f · MM_i                (position MM is linear in size at a given mark)
-    EC_after  = EC − slippage cost           (PnL moves from unrealized to realized; the bounty
+    EC_after  = EC − slippage − taker fee    (PnL moves from unrealized to realized; the bounty
                                               is paid from the escrow, not from collateral)
 * Liquidation price after, keeping other positions fixed, solves EC(p) = MM(p) with
   r = MM_i / notional_i:
@@ -28,7 +28,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .engine import tok
+from .engine import to_lots, tok
 from .models import baseline
 from .schemas import PLiqAfter, Policy, RescuePlan, RescueStep, TraderRef
 
@@ -122,6 +122,8 @@ def plan_from_trader_view(
     policy: Policy,
     trader: TraderRef,
     ts: int | None = None,
+    lot_dec: Mapping[str, int] | None = None,
+    taker_fee: Mapping[str, float] | None = None,
 ) -> RescuePlan:
     ts = ts if ts is not None else int(time.time() * 1000)
     ec = tok(tv.get("effectiveCollateral"))
@@ -195,7 +197,8 @@ def plan_from_trader_view(
         slip_bps = abs(mark - fill.vwap) / mark * 10_000
         if slip_bps > policy.max_slippage_bps:
             break
-        ec_after = ec - q * abs(mark - fill.vwap)
+        fee = q * fill.vwap * (taker_fee or {}).get(sym, 0.0)
+        ec_after = ec - q * abs(mark - fill.vwap) - fee
         mm_after = mm - f * tgt["mm"]
         s_after = score_of(mm_after, ec_after)
         liq_after = liq_price_after(side, size - q, mark, r, ec_after, mm_other)
@@ -220,8 +223,8 @@ def plan_from_trader_view(
     limit = mark * (1 + sgn * policy.max_slippage_bps / 10_000)
     steps.append(RescueStep(
         kind="ReduceOnly", symbol=sym,
-        # INTEGRATION: base units; lots need the market's base lot size (B converts for the CPI)
-        size_lots=f"{f * size:.9f}".rstrip("0").rstrip("."),
+        # Lots = base × 10^baseLotsDecimals (D-006); base units only if decimals are unknown.
+        size_lots=to_lots(f * size, (lot_dec or {}).get(sym)),
         reduce_fraction=f, limit_price=round(limit, 6),
         expected_score_after=round(s_after, 2), expected_slippage_bps=round(slip_bps, 2),
     ))
@@ -247,7 +250,7 @@ def live_plan(
     client=None,
 ) -> RescuePlan:
     from .data.phoenix import PhoenixClient, trader_pda
-    from .engine import fetch_sigma
+    from .engine import fetch_sigma, lot_decimals, market_meta
 
     own = client is None
     client = client or PhoenixClient(retries=2)
@@ -256,9 +259,12 @@ def live_plan(
         syms = {str(p.get("symbol")) for p in tv.get("positions", [])}
         sigma = {s: fetch_sigma(client, s) for s in syms}
         books = {s: client.orderbook(s) for s in syms}
+        meta = market_meta(client)
         return plan_from_trader_view(
             tv, sigma, books, policy or PRESETS["balanced"],
             TraderRef(authority=authority, pda_index=pda_index, subaccount_index=sub),
+            lot_dec=lot_decimals(client),
+            taker_fee={s: float(m.get("takerFee") or 0.0) for s, m in meta.items()},
         )
     finally:
         if own:
