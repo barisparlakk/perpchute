@@ -50,3 +50,15 @@ Evidence:
 - Trader PDA seeds confirmed from Rise source: `["trader", authority, [pda_index], [subaccount_index]]` under `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih`.
 [VERIFY] still open: our `score = MM / effective collateral × 1000` vs Phoenix's own score; quote-lot → USD scale (quoteDecimals = 6 read on-chain; assumed 1 lot = 1e-6 USDC); `positionCount` semantics (values like 55–92 look like slot counts, not open positions). Per-position rows need `viewMarginForAsset` / `viewLiquidationPrice` per asset (M2).
 Impact: web (route handlers use RPC, not REST). Risk C and rescuer B can use the same Hawkeye-simulate path while REST is blocked (also relevant to A's S2: Hawkeye return data is decodable and cheap).
+
+## D-006 · 2026-12-03 · Agent D · Phoenix REST read verified (VPN on); REST and Hawkeye agree
+Context: Follow-up to D-005, VPN on. The system resolver still fails for perp-api (`curl: (6) Could not resolve host`, Node `getaddrinfo ENOTFOUND`) while `dig` resolves it, so the calls below pinned the dig IP with `curl --resolve`. That proves the API, not this Mac's DNS.
+Decision: Phoenix REST is usable and CORS-open. Keep Hawkeye-over-RPC as the primary source for live tier/score (fewer moving parts, works without REST). Use REST `GET /v1/trader/state/{authority}` for position rows (symbol, size, entry, TP/SL), which Hawkeye only gives per asset.
+Evidence (2026-12-03, trader `stnkwFt5Ao6Kq9QqfuLchMHJDxBSD6sqeJfiqM3aAKr`):
+- `GET /v1/view/exchange/markets` → 200 in 2.3 s. `GET /v1/trader/state/{a}?traderPdaIndex=0` → 200 in 3.9 s, slot 476963932. `GET /v1/invite/check/{a}` → 200 `{"whitelisted":false,...}`. `Access-Control-Allow-Origin: *`.
+- Rise `TraderStateSnapshotResponseSchema.safeParse(response)` → success.
+- REST `subaccounts[0].margin`: riskTier `safe`, riskState `healthy`, maintenanceMargin 224369.672098, effectiveCollateral 1211177.978657 (decimals 6) → score 185.2. Hawkeye a few minutes earlier gave Safe / 189.1. Same tier, score within drift.
+- Resolves D-005 [VERIFY]s: 1 quote lot = 1e-6 USD (REST `ui` = lots / 1e6). Hawkeye `positionCount` = real open positions (REST lists 55 positions = Hawkeye 55).
+- Invite: this trader has `whitelisted:false` yet all capabilities active (flags 63), so the whitelist is not a gate for existing activated traders. Activation of new traders still goes through Phoenix's onboarder (D-004).
+Still open: our score formula vs Phoenix's (REST exposes tier, not a numeric score), and the US geo-block for API reads from Vercel.
+Impact: web (position rows from REST in M2), risk C (REST `margin` block has `ui` strings, decimals 6).
