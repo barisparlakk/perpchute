@@ -183,3 +183,9 @@ Caveats:
 - `setMarks` read-modify-writes the whole PerpAssetMap, and the keeper and crash run as two processes. A write landing between one process's read and its write is lost, and that includes on-chain order updates to the map. The window is milliseconds per 20 s tick and has not been seen in runs. M4 should pause the keeper around sends, or run it in-process.
 - Windows: `TaskStop`/killing the bash wrapper skips `fork.sh`'s trap and leaves `surfpool.exe` and the keeper's `node.exe` running. Find them with `Get-CimInstance Win32_Process` (command line contains `surfpool` or `mark-keeper`) and stop them. Ctrl-C in a terminal runs the trap.
 Impact: D (demo): `fork:up` → `fork:seed` → `fork` → `fork:crash` gives honest split-screen numbers. C: real reduces cost ~10% of EC at −8%; see the planner caveat above. A: deploy Guard into the same Surfpool (INTEGRATION in `fork.sh`).
+**D-008 amendment (same day, Agent B): the reduce cost is a fork artifact, not a spread.** This replaces the "realistic" wording and the planner caveat above. From the reduce return data, the fill was $58.76 against a mark of $59.38 (−1.0%). Without any crash (mark restored to the seed price), reduce-only sells of 50 and 375 lots fill −1.5% to −1.7%, while a 375-lot buy fills +0.07%. Live mainnet (`/v1/view/orderbook/SOL`) has hundreds of SOL bid within 1–2 bps of the mid. Spline mids do track the mark after `movePrice`, but on the fork the bid side does not fill near the mid. The cause is not yet known; suspects are maker position limits or maker margin on the cloned accounts. Consequences:
+- The ladder and tiers are unaffected.
+- Fork rescue EC cost is overstated (~$2 per 25% reduce at 1500 lots).
+- C's slippage-free plan estimate is fine.
+- Also, repeated ratio moves let mids drift a few ticks from the mark (rounding). `movePrice` should anchor mids to the mark instead.
+Both items are open in STATUS B.
