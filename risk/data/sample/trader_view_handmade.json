@@ -1,0 +1,39 @@
+{
+  "_note": "HAND-MADE sample shaped like Rise SDK 0.12.1 TraderViewSchema (src/types/trader.ts). Not real data. Used only by offline unit tests.",
+  "flags": 0,
+  "state": "active",
+  "slot": 312450000,
+  "slotIndex": 0,
+  "traderKey": "11111111111111111111111111111111",
+  "traderPdaIndex": 0,
+  "traderSubaccountIndex": 0,
+  "authority": "11111111111111111111111111111111",
+  "collateralBalance": {"value": 1929300000, "decimals": 6, "ui": "1929.3"},
+  "effectiveCollateral": {"value": 1240500000, "decimals": 6, "ui": "1240.5"},
+  "maintenanceMargin": {"value": 1069300000, "decimals": 6, "ui": "1069.3"},
+  "cancelMargin": {"value": 1100000000, "decimals": 6, "ui": "1100"},
+  "initialMargin": {"value": 1428000000, "decimals": 6, "ui": "1428"},
+  "riskState": "healthy",
+  "riskTier": "atRisk",
+  "positions": [
+    {
+      "symbol": "SOL-PERP",
+      "positionSize": {"value": 42000000000, "decimals": 9, "ui": "42"},
+      "entryPrice": {"value": 271400000, "decimals": 6, "ui": "271.4"},
+      "unrealizedPnl": {"value": -688800000, "decimals": 6, "ui": "-688.8"},
+      "maintenanceMargin": {"value": 1069300000, "decimals": 6, "ui": "1069.3"},
+      "positionValue": {"value": 10710000000, "decimals": 6, "ui": "10710"},
+      "liquidationPrice": {"value": 243800000, "decimals": 6, "ui": "243.8"}
+    },
+    {
+      "symbol": "BTC-PERP",
+      "positionSize": {"value": -10000000, "decimals": 8, "ui": "-0.1"},
+      "entryPrice": {"value": 95000000000, "decimals": 6, "ui": "95000"},
+      "unrealizedPnl": {"value": 0, "decimals": 6, "ui": "0"},
+      "maintenanceMargin": {"value": 0, "decimals": 6, "ui": "0"},
+      "positionValue": {"value": -9500000000, "decimals": 6, "ui": "-9500"},
+      "liquidationPrice": {"value": 0, "decimals": 6, "ui": "0"}
+    }
+  ],
+  "limitOrders": {}
+}

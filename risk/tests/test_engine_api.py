@@ -1,0 +1,87 @@
+import json
+import math
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from ripcord_risk import api as api_mod
+from ripcord_risk import engine, fixtures
+from ripcord_risk.data.phoenix import PhoenixUnavailable, trader_pda
+from ripcord_risk.schemas import TraderRef
+
+SAMPLE = Path(__file__).resolve().parents[1] / "data" / "sample" / "trader_view_handmade.json"
+
+
+def test_snapshot_from_handmade_trader_view():
+    tv = json.loads(SAMPLE.read_text())
+    ref = TraderRef(authority="11111111111111111111111111111111", pda_index=0, subaccount_index=0)
+    s = engine.snapshot_from_trader_view(tv, {"SOL-PERP": 0.02, "BTC-PERP": 0.01}, ref, ts=1)
+    assert s.tier == "AtRisk"
+    assert s.score == pytest.approx(862.0, abs=0.1)
+    sol, btc = s.positions
+    assert sol.side == "long" and sol.mark_price == pytest.approx(255.0)
+    assert btc.side == "short" and btc.liq_price is None
+    d = math.log(255.0 / 243.8)
+    assert s.sigma_distance == pytest.approx(d / 0.02, abs=1e-3)
+    assert s.p_liq.h1h == pytest.approx(2 * 0.5 * math.erfc(d / 0.02 / math.sqrt(2)), abs=1e-5)
+    assert s.p_liq.h15m <= s.p_liq.h1h <= s.p_liq.h4h
+
+
+# authority → traderAccount (pdaIndex 0, subaccount 0), from the Rise SDK 0.12.1
+# test-fixtures/default-localnet.json `actors` (same Phoenix Eternal program ID as mainnet).
+PDA_VECTORS = [
+    ("5JPFZBK5R517q1DLxtWiD5s72YMw2DZXtHpsRxjPxtxu", "2YeaRXZYxBbfgWLwVz8oLZ7Sz9MSKQDBwapC4yrCDKra"),
+    ("FNb5zCBYbHUCAjZrwDNkZyiJv5JA7S2Wx52Qu7t3gUfD", "A71SHZp8ju4nbmKQviEXvq4eWKKsivV5JMhRutjS3Dr8"),
+    ("7isfNVgkf2Wz22DRuB1Yipdk7pLz3wVG8vroJCCQpVKX", "GHkq1eHeZGi96RmGPZ23e3BDEcdfpPzsPwpYdm17SWgc"),
+]
+
+
+@pytest.mark.parametrize("authority,expected", PDA_VECTORS)
+def test_trader_pda_matches_sdk_fixture(authority, expected):
+    assert trader_pda(authority, 0, 0) == expected
+    assert trader_pda(authority, 0, 1) != expected
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setenv("RIPCORD_RISK_MODE", "live")
+    return TestClient(api_mod.app)
+
+
+def test_health(client):
+    r = client.get("/health")
+    assert r.status_code == 200 and r.json()["ok"] is True
+
+
+def test_fixture_authority_served_in_live_mode(client):
+    a = fixtures.fixture_authority()
+    r = client.get(f"/risk/{a}")
+    assert r.status_code == 200
+    assert r.headers["x-ripcord-source"] == "fixture"
+    assert r.json() == json.loads((fixtures.fixtures_dir() / "risk-snapshot.json").read_text())
+    r = client.post("/plan", json={"authority": a, "pda_index": 0, "sub": 0})
+    assert r.status_code == 200 and r.json()["needed"] is True
+
+
+def test_live_upstream_failure_is_503_not_fake(client, monkeypatch):
+    def boom(*a, **k):
+        raise PhoenixUnavailable("unreachable")
+
+    monkeypatch.setattr(api_mod, "live_snapshot", boom)
+    r = client.get("/risk/11111111111111111111111111111112")
+    assert r.status_code == 503
+
+
+def test_fixtures_mode_all_routes(monkeypatch):
+    monkeypatch.setenv("RIPCORD_RISK_MODE", "fixtures")
+    c = TestClient(api_mod.app)
+    assert c.get("/risk/anything").json()["score"] == 862
+    assert c.post("/plan", json={"authority": "x", "pdaIndex": 0, "subaccountIndex": 0}).json()[
+        "steps"
+    ]
+    s = c.get("/replay/summary?preset=aggressive").json()
+    assert s["preset"] == "aggressive" and s["dataSource"] == "synthetic"
+    ev = c.get("/replay/events?preset=balanced&limit=5").json()
+    assert ev and "liquidatedAt" in ev[0]
+    assert len(c.get("/markets/at-risk").json()) == 1

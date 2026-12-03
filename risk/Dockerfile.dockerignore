@@ -1,0 +1,7 @@
+**
+!risk/pyproject.toml
+!risk/requirements.txt
+!risk/ripcord_risk/**
+!risk/data/sample/**
+!packages/shared/fixtures/**
+**/__pycache__

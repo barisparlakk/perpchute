@@ -1,0 +1,119 @@
+"""Ripcord risk API (SPEC §7.3).
+
+Modes (env RIPCORD_RISK_MODE):
+  live      (default) real Phoenix data; the fixture authority is still served from fixtures so
+            agents B/D keep a stable test account. Upstream failure → 503, never fake numbers.
+  fixtures  every route returns packages/shared/fixtures/* (fake numbers) — for offline dev.
+
+Every response carries `X-Ripcord-Source: live | fixture | replay-<dataSource>` so a client can
+never confuse fixture numbers with real ones.
+
+Run: uv run uvicorn ripcord_risk.api:app --port 8000
+"""
+
+from __future__ import annotations
+
+import os
+import time
+
+from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi.middleware.cors import CORSMiddleware
+
+from . import __version__, fixtures
+from .data.phoenix import PhoenixUnavailable
+from .engine import live_snapshot
+from .schemas import (
+    Health,
+    PlanRequest,
+    PresetName,
+    ReplayEvent,
+    ReplaySummary,
+    RescuePlan,
+    RiskSnapshot,
+)
+
+app = FastAPI(title="Ripcord Risk API", version=__version__)
+app.add_middleware(
+    CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"]
+)
+
+SOURCE_HEADER = "X-Ripcord-Source"
+
+
+def mode() -> str:
+    return os.environ.get("RIPCORD_RISK_MODE", "live").lower()
+
+
+def _use_fixture(authority: str | None = None) -> bool:
+    return mode() == "fixtures" or (authority is not None and authority == fixtures.fixture_authority())
+
+
+def _model_version() -> str:
+    return f"baseline-{__version__}"
+
+
+@app.get("/health", response_model=Health)
+def health() -> Health:
+    return Health(ok=True, model_version=_model_version(), data_through=None)
+
+
+@app.get(
+    "/risk/{authority}",
+    response_model=RiskSnapshot,
+    response_model_by_alias=True,
+)
+def risk(
+    authority: str,
+    response: Response,
+    pda_index: int = Query(0, ge=0, le=255),
+    sub: int = Query(0, ge=0, le=255),
+) -> RiskSnapshot:
+    if _use_fixture(authority):
+        response.headers[SOURCE_HEADER] = "fixture"
+        return fixtures.risk_snapshot()
+    try:
+        snap = live_snapshot(authority, pda_index, sub)
+    except PhoenixUnavailable as e:
+        raise HTTPException(503, f"Phoenix API unavailable: {e}") from e
+    except ValueError as e:  # bad base58 etc.
+        raise HTTPException(400, str(e)) from e
+    response.headers[SOURCE_HEADER] = "live"
+    return snap
+
+
+@app.post("/plan", response_model=RescuePlan, response_model_by_alias=True)
+def plan(req: PlanRequest, response: Response) -> RescuePlan:
+    if _use_fixture(req.authority):
+        response.headers[SOURCE_HEADER] = "fixture"
+        p = fixtures.rescue_plan()
+        return p.model_copy(update={"ts": int(time.time() * 1000)})
+    # INTEGRATION: real planner lands in M3 (ripcord_risk/planner.py).
+    raise HTTPException(501, "planner not implemented yet (M3); use the fixture authority")
+
+
+@app.get("/replay/summary", response_model=ReplaySummary, response_model_by_alias=True)
+def replay_summary(response: Response, preset: PresetName = "balanced") -> ReplaySummary:
+    # INTEGRATION: real replay lab lands in M4; fixture is labelled dataSource="synthetic".
+    response.headers[SOURCE_HEADER] = "fixture"
+    s = fixtures.replay_summary()
+    return s.model_copy(update={"preset": preset})
+
+
+@app.get("/replay/events", response_model=list[ReplayEvent], response_model_by_alias=True)
+def replay_events(
+    response: Response,
+    preset: PresetName = "balanced",
+    limit: int = Query(100, ge=1, le=1000),
+) -> list[ReplayEvent]:
+    response.headers[SOURCE_HEADER] = "fixture"
+    return fixtures.replay_events()[:limit]
+
+
+@app.get("/markets/at-risk", response_model=list[RiskSnapshot], response_model_by_alias=True)
+def markets_at_risk(response: Response, limit: int = Query(20, ge=1, le=100)) -> list[RiskSnapshot]:
+    if mode() == "fixtures":
+        response.headers[SOURCE_HEADER] = "fixture"
+        return [fixtures.risk_snapshot()][:limit]
+    # INTEGRATION: live scan of a watchlist (risk/data/watchlist.json) lands in M2.
+    response.headers[SOURCE_HEADER] = "live"
+    return []
