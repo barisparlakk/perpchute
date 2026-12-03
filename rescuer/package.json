@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "spike:s4": "tsx spikes/s4-shadow-simulate.ts",
-    "spike:s3": "tsx spikes/s3-litesvm-fork.ts",
+    "spike:s3:seed": "tsx spikes/s3-fork-seed.ts",
+    "spike:s3:crash": "tsx spikes/s3-fork-crash.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
