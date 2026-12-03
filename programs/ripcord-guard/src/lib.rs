@@ -1,7 +1,7 @@
 //! Ripcord Guard — verified liquidation rescue for Phoenix perps (SPEC §5).
 //!
-//! The `Protection` PDA is the trader's Phoenix `position_authority` (D-005, D-009). Anyone may call
-//! `rescue`; the Guard checks risk on-chain (Hawkeye CPI, D-006), places a reduce-only order as the
+//! The `Protection` PDA is the trader's Phoenix `position_authority` (D-101, D-104). Anyone may call
+//! `rescue`; the Guard checks risk on-chain (Hawkeye CPI, D-102), places a reduce-only order as the
 //! PDA, re-checks health and pays the rescuer a bounty from the owner's USDC escrow.
 use anchor_lang::prelude::*;
 

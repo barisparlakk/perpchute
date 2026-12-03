@@ -20,7 +20,7 @@ pub struct Rescue<'info> {
     pub rescuer: Signer<'info>,
     #[account(seeds = [CONFIG_SEED], bump = config.bump)]
     pub config: Box<Account<'info, Config>>,
-    /// Phoenix position authority and CPI signer. Writable: Phoenix marks it writable (D-005).
+    /// Phoenix position authority and CPI signer. Writable: Phoenix marks it writable (D-101).
     #[account(
         mut,
         seeds = [PROTECTION_SEED, protection.owner.as_ref(), protection.trader.as_ref()],
@@ -71,7 +71,7 @@ pub fn handle_rescue<'info>(
     require!(!config.paused, RipcordError::GuardPaused);
     require!(ctx.accounts.protection.active, RipcordError::ProtectionInactive);
     require!(policy.mode != Mode::Paused, RipcordError::ProtectionInactive);
-    // M6: CancelRiskIncreasing. Ladder mode (Plan C) is not needed: S2 is GO (D-006).
+    // M6: CancelRiskIncreasing. Ladder mode (Plan C) is not needed: S2 is GO (D-102).
     require!(params.kind == RescueKind::ReduceOnly, RipcordError::UnsupportedKind);
     require!(policy.mode == Mode::Auto, RipcordError::UnsupportedKind);
     require!(params.size_lots > 0, RipcordError::InvalidAmount);
@@ -174,7 +174,7 @@ pub fn handle_rescue<'info>(
         RipcordError::HealthDidNotImprove
     );
     let reduced_lots = abs_before - abs_after;
-    // Quote lots are USDC atoms (D-011).
+    // Quote lots are USDC atoms (D-106).
     let notional_reduced = pos
         .position_value_quote_lots
         .unsigned_abs()

@@ -1,4 +1,4 @@
-//! Health reading and the Phoenix order CPI (SPEC §5.3 steps 3, 6, 7; D-006, D-011).
+//! Health reading and the Phoenix order CPI (SPEC §5.3 steps 3, 6, 7; D-102, D-106).
 //!
 //! Instruction bytes come from phoenix-rise-ix's own builders (rise-public 84e95e5), not from a
 //! hand-written encoding: `create_hawkeye_view_margin[_for_asset]_ix` and
@@ -111,7 +111,7 @@ impl<'a, 'info> PhoenixAccounts<'a, 'info> {
     }
 
     /// Step 6: `PlaceMarketOrderDelegated`, IOC, always `ReduceOnly` (I1), worst price =
-    /// `limit_price`, signed by the Protection PDA as primary position authority (D-005, D-009).
+    /// `limit_price`, signed by the Protection PDA as primary position authority (D-101, D-104).
     pub fn place_reduce_only(
         &self,
         protection: &AccountInfo<'info>,
@@ -152,7 +152,7 @@ impl<'a, 'info> PhoenixAccounts<'a, 'info> {
     }
 }
 
-/// Plan A: Hawkeye CPI + return data (D-006), ~10k CU per view.
+/// Plan A: Hawkeye CPI + return data (D-102), ~10k CU per view.
 pub struct HawkeyeReader<'r, 'a, 'info>(pub &'r PhoenixAccounts<'a, 'info>);
 
 impl HealthReader for HawkeyeReader<'_, '_, '_> {

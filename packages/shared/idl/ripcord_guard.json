@@ -621,7 +621,7 @@
         {
           "name": "protection",
           "docs": [
-            "Phoenix position authority and CPI signer. Writable: Phoenix marks it writable (D-005)."
+            "Phoenix position authority and CPI signer. Writable: Phoenix marks it writable (D-101)."
           ],
           "writable": true,
           "pda": {
@@ -1588,7 +1588,7 @@
           {
             "name": "pre_score",
             "docs": [
-              "maintenance_margin × 1000 / effective_collateral (D-009)."
+              "maintenance_margin × 1000 / effective_collateral (D-104)."
             ],
             "type": "u32"
           },

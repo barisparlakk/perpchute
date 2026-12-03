@@ -13,7 +13,7 @@ pub struct RescueExecuted {
     pub kind: RescueKind,
     pub symbol: [u8; 16],
     pub size_lots: u64,
-    /// maintenance_margin × 1000 / effective_collateral (D-009).
+    /// maintenance_margin × 1000 / effective_collateral (D-104).
     pub pre_score: u32,
     pub post_score: u32,
     /// Phoenix risk tier index (0 = Safe … 5 = HighRisk).

@@ -3,7 +3,7 @@ use anchor_lang::prelude::*;
 pub const CONFIG_SEED: &[u8] = b"config";
 pub const PROTECTION_SEED: &[u8] = b"protection";
 
-/// Phoenix Eternal (mainnet; also on the local fork). phoenix-rise 0.15.0 `PROD_PHOENIX_PROGRAM_ID` (D-005).
+/// Phoenix Eternal (mainnet; also on the local fork). phoenix-rise 0.15.0 `PROD_PHOENIX_PROGRAM_ID` (D-101).
 pub const PHOENIX_PROGRAM_ID: Pubkey =
     Pubkey::from_str_const("EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih");
 /// Phoenix log authority (mainnet). phoenix-rise `PROD_PHOENIX_LOG_AUTHORITY`.
@@ -12,11 +12,11 @@ pub const PHOENIX_LOG_AUTHORITY: Pubkey =
 /// Phoenix global configuration (mainnet). phoenix-rise `PROD_PHOENIX_GLOBAL_CONFIGURATION`.
 pub const PHOENIX_GLOBAL_CONFIGURATION: Pubkey =
     Pubkey::from_str_const("2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ");
-/// Hawkeye read-only margin views (D-006).
+/// Hawkeye read-only margin views (D-102).
 pub const HAWKEYE_PROGRAM_ID: Pubkey =
     Pubkey::from_str_const("RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj");
 
-/// Phoenix trader PDA seed: `["trader", authority, [pda_index, subaccount_index]]` (D-009).
+/// Phoenix trader PDA seed: `["trader", authority, [pda_index, subaccount_index]]` (D-104).
 pub const PHOENIX_TRADER_SEED: &[u8] = b"trader";
 
 /// Phoenix order flag `ReduceOnly` (phoenix-rise ix/src/types.rs).

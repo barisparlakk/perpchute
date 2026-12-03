@@ -7,7 +7,7 @@ use crate::error::RipcordError;
 use crate::events::ProtectionCreated;
 use crate::state::{Config, Policy, Protection};
 
-/// Phoenix trader PDA for `owner` + indices (D-009).
+/// Phoenix trader PDA for `owner` + indices (D-104).
 pub fn phoenix_trader_address(owner: &Pubkey, pda_index: u8, subaccount_index: u8) -> Pubkey {
     Pubkey::find_program_address(
         &[PHOENIX_TRADER_SEED, owner.as_ref(), &[pda_index, subaccount_index]],

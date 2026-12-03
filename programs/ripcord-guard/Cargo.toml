@@ -21,7 +21,7 @@ custom-panic = []
 
 [dependencies]
 anchor-lang = { version = "1.1.2", features = ["init-if-needed"] }
-# Phoenix/Hawkeye instruction builders from the SDK itself (D-011), pinned like the S1/S2 spike.
+# Phoenix/Hawkeye instruction builders from the SDK itself (D-106), pinned like the S1/S2 spike.
 phoenix-rise-ix = { git = "https://github.com/Ellipsis-Labs/rise-public.git", rev = "84e95e5946aae60d4911ec509d43c1c27d5d3a62", default-features = false }
 anchor-spl = { version = "1.1.2", default-features = false, features = ["solana-v3", "token", "token_2022", "associated_token"] }
 

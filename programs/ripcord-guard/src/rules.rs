@@ -17,11 +17,11 @@ pub struct AssetPosition {
     /// Signed: > 0 long, < 0 short.
     pub base_lots: i64,
     pub mark_price_ticks: u64,
-    /// Signed position value in quote lots (= USDC atoms, D-011).
+    /// Signed position value in quote lots (= USDC atoms, D-106).
     pub position_value_quote_lots: i64,
 }
 
-/// `maintenance_margin × 1000 / effective_collateral` (D-009), saturating. Collateral ≤ 0 → max.
+/// `maintenance_margin × 1000 / effective_collateral` (D-104), saturating. Collateral ≤ 0 → max.
 pub fn score(m: &Margin) -> u32 {
     if m.effective_collateral <= 0 {
         return u32::MAX;
@@ -150,7 +150,7 @@ mod tests {
         assert_eq!(improved(&m(900, 1000), &m(840, 1000), 50), Some(true));
         assert_eq!(improved(&m(900, 1000), &m(851, 1000), 50), Some(false));
         assert_eq!(improved(&m(900, 1000), &m(850, 1000), 50), Some(true));
-        // Well-collateralised account where integer scores are both 0 (D-006).
+        // Well-collateralised account where integer scores are both 0 (D-102).
         let pre = m(8_040_000, 9_999_998_715_580);
         let post = m(6_365_000, 9_999_998_448_167);
         assert_eq!(score(&pre), 0);
