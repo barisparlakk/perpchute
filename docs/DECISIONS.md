@@ -165,3 +165,21 @@ Caveats for M3/M4:
 - Agent A's Guard can be deployed to the same Surfpool. Its CPI test can use a seeded trader from `s3-fork-seed.ts`.
 Evidence (fresh fork each, commit after cc8e4be): ladder = `pnpm --filter @ripcord/rescuer spike:s3:seed -- --usdc 100 --lots 1500`, then `pnpm --filter @ripcord/rescuer spike:s3:crash -- <authority> 0 SOL --drop 12 --steps 12`; rescue fill = `spike:s3:seed -- --usdc 100 --lots 1500 --rescue-test 6`.
 Impact: B M3 (`scripts/fork.sh` = surfpool start + cheats, `seed-position.ts`, `crash.ts`) builds directly on these spikes. A: Surfpool is available natively. D: fork RPC = `http://127.0.0.1:8899` (`RPC_URL_FORK`).
+
+## D-008 · 2026-12-03 · Agent B · Fork: book moves with the mark, mark keeper, one-command fork tooling (M3)
+Context: D-004 caveats. The cloned SOL maker book stayed at pre-crash prices, so rescue fills were unrealistic (EC 18 → 74 USDC). Marks go stale ~500 slots after fork start.
+Decision:
+- **Book move.** SOL makers quote through the SplineCollection (`EVhkquLb…KEqM`): 112-byte header, then 1336-byte splines. Offsets: isActive +32, midPrice +40 (ticks), userUpdateSlot +64, bidFilled +88, askFilled +96, 10×48-byte bid regions at +120 and ask regions at +600 (filledSize u32 +32, hiddenFilledSize +36). `movePrice` sets the mark and multiplies every active spline's midPrice by newMark/oldMark (mid 0 stays 0), refreshes userUpdateSlot and resets fills, which refills the book. Every write is self-checked against the SDK's `decodeSplineCollection`; on mismatch it refuses to patch.
+- **Mark keeper** (`scripts/mark-keeper.mts`, started by `fork.sh`): every 20 s it refreshes slot/timestamp words for all markets and the SOL quotes' userUpdateSlot, without changing prices or refilling. It is a separate process: the rescuer never cheats.
+- `seedTrader` refills the book before each twin's order, so both twins get identical entries.
+- Scripts are `.mts` (root package.json is not ESM) and import only `rescuer/src/fork/index.ts` so dependencies resolve from `rescuer/`.
+Evidence (fresh fork, commit 5a2f523):
+- `fork:seed -- --usdc 100 --lots 1500`: both twins are Safe, score 194.3, EC $99.66 (before the refill, the second twin failed `MarginInsufficient`).
+- `fork:crash -- --market SOL --drop 8 --steps 4`: 194 → 237 → 306 → 439 → **806 Cancellable** at −8%, identical for both twins.
+- `fork` mode `--once`: local plan ReduceOnly 375 lots (25%, capped), expected score 604.
+- `fork:reduce -- --lots 375` on the protected twin: **EC $22.11 → $19.78, score 806 → 675**. Spread and fees cost $2.33, which is realistic (versus the old +$56 jump).
+Caveats:
+- The planner's slippage-free estimate (604) is optimistic; the real result was 675. C's planner (or the executor) should price the spread in, or re-check and step again.
+- `setMarks` read-modify-writes the whole PerpAssetMap, and the keeper and crash run as two processes. A write landing between one process's read and its write is lost, and that includes on-chain order updates to the map. The window is milliseconds per 20 s tick and has not been seen in runs. M4 should pause the keeper around sends, or run it in-process.
+- Windows: `TaskStop`/killing the bash wrapper skips `fork.sh`'s trap and leaves `surfpool.exe` and the keeper's `node.exe` running. Find them with `Get-CimInstance Win32_Process` (command line contains `surfpool` or `mark-keeper`) and stop them. Ctrl-C in a terminal runs the trap.
+Impact: D (demo): `fork:up` → `fork:seed` → `fork` → `fork:crash` gives honest split-screen numbers. C: real reduces cost ~10% of EC at −8%; see the planner caveat above. A: deploy Guard into the same Surfpool (INTEGRATION in `fork.sh`).
