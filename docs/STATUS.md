@@ -3,11 +3,29 @@
 _Last human sync: —_
 
 ## A — Guard (programs/) · owner Selim
-- **Done:** —
-- **Next:** S1 (PDA as Phoenix position_authority via CPI), S2 (on-chain health read)
+- **Done:**
+  - S1/S2 **GO** (D-101, D-102, D-104). Early IDL (D-105).
+  - **M1** owner instructions (`m1_owner.rs`, 12 tests).
+  - **M2** `rescue` (D-106, D-107).
+  - **M4** fork rescues with B (D-108).
+  - **M5:**
+    - `invariants.rs`: I2 wrong trader, I5 bounty account, I6 owner exit in 8 states, I8 cooldown gates (10 tests, no Phoenix needed).
+    - `fork_snapshot.rs`: the **full rescue on LiteSVM with real Phoenix/Hawkeye** from a read-only fork snapshot (D-109). Covers I3, I4, I7 band, a landed rescue (I1/I5; 1500 → 1200 lots, 276,613 CU) and I8 same-slot/same-tx duplicates. Needs the local snapshot; prints SKIP in a clean clone.
+    - `cu_report.rs`.
+    - `SECURITY.md` (threat model, I1–I8 → tests, 11 known limitations).
+    - `README.md` (rescue account order, onboarding/exit tx, build/test, fork deploy, CU table).
+  - **D-110:** `initialize_config` is gated on the program's upgrade authority, and there is a new admin `set_paused(bool)` (`tests/admin.rs`, 3 tests; 44 total green). New .so sha256 `1047020465dbc1ea…` (371,576 bytes), **not deployed on :8899** (B is running the demo there).
+  - Program code is unchanged since 605c273.
+  - **Shared, humans note:** IDL (errors 6018/6019), `RIPCORD_GUARD_PROGRAM_ID`, `USDC_MINT` fix (D-103).
+- **Tell the humans (shared contract, D-110):** `packages/shared/idl/ripcord_guard.json` is regenerated.
+  - `initialize_config` has a new 2nd account, `program_data`, and must be signed by the upgrade authority. B's `fork:guard` needs updating; to upgrade in place, extend the program account by 11,456 bytes first.
+  - New `set_paused` instruction for the web admin, if wanted.
+  - New errors 6020 `NotUpgradeAuthority` and 6021 `NotAdmin`, and a new event `GuardPausedChanged`.
+- **Next:** M6 stretch `CancelRiskIncreasing`, when the lead says go.
 - **Blocked:** —
 - **Needs from others:** —
-- **Program ID (fork):** —
+- **Program ID (fork):** `B2MAoFHCwkEp2jDWYENfZzYZQ8pD15aqyr3GMNp33vx8` (keypair `.keys/ripcord_guard-keypair.json`, gitignored).
+- **Build/test** (WSL Ubuntu-24.04, from `programs/`): `anchor build && cargo test -p ripcord-guard -- --test-threads=1`. Fork snapshot: see `programs/ripcord-guard/README.md`.
 
 ## B — Rescuer + fork (rescuer/, scripts/) · owner Selim
 - **Done:** —

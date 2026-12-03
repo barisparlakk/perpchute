@@ -1,0 +1,381 @@
+//! The full `rescue` path on LiteSVM with the real Phoenix and Hawkeye binaries and real account
+//! state, copied read-only from the local fork by `scripts/snapshot_fork.py` into
+//! `tests/fixtures/fork/` (gitignored: ~8 MB of third-party binaries and mainnet account data).
+//! Without a snapshot these tests print a skip line and pass.
+//!
+//! Covers I7 (slippage band against Hawkeye's live mark) and, when the snapshot's position can
+//! be reduced, a landed rescue with its I1/I5 post-conditions and the same-slot duplicate (I8).
+
+mod common;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use common::*;
+use litesvm::LiteSVM;
+use phoenix_rise_ix::hawkeye::{
+    create_hawkeye_view_margin_for_asset_ix, create_hawkeye_view_margin_ix, decode_hawkeye_return,
+    HawkeyeTraderViewAccounts, ViewAssetReturn, ViewMarginReturn,
+};
+use solana_account::Account;
+use solana_instruction::{AccountMeta, Instruction};
+use solana_keypair::Keypair;
+use solana_pubkey::Pubkey;
+use solana_signer::Signer;
+use solana_transaction::Transaction;
+
+const COMPUTE_BUDGET: Pubkey = Pubkey::from_str_const("ComputeBudget111111111111111111111111111111");
+const CLOCK: &str = "SysvarC1ock11111111111111111111111111111111";
+const LAST_RESTART: &str = "SysvarLastRestartS1ot1111111111111111111111";
+
+fn dir() -> PathBuf {
+    crate_dir().join("tests/fixtures/fork")
+}
+
+fn b64(s: &str) -> Vec<u8> {
+    let val = |c: u8| -> u32 {
+        match c {
+            b'A'..=b'Z' => (c - b'A') as u32,
+            b'a'..=b'z' => (c - b'a' + 26) as u32,
+            b'0'..=b'9' => (c - b'0' + 52) as u32,
+            b'+' => 62,
+            b'/' => 63,
+            _ => panic!("base64 {c}"),
+        }
+    };
+    let bytes: Vec<u8> = s.bytes().filter(|&c| c != b'=').collect();
+    let mut out = Vec::with_capacity(bytes.len() * 3 / 4);
+    for chunk in bytes.chunks(4) {
+        let mut n = 0u32;
+        for (i, &c) in chunk.iter().enumerate() {
+            n |= val(c) << (18 - 6 * i);
+        }
+        let k = chunk.len() - 1;
+        out.extend_from_slice(&n.to_be_bytes()[1..1 + k]);
+    }
+    out
+}
+
+fn px<T: From<[u8; 32]>>(k: &Pubkey) -> T {
+    T::from(k.to_bytes())
+}
+fn from_px<T: AsRef<[u8]>>(k: &T) -> Pubkey {
+    Pubkey::try_from(k.as_ref()).expect("32 bytes")
+}
+
+struct Fork {
+    env: Env,
+    roles: HashMap<String, Pubkey>,
+    market: PhoenixMarket,
+    rescuer: Keypair,
+    rescuer_usdc: Pubkey,
+    slot: u64,
+}
+
+struct View {
+    mm: u64,
+    eff: i64,
+    tier: u8,
+    base_lots: i64,
+    mark: u64,
+    value: i64,
+}
+
+impl Fork {
+    fn load() -> Option<Self> {
+        let manifest = dir().join("manifest.json");
+        let Ok(raw) = std::fs::read_to_string(&manifest) else {
+            eprintln!("SKIP: no fork snapshot at {} (run scripts/snapshot_fork.py)", manifest.display());
+            return None;
+        };
+        let m: serde_json::Value = serde_json::from_str(&raw).expect("manifest");
+        let mut svm = LiteSVM::new();
+        svm.add_program_from_file(PROGRAM_ID, crate_dir().join("../target/deploy/ripcord_guard.so")).expect("guard");
+        svm.add_program_from_file(PHOENIX_PROGRAM_ID, dir().join("phoenix.so")).expect("phoenix");
+        svm.add_program_from_file(HAWKEYE_PROGRAM_ID, dir().join("hawkeye.so")).expect("hawkeye");
+        let mut roles = HashMap::new();
+        for a in m["accounts"].as_array().expect("accounts") {
+            let key: Pubkey = a["pubkey"].as_str().unwrap().parse().unwrap();
+            let data = b64(a["data"].as_str().unwrap());
+            let role = a["role"].as_str().unwrap().to_string();
+            if a["pubkey"] == CLOCK {
+                let f = |i: usize| u64::from_le_bytes(data[i * 8..i * 8 + 8].try_into().unwrap());
+                svm.set_sysvar(&solana_clock::Clock {
+                    slot: f(0),
+                    epoch_start_timestamp: f(1) as i64,
+                    epoch: f(2),
+                    leader_schedule_epoch: f(3),
+                    unix_timestamp: f(4) as i64,
+                });
+            } else if a["pubkey"] == LAST_RESTART {
+                // Phoenix is "active" only while this matches GlobalConfiguration's
+                // acknowledged_restart_slot; LiteSVM's default (0) reads as maintenance.
+                svm.set_sysvar(&solana_last_restart_slot::LastRestartSlot {
+                    last_restart_slot: u64::from_le_bytes(data[..8].try_into().unwrap()),
+                });
+            } else {
+                svm.set_account(
+                    key,
+                    Account {
+                        lamports: a["lamports"].as_u64().unwrap(),
+                        data,
+                        owner: a["owner"].as_str().unwrap().parse().unwrap(),
+                        executable: false,
+                        rent_epoch: 0,
+                    },
+                )
+                .expect("account");
+            }
+            roles.insert(role, key);
+        }
+        let market = PhoenixMarket {
+            perp_asset_map: roles["perp_asset_map"],
+            orderbook: roles["orderbook"],
+            spline_collection: roles["spline_collection"],
+            global_trader_index: vec![roles["global_trader_index[0]"]],
+            active_trader_buffer: vec![roles["active_trader_buffer[0]"]],
+        };
+        let mut env = Env::from_svm(svm);
+        let rescuer = Keypair::new();
+        env.svm.airdrop(&rescuer.pubkey(), 1_000_000_000).expect("airdrop");
+        let rescuer_usdc = ata(&rescuer.pubkey(), &USDC_MINT);
+        env.set_token_account(rescuer_usdc, &rescuer.pubkey(), 0);
+        let slot = m["slot"].as_u64().unwrap();
+        Some(Self { env, roles, market, rescuer, rescuer_usdc, slot })
+    }
+
+    fn protection(&self) -> Pubkey {
+        self.roles["protection"]
+    }
+
+    fn trader(&self) -> Pubkey {
+        self.roles["trader"]
+    }
+
+    fn view_accounts(&self) -> HawkeyeTraderViewAccounts {
+        HawkeyeTraderViewAccounts {
+            phoenix_program_id: px(&PHOENIX_PROGRAM_ID),
+            global_config: px(&PHOENIX_GLOBAL_CONFIG),
+            global_trader_index: self.market.global_trader_index.iter().map(px).collect(),
+            active_trader_buffer: self.market.active_trader_buffer.iter().map(px).collect(),
+            perp_asset_map: px(&self.market.perp_asset_map),
+            trader: px(&self.trader()),
+        }
+    }
+
+    fn simulate(&mut self, ix: phoenix_rise_ix::types::Instruction) -> Vec<u8> {
+        let ix = Instruction {
+            program_id: from_px(&ix.program_id),
+            accounts: ix
+                .accounts
+                .iter()
+                .map(|a| AccountMeta { pubkey: from_px(&a.pubkey), is_signer: a.is_signer, is_writable: a.is_writable })
+                .collect(),
+            data: ix.data,
+        };
+        self.env.svm.expire_blockhash();
+        let payer = self.rescuer.insecure_clone();
+        let tx = Transaction::new_signed_with_payer(&[ix], Some(&payer.pubkey()), &[&payer], self.env.svm.latest_blockhash());
+        let r = self.env.svm.simulate_transaction(tx).unwrap_or_else(|e| panic!("view: {:?} {:?}", e.err, e.meta.logs));
+        r.meta.return_data.data
+    }
+
+    /// Hawkeye's view of the snapshot trader, as the Guard reads it.
+    fn view(&mut self, asset_id: u32) -> View {
+        let m: ViewMarginReturn =
+            decode_hawkeye_return(&self.simulate(create_hawkeye_view_margin_ix(self.view_accounts())), "view_margin").expect("margin");
+        let a: ViewAssetReturn = decode_hawkeye_return(
+            &self.simulate(create_hawkeye_view_margin_for_asset_ix(self.view_accounts(), asset_id)),
+            "view_margin_for_asset",
+        )
+        .expect("asset");
+        View {
+            mm: m.maintenance_margin_quote_lots,
+            eff: m.effective_collateral_quote_lots,
+            tier: m.risk_tier,
+            base_lots: a.base_lots,
+            mark: a.mark_price_ticks,
+            value: a.position_value_quote_lots,
+        }
+    }
+
+    /// Sends rescue instructions in one transaction with a 1.4M CU limit. Returns CU used.
+    fn send(&mut self, ixs: Vec<Instruction>) -> Result<u64, String> {
+        let mut all = vec![Instruction {
+            program_id: COMPUTE_BUDGET,
+            accounts: vec![],
+            data: [vec![2u8], 1_400_000u32.to_le_bytes().to_vec()].concat(),
+        }];
+        all.extend(ixs);
+        self.env.svm.expire_blockhash();
+        let payer = self.rescuer.insecure_clone();
+        let tx = Transaction::new_signed_with_payer(&all, Some(&payer.pubkey()), &[&payer], self.env.svm.latest_blockhash());
+        self.env
+            .svm
+            .send_transaction(tx)
+            .map(|m| m.compute_units_consumed)
+            .map_err(|f| format!("{:?} | logs: {:?}", f.err, f.meta.logs))
+    }
+
+    fn rescue_ix(&self, size_lots: u64, limit_price: u64) -> Instruction {
+        let a = RescueArgs { kind: 1, symbol: symbol("SOL"), size_lots, limit_price, gti: 1, atb: 1 };
+        self.env.rescue_ix(&self.rescuer.pubkey(), &self.rescuer_usdc, &self.protection(), &self.trader(), &self.market, &a)
+    }
+
+    /// Writes a u16 policy field at `off` within the policy (1 trigger_score, 5 min_improvement).
+    fn set_policy_u16(&mut self, off: usize, v: u16) {
+        let p = self.protection();
+        let mut a = self.env.svm.get_account(&p).unwrap();
+        let o = 8 + 32 + 32 + 2 + off;
+        a.data[o..o + 2].copy_from_slice(&v.to_le_bytes());
+        self.env.svm.set_account(p, a).unwrap();
+    }
+}
+
+fn score(v: &View) -> u64 {
+    if v.eff <= 0 { u64::MAX } else { (v.mm as u128 * 1000 / v.eff as u128) as u64 }
+}
+
+/// The band edge the Guard accepts, and the first price past it.
+fn band(reduce_long: bool, mark: u64, bps: u64) -> (u64, u64) {
+    let d = 10_000u128;
+    if reduce_long {
+        let edge = (mark as u128 * (d - bps as u128)).div_ceil(d) as u64;
+        (edge, edge - 1)
+    } else {
+        let edge = (mark as u128 * (d + bps as u128) / d) as u64;
+        (edge, edge + 1)
+    }
+}
+
+/// Puts the snapshot Protection in a rescuable state: fresh window, no cooldown, and a trigger
+/// at or below the account's live score (the fork account may have been rescued back to health).
+fn arm(f: &mut Fork) -> (View, u16, u16, u16) {
+    let p = f.env.protection(&f.protection()).expect("protection");
+    let pol = &p.policy_bytes;
+    let rd16 = |o: usize| u16::from_le_bytes([pol[o], pol[o + 1]]);
+    let (trigger, max_step, slippage) = (rd16(1), rd16(7), rd16(15));
+    let v = f.view(0);
+    let s = score(&v);
+    println!(
+        "snapshot slot {}: mm {} eff {} score {} tier {} SOL {} lots mark {} value {} | policy trigger {} step {} slippage {}",
+        f.slot, v.mm, v.eff, s, v.tier, v.base_lots, v.mark, v.value, trigger, max_step, slippage
+    );
+    let protection = f.protection();
+    f.env.set_rescue_state(&protection, 0, 0, 0, 0);
+    if s < u64::from(trigger) {
+        // A healthy snapshot account: make it count as at risk and accept any strict
+        // improvement, so the rest of the path (order, post-checks, bounty) runs for real.
+        let t = (s.max(1)).min(u64::from(u16::MAX)) as u16;
+        println!("account below trigger: trigger {trigger} → {t}, min_improvement → 0 for the test");
+        f.set_policy_u16(1, t);
+        f.set_policy_u16(5, 0);
+    }
+    (v, trigger, max_step, slippage)
+}
+
+#[test]
+fn i7_slippage_band_against_live_mark() {
+    let Some(mut f) = Fork::load() else { return };
+    let (v, _, max_step, slippage) = arm(&mut f);
+    assert!(v.base_lots != 0, "the snapshot trader must hold a SOL position");
+    let reduce_long = v.base_lots > 0;
+    let size = (v.base_lots.unsigned_abs() as u128 * max_step as u128 / 10_000) as u64;
+    assert!(size > 0);
+    let (_, outside) = band(reduce_long, v.mark, slippage as u64);
+    let code = f.env.idl.err("SlippageTooHigh");
+    assert_custom(f.send(vec![f.rescue_ix(size, outside)]).map(|_| ()), code);
+    // Far outside, too (a rescuer trying to dump at any price).
+    let absurd = if reduce_long { 1 } else { v.mark * 100 };
+    assert_custom(f.send(vec![f.rescue_ix(size, absurd)]).map(|_| ()), code);
+    // State untouched.
+    let p = f.env.protection(&f.protection()).unwrap();
+    assert_eq!((p.rescues, p.last_rescue_slot), (0, 0));
+}
+
+#[test]
+fn i1_landed_rescue_reduces_only_pays_bounty_and_blocks_duplicate() {
+    let Some(mut f) = Fork::load() else { return };
+    let (v, _, max_step, slippage) = arm(&mut f);
+    let reduce_long = v.base_lots > 0;
+    let abs = v.base_lots.unsigned_abs();
+    let size = (abs as u128 * max_step as u128 / 10_000) as u64;
+    let (edge, _) = band(reduce_long, v.mark, slippage as u64);
+    let escrow = ata(&f.protection(), &USDC_MINT);
+    let escrow_before = token_amount(&f.env.svm, &escrow).unwrap();
+
+    let res = f.send(vec![f.rescue_ix(size, edge)]);
+    let cu = match res {
+        Ok(cu) => cu,
+        Err(e) => panic!("rescue at the band edge (size {size}, limit {edge}, mark {}) failed: {e}", v.mark),
+    };
+    let after = f.view(0);
+    let p = f.env.protection(&f.protection()).unwrap();
+    let paid = token_amount(&f.env.svm, &f.rescuer_usdc).unwrap();
+    println!(
+        "landed: {cu} CU | SOL {} → {} lots | score {} → {} | bounty {paid} | escrow {escrow_before} → {}",
+        v.base_lots,
+        after.base_lots,
+        score(&v),
+        score(&after),
+        token_amount(&f.env.svm, &escrow).unwrap()
+    );
+    // I1: smaller, same side, no more than the step.
+    assert!(after.base_lots.unsigned_abs() < abs && (after.base_lots == 0 || (after.base_lots > 0) == reduce_long));
+    assert!(abs - after.base_lots.unsigned_abs() <= size);
+    // I5: the bounty left the escrow for the rescuer only, within the cap.
+    assert_eq!(escrow_before - token_amount(&f.env.svm, &escrow).unwrap(), paid);
+    assert_eq!(p.total_bounty_paid, paid);
+    assert_eq!(p.rescues, 1);
+    // I8: the same rescue again in the same slot is refused.
+    let again = f.send(vec![f.rescue_ix(1, edge)]).map(|_| ());
+    assert_custom(again, f.env.idl.err("CooldownActive"));
+}
+
+#[test]
+fn i8_two_rescues_in_one_transaction() {
+    let Some(mut f) = Fork::load() else { return };
+    let (v, _, max_step, slippage) = arm(&mut f);
+    let reduce_long = v.base_lots > 0;
+    let size = (v.base_lots.unsigned_abs() as u128 * max_step as u128 / 10_000) as u64 / 2;
+    let (edge, _) = band(reduce_long, v.mark, slippage as u64);
+    let res = f.send(vec![f.rescue_ix(size, edge), f.rescue_ix(size, edge)]).map(|_| ());
+    assert_custom(res, f.env.idl.err("CooldownActive"));
+    // Atomic: the first rescue rolled back with the second.
+    assert_eq!(f.env.protection(&f.protection()).unwrap().rescues, 0);
+    assert_eq!(f.view(0).base_lots, v.base_lots);
+}
+
+#[test]
+fn i3_healthy_account_cannot_be_rescued() {
+    // The snapshot policy as stored (no trigger change): a rescue only pays on a real risk.
+    let Some(mut f) = Fork::load() else { return };
+    let p = f.env.protection(&f.protection()).unwrap();
+    let trigger = u16::from_le_bytes([p.policy_bytes[1], p.policy_bytes[2]]);
+    let v = f.view(0);
+    if score(&v) >= u64::from(trigger) {
+        eprintln!("SKIP: snapshot account is at risk (score {} ≥ {trigger})", score(&v));
+        return;
+    }
+    let protection = f.protection();
+    f.env.set_rescue_state(&protection, 0, 0, 0, 0);
+    let (edge, _) = band(v.base_lots > 0, v.mark, 100);
+    assert_custom(f.send(vec![f.rescue_ix(1, edge)]).map(|_| ()), f.env.idl.err("NotAtRisk"));
+}
+
+#[test]
+fn i4_step_and_window_caps() {
+    let Some(mut f) = Fork::load() else { return };
+    let (v, _, max_step, slippage) = arm(&mut f);
+    let reduce_long = v.base_lots > 0;
+    let step = (v.base_lots.unsigned_abs() as u128 * max_step as u128 / 10_000) as u64;
+    let (edge, _) = band(reduce_long, v.mark, slippage as u64);
+    // One lot over the per-rescue step.
+    assert_custom(f.send(vec![f.rescue_ix(step + 1, edge)]).map(|_| ()), f.env.idl.err("StepTooLarge"));
+    // A window already used up to max_total_bps: even one lot is refused.
+    let p = f.env.protection(&f.protection()).unwrap();
+    let max_total = u16::from_le_bytes([p.policy_bytes[9], p.policy_bytes[10]]);
+    let protection = f.protection();
+    f.env.set_rescue_state(&protection, 0, f.slot, max_total, 0);
+    assert_custom(f.send(vec![f.rescue_ix(1, edge)]).map(|_| ()), f.env.idl.err("WindowCapExceeded"));
+}
