@@ -7,7 +7,7 @@ export const PHOENIX_PROGRAM_ID = "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
 export const HAWKEYE_PROGRAM_ID = "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj";
 
 /** Ripcord Guard. TODO(A): replace after `anchor keys list`. */
-export const RIPCORD_GUARD_PROGRAM_ID = "TODO";
+export const RIPCORD_GUARD_PROGRAM_ID = "B2MAoFHCwkEp2jDWYENfZzYZQ8pD15aqyr3GMNp33vx8";
 
 /** Native USDC on Solana mainnet (phoenix-rise ix/src/constants.rs USDC_MINT; fixed in D-007).
  *  Phoenix margin collateral is the Ember-wrapped Phoenix token, not USDC; bounty escrow stays plain USDC. */

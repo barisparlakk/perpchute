@@ -16,23 +16,23 @@ pub struct Rescue<'info> {
     #[account(mut)]
     pub rescuer: Signer<'info>,
     #[account(seeds = [CONFIG_SEED], bump = config.bump)]
-    pub config: Account<'info, Config>,
+    pub config: Box<Account<'info, Config>>,
     /// Phoenix position authority and CPI signer. Writable: Phoenix marks it writable (D-005).
     #[account(
         mut,
         seeds = [PROTECTION_SEED, protection.owner.as_ref(), protection.trader.as_ref()],
         bump = protection.bump
     )]
-    pub protection: Account<'info, Protection>,
+    pub protection: Box<Account<'info, Protection>>,
     /// CHECK: Phoenix trader account; bound to the Protection (I2).
     #[account(mut, address = protection.trader)]
     pub trader: UncheckedAccount<'info>,
     #[account(mut, associated_token::mint = usdc_mint, associated_token::authority = protection)]
-    pub escrow: Account<'info, TokenAccount>,
+    pub escrow: Box<Account<'info, TokenAccount>>,
     #[account(mut, token::mint = usdc_mint)]
-    pub rescuer_usdc: Account<'info, TokenAccount>,
+    pub rescuer_usdc: Box<Account<'info, TokenAccount>>,
     #[account(address = config.usdc_mint)]
-    pub usdc_mint: Account<'info, Mint>,
+    pub usdc_mint: Box<Account<'info, Mint>>,
     /// CHECK: address-checked.
     #[account(address = PHOENIX_PROGRAM_ID)]
     pub phoenix_program: UncheckedAccount<'info>,
@@ -58,7 +58,7 @@ pub struct Rescue<'info> {
 }
 
 pub fn handle_rescue<'info>(
-    ctx: Context<'_, '_, '_, 'info, Rescue<'info>>,
+    ctx: Context<'info, Rescue<'info>>,
     params: RescueParams,
 ) -> Result<()> {
     let config = &ctx.accounts.config;

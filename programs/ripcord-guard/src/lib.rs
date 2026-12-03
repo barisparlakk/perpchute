@@ -61,7 +61,7 @@ pub mod ripcord_guard {
     }
 
     pub fn rescue<'info>(
-        ctx: Context<'_, '_, '_, 'info, Rescue<'info>>,
+        ctx: Context<'info, Rescue<'info>>,
         params: RescueParams,
     ) -> Result<()> {
         instructions::rescue::handle_rescue(ctx, params)
