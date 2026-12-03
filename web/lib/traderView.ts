@@ -7,7 +7,7 @@ import { serverRpcUrl, USE_FIXTURES } from "./env";
 import { readHawkeyeMargin } from "./hawkeye";
 import { phoenix } from "./phoenix";
 import { localPlan } from "./plan";
-import type { PlanView, PositionView, SubaccountRisk, TraderView } from "./types";
+import type { PlanFallback, PlanView, PositionView, SubaccountRisk, TraderView } from "./types";
 
 const FIXTURE_AUTHORITY = (riskSnapshotFixture as RiskSnapshot).trader.authority;
 const RISK_API_URL = process.env.RISK_API_URL?.replace(/\/+$/, "");
@@ -60,8 +60,9 @@ export async function getTraderView(authority: string, pdaIndex: number, preset:
       .filter((s) => s.subaccountIndex === 0 || s.positions.length > 0)
       .map((s) => fromRest(authority, pdaIndex, s, configs, marks));
 
-    const engine = await enrichWithRiskEngine(subs);
-    if (engine === "offline") notes.push("Risk engine offline: probability of liquidation is not available.");
+    const { engine, issue } = await enrichWithRiskEngine(subs);
+    if (engine === "offline" && issue)
+      notes.push(`Risk engine ${riskIssueText(issue)}: probability of liquidation is not available.`);
     await Promise.all(subs.map(async (s) => (s.plan = await planFor(s, preset))));
     subs.sort((a, b) => TIER_RANK[b.tier] - TIER_RANK[a.tier] || b.score - a.score);
 
@@ -73,6 +74,7 @@ export async function getTraderView(authority: string, pdaIndex: number, preset:
       source: "phoenix-rest",
       dataSource: "live",
       riskEngine: engine,
+      riskEngineIssue: issue,
       exists: subs.length > 0,
       subaccounts: subs,
       notes,
@@ -178,34 +180,54 @@ function fromRest(
   };
 }
 
+/** Classifies a failed Risk API call. Only a failed connection (or no URL) counts as "offline". */
+function failure(err: unknown): PlanFallback {
+  return err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError") ? { why: "timeout" } : { why: "offline" };
+}
+const fromStatus = (status: number): PlanFallback => (status === 503 ? { why: "upstream" } : { why: "error", status });
+
+function riskIssueText(f: PlanFallback): string {
+  if (f.why === "offline") return "offline";
+  if (f.why === "timeout") return "too slow to answer";
+  if (f.why === "upstream") return "can't reach Phoenix right now";
+  return `error ${f.status}`;
+}
+
 /** Pulls P(liq) / σ-distance from the Risk API (Agent C) when it serves live data. */
-async function enrichWithRiskEngine(subs: SubaccountRisk[]): Promise<TraderView["riskEngine"]> {
-  if (!RISK_API_URL || subs.length === 0) return "offline";
+async function enrichWithRiskEngine(subs: SubaccountRisk[]): Promise<{ engine: TraderView["riskEngine"]; issue?: PlanFallback }> {
+  if (!RISK_API_URL) return { engine: "offline", issue: { why: "offline" } };
+  if (subs.length === 0) return { engine: "offline" };
   let online = false;
+  let issue: PlanFallback | undefined;
   await Promise.all(
     subs.map(async (s) => {
       try {
         const { authority, pdaIndex, subaccountIndex } = s.trader;
         const res = await fetch(`${RISK_API_URL}/risk/${authority}?pda_index=${pdaIndex}&sub=${subaccountIndex}`, {
           cache: "no-store",
-          signal: AbortSignal.timeout(4000),
+          signal: AbortSignal.timeout(8000),
         });
-        if (!res.ok || res.headers.get("x-ripcord-source") !== "live") return;
+        if (!res.ok) {
+          issue = fromStatus(res.status);
+          return;
+        }
+        if (res.headers.get("x-ripcord-source") !== "live") return;
         const r = (await res.json()) as RiskSnapshot;
         s.pLiq = r.pLiq;
         s.sigmaDistance = r.sigmaDistance;
         s.model = r.model;
         online = true;
-      } catch {
-        /* offline */
+      } catch (err) {
+        issue = failure(err);
       }
     }),
   );
-  return online ? "online" : "offline";
+  return online ? { engine: "online" } : { engine: "offline", issue };
 }
 
 async function planFor(sub: SubaccountRisk, preset: PresetName): Promise<PlanView> {
   const policy = PRESETS[preset];
+  let fallback: PlanFallback = { why: "offline" };
   if (RISK_API_URL) {
     try {
       const { authority, pdaIndex, subaccountIndex } = sub.trader;
@@ -214,18 +236,19 @@ async function planFor(sub: SubaccountRisk, preset: PresetName): Promise<PlanVie
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ authority, pda_index: pdaIndex, sub: subaccountIndex, policy }),
         cache: "no-store",
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(8000),
       });
       if (res.ok) {
         const plan = (await res.json()) as RescuePlan;
         return { source: res.headers.get("x-ripcord-source") === "live" ? "risk-api" : "fixture", plan };
       }
-    } catch {
-      /* fall through */
+      fallback = fromStatus(res.status);
+    } catch (err) {
+      fallback = failure(err);
     }
   }
-  // INTEGRATION: Risk API POST /plan (Agent C, M3). Until then: labelled local estimate.
-  return localPlan(sub, policy);
+  // Risk API POST /plan unavailable for this request: labelled local estimate, with the reason.
+  return { ...localPlan(sub, policy), fallback };
 }
 
 function fixtureView(preset: PresetName): TraderView {
