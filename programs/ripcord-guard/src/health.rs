@@ -183,15 +183,22 @@ impl HealthReader for HawkeyeReader<'_, '_, '_> {
 }
 
 /// Phoenix `OrderbookHeader` (phoenix-rise-accounts orderbook/header.rs, repr(C)):
-/// discriminant u64 @0, market_status u8 @8, base_lots_decimals i8 @9, pad[6],
-/// sequence_number u64 @16, asset_id u32 @24, pad[4], asset_symbol [u8;16] @32.
-pub const ORDERBOOK_ASSET_ID_OFFSET: usize = 24;
-pub const ORDERBOOK_SYMBOL_OFFSET: usize = 32;
+/// discriminant u64 @0, market_status u8 @8, base_lots_decimals i8 @9, pad[6] @10,
+/// sequence_number: `SequenceNumber { sequence_number: u64, last_update_slot: u64 }` @16
+/// (16 bytes, const-asserted in accounts/src/common.rs), asset_id u32 @32, pad[4] @36,
+/// asset_symbol [u8;16] @40, tick_size @56. Verified on the fork SOL orderbook (D-107).
+pub const ORDERBOOK_ASSET_ID_OFFSET: usize = 32;
+pub const ORDERBOOK_SYMBOL_OFFSET: usize = 40;
 
 /// The market the order will trade on, read from the Phoenix-owned orderbook account.
 pub fn orderbook_asset(orderbook: &AccountInfo) -> Result<(u32, [u8; 16])> {
     require_keys_eq!(*orderbook.owner, PHOENIX_PROGRAM_ID, RipcordError::MarketMismatch);
     let data = orderbook.try_borrow_data()?;
+    parse_orderbook_header(&data)
+}
+
+/// Pure header parse (unit-tested against the real mainnet SOL orderbook header bytes).
+pub fn parse_orderbook_header(data: &[u8]) -> Result<(u32, [u8; 16])> {
     require!(
         data.len() >= ORDERBOOK_SYMBOL_OFFSET + 16,
         RipcordError::MarketMismatch
