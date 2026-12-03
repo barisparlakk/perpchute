@@ -390,3 +390,11 @@ Evidence (fresh fork, then reuse runs; conservative preset; 100 USDC, long 1500 
     - 2 accepted, 1 rejected `max-step` (exactly the finding above);
     - events and leaderboard served.
   - API path against a local mock that sends the fixture header: the source is labelled `risk-api-fixture` on `/health`, `/stats` shows the leaderboard, and `/events` serves the replay events.
+- **D-210 amendment 1 (same day, after review):**
+  - **Clamp, don't drop.** Gates now match `ForkExecutor`: a step bigger than `maxStepBps` of the current position, or than the window room, is **clamped**, not rejected (`min(step, cap)` + `fitWindow`). Clamped steps are counted in `report.clamped`. Their `sizeLots` is floored, and their post score is a linear approximation, `pre − (pre − post) × scale`. `min_improvement` is checked on that approximation.
+  - **Finding for C, corrected.** Verified in `replay.py` `rescue_step`: steps are fractions of the **original** size, with `room = maxTotalBps − done` of the original. The Guard counts `step_bps` against the **current** position. A second 25%-of-original step is therefore 33% of the current position, and the Guard clamps it to 25% of the current (≈ 18.75% of the original). Effect on C's prevented % is **unknown** until replay mode runs on C's file; the `clamped` count will show it. I no longer call it an upper bound.
+  - **Events path.** The replay events path is fixed at `data/replay-events.jsonl`. It is never read from `RESCUER_EVENTS_PATH`, and replay refuses to start if it equals the fork/shadow path, so the per-run truncate can't touch fork history.
+  - **In-memory cap.** It is 200,000 in replay mode, so `/stats` covers the whole run.
+  - **API path re-run.** Notional is now computed from `sizeLots` / 10^decimals × `limitPrice`, so bounties are non-zero (400,000 atoms on the mock).
+  - **Sample re-run:** 3 accepted, 1 clamped (SOL 1250 → 937 lots, post 653 approx).
+  - **Not run yet:** C's real file, and the real Risk API (`uv` first install timed out here; not retried).

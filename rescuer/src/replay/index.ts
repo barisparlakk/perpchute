@@ -2,9 +2,9 @@
  * Replay mode (SPEC §6, M7, D-210). Chain: none. Sends: never. No key of any kind is loaded.
  *
  * Feeds the rescue steps of Agent C's replay lab (real Phoenix liquidations, 30 days) through:
- *  1. the Guard's on-chain gates, re-implemented off-chain the way the fork executor applies them (trigger,
- *     min_improvement, max_step_bps on the CURRENT position, rolling window cap, cooldown), so we learn how many
- *     of C's simulated rescues the deployed Guard would actually accept;
+ *  1. the Guard's on-chain gates, applied off-chain the way the fork executor applies them (trigger, cooldown;
+ *     steps clamped to max_step_bps of the CURRENT position and to the rolling window room; min_improvement), so we
+ *     learn how many of C's simulated rescues the deployed Guard accepts as is, clamped, or not at all;
  *  2. a seeded race between N simulated rescuer bots (latency profiles): the fastest bot wins each step's bounty;
  *  3. the normal event pipeline: RescueEvent{mode:"replay"} → events.jsonl, SSE /events, leaderboard /stats.
  *
@@ -92,13 +92,20 @@ const WINDOW_SLOTS = 216_000;
 
 export interface GuardVerdict {
   ok: boolean;
-  reason: "ok" | "below-trigger" | "min-improvement" | "max-step" | "window-cap" | "cooldown";
+  reason: "ok" | "below-trigger" | "min-improvement" | "window-cap" | "cooldown";
   stepBps: number;
+  /** 1 = C's step as is; < 1 = clamped to max_step_bps / the window room, like ForkExecutor (min(step, cap) + fitWindow). */
+  scale: number;
 }
 
 interface TraderState { lastT: number | null; windowStartT: number; windowBps: number }
 
-/** Per-trader Guard state across the replay: same gates as the fork executor + Guard rules (D-104/D-208). */
+/**
+ * Per-trader Guard state across the replay, applied the way ForkExecutor + the Guard do it (D-104/D-208): a step
+ * bigger than max_step_bps of the CURRENT position, or than the window room, is clamped (not dropped). C's steps are
+ * fractions of the ORIGINAL position (replay.py rescue_step), so later steps often exceed the per-step cap.
+ * A clamped step's post score is a linear approximation: pre − (pre − post) × scale (counted in the report).
+ */
 export class GuardGates {
   private s = new Map<string, TraderState>();
   constructor(private p: Policy) {}
@@ -107,18 +114,19 @@ export class GuardGates {
     // One Protection per trader account: the window spans that trader's episodes. Unresolved traders stay apart.
     const key = k.trader.authority === ZERO_AUTHORITY ? `episode-${k.episode}` : `${k.trader.authority}/${k.trader.pdaIndex}/${k.trader.subaccountIndex}`;
     const st = this.s.get(key) ?? { lastT: null, windowStartT: k.t, windowBps: 0 };
-    const stepBps = Math.ceil(k.fracOfCurrent * 10_000 - 1e-9); // rules::step_bps rounds up
-    const verdict = (reason: GuardVerdict["reason"]): GuardVerdict => ({ ok: reason === "ok", reason, stepBps });
+    const wanted = Math.ceil(k.fracOfCurrent * 10_000 - 1e-9); // rules::step_bps rounds up
+    const verdict = (reason: GuardVerdict["reason"], stepBps = wanted, scale = 1): GuardVerdict => ({ ok: reason === "ok", reason, stepBps, scale });
     if (k.preScore < this.p.triggerScore) return verdict("below-trigger");
     if (st.lastT !== null && k.t - st.lastT < this.p.cooldownSlots * SLOT_MS) return verdict("cooldown");
-    if (stepBps > this.p.maxStepBps) return verdict("max-step");
     if (k.t - st.windowStartT >= WINDOW_SLOTS * SLOT_MS) { st.windowStartT = k.t; st.windowBps = 0; }
-    if (st.windowBps + stepBps > this.p.maxTotalBps) return verdict("window-cap");
-    if (k.preScore - k.postScore < this.p.minImprovement) return verdict("min-improvement");
+    const stepBps = Math.min(wanted, this.p.maxStepBps, this.p.maxTotalBps - st.windowBps);
+    if (stepBps <= 0) return verdict("window-cap", 0, 0);
+    const scale = stepBps / wanted;
+    if ((k.preScore - k.postScore) * scale < this.p.minImprovement) return verdict("min-improvement", stepBps, scale);
     st.lastT = k.t;
     st.windowBps += stepBps;
     this.s.set(key, st);
-    return verdict("ok");
+    return verdict("ok", stepBps, scale);
   }
 }
 
@@ -171,6 +179,8 @@ export interface ReplayReport {
   ticks: number;
   episodes: number;
   accepted: number;
+  /** Accepted after clamping to max_step_bps / window room (post score approximated). */
+  clamped: number;
   rejected: Record<string, number>;
   unclaimed: number;
   approxTicks: number;
@@ -194,7 +204,7 @@ export async function runReplay(o: RunOptions): Promise<ReplayReport> {
   const bots = o.bots ?? DEFAULT_BOTS;
   const rand = rng(o.seed ?? 42);
   const gates = new GuardGates(o.policy);
-  const r: ReplayReport = { source: o.source, ticks: o.ticks.length, episodes: new Set(o.ticks.map((k) => k.episode)).size, accepted: 0, rejected: {}, unclaimed: 0, approxTicks: 0, leaderboard: [] };
+  const r: ReplayReport = { source: o.source, ticks: o.ticks.length, episodes: new Set(o.ticks.map((k) => k.episode)).size, accepted: 0, clamped: 0, rejected: {}, unclaimed: 0, approxTicks: 0, leaderboard: [] };
   const board = new Map<string, { rescues: number; bounty: bigint; lat: number[] }>(bots.map((b) => [b.name, { rescues: 0, bounty: 0n, lat: [] }]));
   let prevT: number | null = null;
   for (const k of o.ticks) {
@@ -204,15 +214,19 @@ export async function runReplay(o: RunOptions): Promise<ReplayReport> {
     const v = gates.check(k);
     if (!v.ok) { r.rejected[v.reason] = (r.rejected[v.reason] ?? 0) + 1; continue; }
     r.accepted++;
+    const c = v.scale < 1;
+    if (c) r.clamped++;
+    const post = c ? k.preScore - (k.preScore - k.postScore) * v.scale : k.postScore;
+    const lots = !c ? k.sizeLots : /^\d+$/.test(k.sizeLots) ? String(Math.floor(Number(k.sizeLots) * v.scale)) : String(Math.floor(Number(k.sizeLots) * v.scale * 1e6) / 1e6); // lots stay integers
     const won = race(bots, rand);
     if (!won) { r.unclaimed++; continue; }
-    const bounty = bountyAtoms(o.policy, k.notionalUsd, k.bountyUsd);
+    const bounty = bountyAtoms(o.policy, k.notionalUsd == null ? null : k.notionalUsd * v.scale, k.bountyUsd == null ? null : k.bountyUsd * v.scale);
     const b = board.get(won.winner.name)!;
     b.rescues++; b.bounty += bounty; b.lat.push(won.latencyMs);
     await o.emit({
       id: `replay-${k.episode}-${k.t}`, mode: "replay", trader: k.trader, protection: null, rescuer: won.winner.name, kind: "ReduceOnly",
-      symbol: k.symbol, sizeLots: k.sizeLots, preScore: Math.round(k.preScore), postScore: Math.round(k.postScore),
-      preTier: scoreTier(k.preScore), postTier: scoreTier(k.postScore), bountyUsdcAtoms: bounty.toString(), slot: null, signature: null, ts: k.t,
+      symbol: k.symbol, sizeLots: lots, preScore: Math.round(k.preScore), postScore: Math.round(post),
+      preTier: scoreTier(k.preScore), postTier: scoreTier(post), bountyUsdcAtoms: bounty.toString(), slot: null, signature: null, ts: k.t,
     });
   }
   r.leaderboard = [...board.entries()]

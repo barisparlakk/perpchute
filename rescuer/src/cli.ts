@@ -198,9 +198,11 @@ async function replay() {
   const { ticks, source, note } = await loadTicks({ file: values["replay-file"], riskApiUrl: cfg.riskApiUrl, phoenixApiUrl: cfg.phoenixApiUrl, preset: cfg.preset, policy, log: (m) => log.warn(m) });
   log.info({ source, input: note, ticks: ticks.length, preset: cfg.preset, speed }, "replay: starting");
   // Own log file, truncated per run: replay events never mix with fork events.
-  const eventsPath = resolve(process.env.RESCUER_EVENTS_PATH ?? "data/replay-events.jsonl");
+  // Fixed replay-only path (never RESCUER_EVENTS_PATH): the rm below must not be able to touch fork/shadow history.
+  const eventsPath = resolve("data/replay-events.jsonl");
+  if (eventsPath === resolve(cfg.eventsPath)) throw new Error("replay events path equals the fork/shadow events path; refusing to truncate it");
   await import("node:fs/promises").then((f) => f.rm(eventsPath, { force: true }));
-  const store = new EventStore(eventsPath);
+  const store = new EventStore(eventsPath, 200_000); // all of C's ~2.8k episodes × steps stay in memory, so /stats is complete
   let report: ReplayReport | null = null;
   let lastTickAt: number | null = null;
   let emitted = 0;
