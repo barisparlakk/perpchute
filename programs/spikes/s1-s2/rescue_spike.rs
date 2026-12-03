@@ -31,6 +31,8 @@ pub struct RescueSpikeParams {
 struct Health {
     score: u64,
     tier: u8,
+    mm: u64,
+    eff: i64,
 }
 
 pub(crate) fn process(accounts: &[AccountInfo], params: &RescueSpikeParams) -> ProgramResult {
@@ -95,7 +97,12 @@ pub(crate) fn process(accounts: &[AccountInfo], params: &RescueSpikeParams) -> P
             m.effective_collateral_quote_lots,
             m.position_count
         ));
-        Ok(Health { score, tier: m.risk_tier })
+        Ok(Health {
+            score,
+            tier: m.risk_tier,
+            mm: m.maintenance_margin_quote_lots,
+            eff: m.effective_collateral_quote_lots,
+        })
     };
 
     let pre = read_health("pre")?;
@@ -142,7 +149,17 @@ pub(crate) fn process(accounts: &[AccountInfo], params: &RescueSpikeParams) -> P
     )?;
 
     let post = read_health("post")?;
-    if post.score >= pre.score {
+    // Exact ratio comparison (post.mm/post.eff < pre.mm/pre.eff) by cross-multiplication; the x1000
+    // integer score is too coarse for well-collateralised accounts.
+    let improved = if post.eff <= 0 {
+        false
+    } else if pre.eff <= 0 {
+        true
+    } else {
+        (post.mm as u128).checked_mul(pre.eff as u128).ok_or(ProgramError::ArithmeticOverflow)?
+            < (pre.mm as u128).checked_mul(post.eff as u128).ok_or(ProgramError::ArithmeticOverflow)?
+    };
+    if !improved {
         msg!("rescue-spike: health did not improve");
         return Err(ProgramError::Custom(0x5201));
     }

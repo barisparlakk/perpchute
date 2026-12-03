@@ -18,6 +18,8 @@ use phoenix_rise_litesvm_test::{FixtureMarket, SdkLocalnetContext, parse_pubkey,
 use rise_example_program::RescueSpikeParams;
 use solana_instruction::{AccountMeta, Instruction};
 use solana_pubkey::Pubkey;
+use solana_instruction::error::InstructionError;
+use solana_transaction_error::TransactionError;
 
 fn guard_pda(program_id: Pubkey, trader_account: Pubkey) -> Pubkey {
     Pubkey::find_program_address(&[b"ripcord_guard", trader_account.as_ref()], &program_id).0
@@ -58,8 +60,9 @@ fn rescue_ix(
         AccountMeta::new_readonly(HAWKEYE_PROGRAM_ID, false),
         AccountMeta::new_readonly(*PHOENIX_LOG_AUTHORITY, false),
         AccountMeta::new(*PHOENIX_GLOBAL_CONFIGURATION, false),
-        // The guard PDA is NOT a transaction signer: it signs only inside the CPI.
-        AccountMeta::new_readonly(guard_pda(program_id, trader_account), false),
+        // The guard PDA is NOT a transaction signer: it signs only inside the CPI. Writable because
+        // Phoenix marks permission_account (= the guard when signing as position authority) writable.
+        AccountMeta::new(guard_pda(program_id, trader_account), false),
         AccountMeta::new(trader_account, false),
         AccountMeta::new(parse_pubkey(&context.fixture.addresses.perp_asset_map).unwrap(), false),
         AccountMeta::new(parse_pubkey(&market.orderbook).unwrap(), false),
@@ -102,8 +105,12 @@ fn s1_s2_pda_position_authority_reduce_only_with_hawkeye_health() {
     // 2. Before delegation, the guard PDA has no authority over the trader.
     let early = rescue_ix(&context, program_id, trader_account, &market, Side::Ask, 5);
     let early = context.try_send_instructions_with_metadata(with_compute_budget(early), "payer");
-    assert!(early.is_err(), "rescue must fail before DelegateTrader");
-    eprintln!("pre-delegation rescue rejected: {:?}", early.err().map(|f| f.err));
+    let early = early.err().map(|f| f.err);
+    eprintln!("pre-delegation rescue rejected: {early:?}");
+    assert!(
+        matches!(&early, Some(TransactionError::InstructionError(1, e)) if *e != InstructionError::PrivilegeEscalation),
+        "pre-delegation rescue must be rejected by Phoenix itself, got {early:?}"
+    );
 
     // 3. Owner delegates position authority to the guard PDA (what the web app bundles).
     let guard = guard_pda(program_id, trader_account);
@@ -121,8 +128,13 @@ fn s1_s2_pda_position_authority_reduce_only_with_hawkeye_health() {
     // 4. Exposure-increasing direction (Bid on a long) must not grow the position.
     let grow = rescue_ix(&context, program_id, trader_account, &market, Side::Bid, 5);
     let grow = context.try_send_instructions_with_metadata(with_compute_budget(grow), "payer");
-    eprintln!("bid-side (increase) rescue result: {:?}", grow.as_ref().err().map(|f| &f.err));
-    assert!(position_lots(&context, &trader_account) <= before);
+    let grow = grow.err().map(|f| f.err);
+    eprintln!("bid-side (increase) rescue result: {grow:?}");
+    assert!(
+        matches!(&grow, Some(TransactionError::InstructionError(1, e)) if *e != InstructionError::PrivilegeEscalation),
+        "bid-side reduce-only rescue must fail with a program error, got {grow:?}"
+    );
+    assert_eq!(position_lots(&context, &trader_account), before);
 
     // 5. Anyone (payer = rescuer) calls rescue: reduce-only ask, signed by the PDA via invoke_signed.
     let rescue = rescue_ix(&context, program_id, trader_account, &market, Side::Ask, BTC_BASE_LOTS / 5);
