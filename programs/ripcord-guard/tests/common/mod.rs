@@ -274,6 +274,11 @@ impl Env {
         env
     }
 
+    /// Wraps an SVM that already holds the Guard and its Config (e.g. a fork snapshot).
+    pub fn from_svm(svm: LiteSVM) -> Self {
+        Self { svm, idl: Idl::load(), admin: Keypair::new() }
+    }
+
     pub fn user(&mut self, usdc_amount: u64) -> User {
         let kp = Keypair::new();
         self.svm.airdrop(&kp.pubkey(), 10_000_000_000).expect("airdrop");
