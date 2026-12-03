@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * ripcord-rescuer --mode fork|shadow|replay [--once] [--watchlist path] [--port 8787]
+ * ripcord-rescuer --mode fork|shadow|replay [--once] [--watchlist path] [--port 8787] [--preset balanced]
  *
  * M1: watcher → planner → log, plus the events server (SSE /events, /stats, /health).
- * Executor (fork, M4) and shadow simulate/events (M2) plug into `onResult`.
+ * Fork mode sends Guard `rescue` txs through the executor (M4); shadow mode only simulates (M2).
  */
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -20,6 +20,8 @@ import { EventStore } from "./events/store";
 import { createEventServer } from "./events/server";
 import { runLoop, tick, type WatcherDeps } from "./watcher";
 import { ShadowRescuer, TopNRegistry } from "./shadow";
+import { ForkExecutor } from "./executor";
+import { USDC_MINT, loadOrCreateWallet, localRpc } from "./fork/index";
 
 // Load the repo-root .env if present (values never logged).
 for (const p of [resolve(process.cwd(), ".env"), resolve(process.cwd(), "../.env")]) {
@@ -38,6 +40,7 @@ const { values } = parseArgs({
     port: { type: "string" },
     top: { type: "string" },
     trigger: { type: "string" },
+    preset: { type: "string" },
     "no-server": { type: "boolean", default: false },
   },
 });
@@ -48,6 +51,7 @@ if (values.watchlist) overrides.RESCUER_WATCHLIST = values.watchlist;
 if (values.port) overrides.RESCUER_PORT = values.port;
 if (values.top) overrides.RESCUER_SHADOW_TOP_N = values.top;
 if (values.trigger) overrides.RESCUER_SHADOW_TRIGGER = values.trigger;
+if (values.preset) overrides.RESCUER_PRESET = values.preset;
 const cfg = loadConfig(process.env, overrides);
 const log = pino({ level: cfg.logLevel, base: { mode: cfg.mode } });
 
@@ -101,6 +105,19 @@ async function main() {
       ? new ShadowRescuer({ client, rpc: rpcCall, source, policy, riskApiUrl: cfg.riskApiUrl, emit: (e) => store.append(e) })
       : null;
 
+  // Fork only: a fork test key from .keys/ signs rescues; localRpc() refuses any non-local RPC.
+  const executor =
+    cfg.mode === "fork"
+      ? new ForkExecutor({
+          rpc: localRpc(cfg.rpcUrl),
+          client,
+          rescuer: await loadOrCreateWallet(resolve(import.meta.dirname, "..", "..", ".keys", "fork-rescuer.json")),
+          usdcMint: USDC_MINT as any,
+          keeperPauseFile: resolve(import.meta.dirname, "..", "data", "fork", "keeper.pause"),
+          log: (msg, extra) => log.info(extra ?? {}, msg),
+        })
+      : null;
+
   let lastTickAt: number | null = null;
   let watched = 0;
   const server = values["no-server"] ? null : createEventServer(store, { mode: cfg.mode, startedAt: Date.now(), lastTickAt: () => lastTickAt, watched: () => watched, shadow: shadow ? (t) => shadow.explain(t) : undefined });
@@ -122,7 +139,14 @@ async function main() {
         if (event) log.warn({ trader: h.trader, symbol: event.symbol, sizeLots: event.sizeLots, score: `${event.preScore} → ${event.postScore}`, tier: `${event.preTier} → ${event.postTier}`, cu: sim?.unitsConsumed }, "shadow: simulated rescue");
         else if (sim && !sim.ok) log.warn({ trader: h.trader, err: sim.error }, "shadow: simulation failed");
       }
-      // INTEGRATION: fork → executor.rescue(plan) (M4).
+      if (executor && plan?.needed) {
+        const out = await executor.rescue(health, plan);
+        if (out.status === "rescued") {
+          await store.append(out.event);
+          log.warn({ trader: h.trader, symbol: out.event.symbol, sizeLots: out.event.sizeLots, score: `${out.event.preScore} → ${out.event.postScore}`, tier: `${out.event.preTier} → ${out.event.postTier}`, bountyAtoms: out.event.bountyUsdcAtoms, sig: out.signature }, "RESCUED");
+        } else if (out.status === "failed") log.error({ trader: h.trader, guardError: out.guardError, err: out.reason.slice(0, 400) }, "rescue failed");
+        else log.info({ trader: h.trader, reason: out.reason }, "rescue skipped");
+      }
     },
     onError: (t, e) => log.warn({ trader: t?.authority, err: e.message }, "watch error"),
     onFallback: (reason) => {

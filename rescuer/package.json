@@ -16,7 +16,9 @@
     "fork:seed": "tsx ../scripts/seed-position.mts",
     "fork:crash": "tsx ../scripts/crash.mts",
     "fork:keeper": "tsx ../scripts/mark-keeper.mts",
-    "fork:reduce": "tsx ../scripts/reduce.mts"
+    "fork:reduce": "tsx ../scripts/reduce.mts",
+    "fork:guard": "tsx ../scripts/deploy-guard.mts",
+    "fork:protect": "tsx ../scripts/protect.mts"
   },
   "dependencies": {
     "@ellipsis-labs/rise": "0.12.1",

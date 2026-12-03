@@ -3,11 +3,12 @@
 #   1. Surfpool lazy mainnet fork on 127.0.0.1:$FORK_PORT
 #   2. wait until it answers
 #   3. mark keeper in the background (fresh marks + maker quotes)
-#   4. INTEGRATION: deploy Agent A's Guard (programs/…/ripcord_guard.so) once it exists
+#   4. load Agent A's Guard from $GUARD_SO at its fixed program ID (scripts/deploy-guard.mts)
 # Ctrl-C stops everything. Restart between demo runs: fills eat cloned liquidity and state persists.
 #
 # Env: SURFPOOL_BIN (default: surfpool on PATH, else ~/tools/surfpool/surfpool(.exe)), FORK_PORT (8899),
-#      FORK_WS_PORT (8900), FORK_DATASOURCE (mainnet | an RPC URL), KEEPER_INTERVAL (10), KEEPER_SYMBOLS (SOL)
+#      FORK_WS_PORT (8900), FORK_DATASOURCE (mainnet | an RPC URL), KEEPER_INTERVAL (10), KEEPER_SYMBOLS (SOL),
+#      GUARD_SO (path to ripcord_guard.so; optional)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -64,8 +65,12 @@ done
 grep -q refreshed rescuer/data/fork/keeper.log || { echo "mark keeper did not refresh within 45 s" >&2; exit 1; }
 echo "✓ mark keeper running (logs: rescuer/data/fork/keeper.log)"
 
-# INTEGRATION: Guard deploy (Agent A). e.g. surfnet_setAccount / `solana program deploy --url http://127.0.0.1:$PORT`
-# with programs/ripcord-guard/target/deploy/ripcord_guard.so once A publishes it.
+# Guard (Agent A): GUARD_SO = path to A's latest build (it changes with every rebuild, never copied into git).
+if [ -n "${GUARD_SO:-}" ]; then
+  RPC_URL_FORK="http://127.0.0.1:$PORT" GUARD_SO="$GUARD_SO" "$TSX" scripts/deploy-guard.mts || { echo "guard deploy failed" >&2; exit 1; }
+else
+  echo "(no GUARD_SO set: Guard not deployed; set it or run fork:guard later)"
+fi
 
-echo "next: pnpm --filter @ripcord/rescuer fork:seed  →  fork  →  fork:crash"
+echo "next: pnpm --filter @ripcord/rescuer fork:seed  →  fork:protect  →  fork  →  fork:crash"
 wait "$SURF_PID"

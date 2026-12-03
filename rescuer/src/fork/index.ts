@@ -8,3 +8,7 @@ export { Side } from "@ellipsis-labs/rise";
 export function forkClient(rpcUrl: string): PhoenixClient {
   return createPhoenixClient({ rpcUrl, ws: false });
 }
+export * from "../executor/guard";
+export { buildDelegateTraderIx } from "@ellipsis-labs/rise";
+export { PRESETS } from "@ripcord/shared";
+export type { PresetName } from "@ripcord/shared";
