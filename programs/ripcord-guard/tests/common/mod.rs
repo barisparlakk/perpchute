@@ -304,12 +304,17 @@ impl Env {
 
     /// Sends one instruction. Expires the blockhash first so identical retries are real retries.
     pub fn send(&mut self, ix: Instruction, signers: &[&Keypair]) -> Result<(), String> {
+        self.send_cu(ix, signers).map(|_| ())
+    }
+
+    /// As `send`, returning the compute units the transaction consumed.
+    pub fn send_cu(&mut self, ix: Instruction, signers: &[&Keypair]) -> Result<u64, String> {
         self.svm.expire_blockhash();
         let payer = signers[0].pubkey();
         let tx = Transaction::new_signed_with_payer(&[ix], Some(&payer), signers, self.svm.latest_blockhash());
         self.svm
             .send_transaction(tx)
-            .map(|_| ())
+            .map(|m| m.compute_units_consumed)
             .map_err(|f| format!("{:?} | logs: {:?}", f.err, f.meta.logs))
     }
 
@@ -334,6 +339,21 @@ impl Env {
         );
         let admin = self.admin.insecure_clone();
         self.send(ix, &[&admin])
+    }
+
+    pub fn initialize_config_ix(&self, admin: &Pubkey, min_cooldown_slots: u32, fee_bps: u16) -> Instruction {
+        let mut args = min_cooldown_slots.to_le_bytes().to_vec();
+        args.extend_from_slice(&fee_bps.to_le_bytes());
+        self.ix(
+            "initialize_config",
+            &args,
+            vec![
+                AccountMeta::new(*admin, true),
+                AccountMeta::new(config_pda(), false),
+                AccountMeta::new_readonly(USDC_MINT, false),
+                AccountMeta::new_readonly(SYSTEM_PROGRAM_ID, false),
+            ],
+        )
     }
 
     pub fn create_protection_ix(
