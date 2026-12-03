@@ -10,10 +10,11 @@ _Last human sync: —_
 - **Program ID (fork):** —
 
 ## B — Rescuer + fork (rescuer/, scripts/) · owner Selim
-- **Done:** —
-- **Next:** S3 (local mainnet fork + price crash), S4 (shadow simulate)
+- **Done:** S4 **GO** (D-003): simulate [reduce-only order + Hawkeye view_margin] on real mainnet traders gives before/after tier and score, with no keys. S3 **GO** (D-004): native Windows Surfpool mainnet fork. A fresh fork trader registers, deposits and opens a ~10x SOL long. Mark crash walks safe → at_risk → cancellable → liquidatable → high_risk, and a reduce-only rescue order fills on the fork.
+- **Next:** M1 rescuer skeleton (config, watcher, planner + fixture fallback, events/SSE). M2 shadow mode (top-N leveraged accounts, "would rescue" plans). Then M3 turns the spikes into `scripts/fork.sh` / `seed-position.ts` / `crash.ts`.
 - **Blocked:** —
-- **Needs from others:** Helius RPC URL (Barış)
+- **Needs from others:** Helius RPC URL (Barış); the public RPC works for now. Fix `PHOENIX_PROGRAM_ID` in shared constants (`EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih`; A/humans, with USDC_MINT D-007). Guard IDL (A) for M4.
+- **Fork:** `C:\Users\ASUS\tools\surfpool\surfpool.exe start --network mainnet --no-tui --no-studio --no-deploy -y` → `http://127.0.0.1:8899`. Restart between demo runs, because the cloned book gets eaten.
 
 ## C — Risk + replay lab (risk/) · owner Barış
 - **Done (branch `agent/c-risk`, merged with main at 8e56a67):**
