@@ -2,7 +2,8 @@
 
 **S1 GO · S2 GO (Plan A, Hawkeye CPI).** Throwaway code; the Guard is built separately (M1/M2).
 
-Run: `bash programs/spikes/s1-s2/run.sh` inside WSL (Ubuntu-24.04, Solana CLI 3.1.10, platform-tools v1.52).
+Run (WSL Ubuntu-24.04, Solana CLI 3.1.10, platform-tools v1.52), from Windows:
+`wsl -d Ubuntu-24.04 -u root -- bash -lc '. ~/.cargo/env; export PATH=$HOME/.local/share/solana/install/active_release/bin:$PATH; mkdir -p ~/ripcord-spike/src; cp /mnt/c/Users/ASUS/ripcord-a/programs/spikes/s1-s2/* ~/ripcord-spike/src/; sed -i "s/$//" ~/ripcord-spike/src/*; bash ~/ripcord-spike/src/run.sh'`
 It applies `rescue_spike.rs` + `rescue_spike_test.rs` to Phoenix's `rise-public/programs/example-program`
 (commit 84e95e5 = phoenix-rise 0.15.0) and runs the LiteSVM test with `PHOENIX_MAINNET_BPF_PROGRAMS=1`, which
 loads the **real deployed mainnet** Phoenix Eternal, Ember and Hawkeye programs (read-only fetch from public RPC,
@@ -23,6 +24,10 @@ positions (base lots): [19]   position before=24 after=19
 spike program consumed 181775 CU total (Hawkeye view_margin 9883 CU each, Phoenix order ~42k CU)
 test result: ok. 1 passed
 ```
+
+Update 15:00: second test `s1_guard_pda_with_data_owned_by_program` pre-creates the guard address as a program-owned
+account with 256 bytes of data (like the SPEC `Protection` PDA) — same result (24 → 19, same rejections). Both tests
+also assert the trader PDA schema `["trader", authority, [pda_index, subaccount_index]]`. `2 passed`.
 
 ## Facts the Guard must follow
 

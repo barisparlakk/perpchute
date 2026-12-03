@@ -76,6 +76,16 @@ fn rescue_ix(
 
 #[test]
 fn s1_s2_pda_position_authority_reduce_only_with_hawkeye_health() {
+    run(false);
+}
+
+/// Same flow, but the guard address is a program-owned account holding data (like the SPEC Protection PDA).
+#[test]
+fn s1_guard_pda_with_data_owned_by_program() {
+    run(true);
+}
+
+fn run(guard_has_data: bool) {
     let Some((mut context, program_id)) = setup_context() else {
         panic!("protocol SBF artifacts missing (set PHOENIX_MAINNET_BPF_PROGRAMS=1)");
     };
@@ -84,6 +94,30 @@ fn s1_s2_pda_position_authority_reduce_only_with_hawkeye_health() {
     let actor = context.actor("taker0");
     let market = context.market("BTC");
     let trader_account = parse_pubkey(&actor.trader_account).unwrap();
+    // Trader PDA schema check: ["trader", authority, [pda_index, subaccount_index]].
+    let derived = Pubkey::find_program_address(
+        &[b"trader", context.actor_pubkey("taker0").as_ref(), &[0u8, 0u8]],
+        &*PHOENIX_PROGRAM_ID,
+    )
+    .0;
+    assert_eq!(derived, trader_account, "trader PDA schema mismatch");
+    if guard_has_data {
+        let guard = guard_pda(program_id, trader_account);
+        context
+            .svm
+            .set_account(
+                guard,
+                solana_account::Account {
+                    lamports: 10_000_000,
+                    data: vec![7u8; 256],
+                    owner: program_id,
+                    executable: false,
+                    rent_epoch: 0,
+                },
+            )
+            .unwrap();
+        eprintln!("guard {guard} pre-created: owner=program, 256 bytes data");
+    }
     let quote_decimals = context.fixture_mint("fakeUsdc").decimals;
 
     // 1. Trader opens a long, signing themselves.
