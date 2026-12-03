@@ -285,3 +285,21 @@ fn i5_bounty_only_to_the_rescuers_own_token_account() {
     let r = s.rescuer.insecure_clone();
     assert_custom(s.env.send(ix, &[&r]), 2009); // ConstraintAssociated on `escrow`
 }
+
+// ------------------------------------------------------------------- I1: CancelRiskIncreasing
+
+#[test]
+fn i1_cancel_kind_cannot_carry_an_order() {
+    // kind 0 = CancelRiskIncreasing: a size or a price would be meaningless, so it is refused
+    // instead of being ignored. With both unset the request passes the gates (MarketMismatch on
+    // the placeholder orderbook). The Phoenix half is in fork_snapshot.rs.
+    let mut s = setup(&balanced());
+    s.env.warp(3);
+    for (size_lots, limit_price, want) in [(10, 0, "InvalidAmount"), (0, 1, "InvalidAmount"), (0, 0, "MarketMismatch")] {
+        let a = RescueArgs { kind: 0, symbol: symbol("SOL"), size_lots, limit_price, gti: 1, atb: 1 };
+        let ix = s.env.rescue_ix(&s.rescuer.pubkey(), &s.rescuer_usdc, &s.protection, &s.trader, &s.market, &a);
+        let r = s.rescuer.insecure_clone();
+        let code = s.err(want);
+        assert_custom(s.env.send(ix, &[&r]), code);
+    }
+}

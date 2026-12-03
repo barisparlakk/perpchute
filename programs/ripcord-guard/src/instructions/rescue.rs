@@ -7,9 +7,9 @@ use crate::constants::{
 };
 use crate::events::RescueExecuted;
 use crate::health::{orderbook_asset, HawkeyeReader, HealthReader, PhoenixAccounts};
-use crate::rules;
+use crate::rules::{self, AssetPosition, Margin};
 use crate::error::RipcordError;
-use crate::state::{Config, Mode, Protection, RescueKind, RescueParams};
+use crate::state::{Config, Mode, Policy, Protection, RescueKind, RescueParams};
 
 /// Permissionless. Account order is the contract for the rescuer (Agent B).
 /// `remaining_accounts` = Phoenix `global_trader_index` accounts, then `active_trader_buffer`
@@ -71,10 +71,16 @@ pub fn handle_rescue<'info>(
     require!(!config.paused, RipcordError::GuardPaused);
     require!(ctx.accounts.protection.active, RipcordError::ProtectionInactive);
     require!(policy.mode != Mode::Paused, RipcordError::ProtectionInactive);
-    // M6: CancelRiskIncreasing. Ladder mode (Plan C) is not needed: S2 is GO (D-102).
-    require!(params.kind == RescueKind::ReduceOnly, RipcordError::UnsupportedKind);
+    // Ladder mode (Plan C) is not needed: S2 is GO (D-102).
     require!(policy.mode == Mode::Auto, RipcordError::UnsupportedKind);
-    require!(params.size_lots > 0, RipcordError::InvalidAmount);
+    match params.kind {
+        RescueKind::ReduceOnly => require!(params.size_lots > 0, RipcordError::InvalidAmount),
+        // A cancel trades nothing: size and price must be unset, not silently ignored (D-111).
+        RescueKind::CancelRiskIncreasing => require!(
+            params.size_lots == 0 && params.limit_price == 0,
+            RipcordError::InvalidAmount
+        ),
+    }
 
     // 2. Cooldown (I4, I8).
     let now = Clock::get()?.slot;
@@ -133,52 +139,34 @@ pub fn handle_rescue<'info>(
     let pos = reader.asset(asset_id)?;
     require!(pos.base_lots != 0, RipcordError::NotAtRisk);
     let reduce_long = pos.base_lots > 0;
-    let abs_before = pos.base_lots.unsigned_abs();
-    require!(
-        params.size_lots <= rules::max_step_lots(abs_before, policy.max_step_bps),
-        RipcordError::StepTooLarge
-    );
-    let step = rules::step_bps(params.size_lots, abs_before).ok_or(RipcordError::MathOverflow)?;
-    let (window_start, window_used) = rules::apply_window(
-        now,
-        ctx.accounts.protection.window_start_slot,
-        ctx.accounts.protection.window_reduced_bps,
-        step,
-        policy.max_total_bps,
-        WINDOW_SLOTS,
-    )
-    .ok_or(RipcordError::WindowCapExceeded)?;
-    require!(
-        rules::limit_within_band(reduce_long, params.limit_price, pos.mark_price_ticks, policy.max_slippage_bps),
-        RipcordError::SlippageTooHigh
-    );
-
-    // 6. Reduce-only market order, side opposite the position (I1), signed by the Protection PDA.
     let protection_info = ctx.accounts.protection.to_account_info();
     let owner = ctx.accounts.protection.owner;
     let trader_key = ctx.accounts.protection.trader;
     let bump = [ctx.accounts.protection.bump];
     let seeds: &[&[u8]] = &[PROTECTION_SEED, owner.as_ref(), trader_key.as_ref(), &bump];
-    px.place_reduce_only(&protection_info, seeds, !reduce_long, params.size_lots, params.limit_price)?;
 
-    // 7–8. Re-read; the position must have shrunk without flipping (I1), health must improve.
-    let post = reader.margin()?;
-    let post_pos = reader.asset(asset_id)?;
-    let abs_after = post_pos.base_lots.unsigned_abs();
-    require!(
-        abs_after < abs_before && (post_pos.base_lots == 0 || (post_pos.base_lots > 0) == reduce_long),
-        RipcordError::NotReduceOnly
-    );
-    require!(
-        rules::improved(&pre, &post, policy.min_improvement).ok_or(RipcordError::MathOverflow)?,
-        RipcordError::HealthDidNotImprove
-    );
-    let reduced_lots = abs_before - abs_after;
-    // Quote lots are USDC atoms (D-106).
-    let notional_reduced = pos
-        .position_value_quote_lots
-        .unsigned_abs()
-        .saturating_sub(post_pos.position_value_quote_lots.unsigned_abs());
+    let (post, reduced_lots, notional_reduced, window_start, window_used) = match params.kind {
+        RescueKind::ReduceOnly => {
+            reduce_only(&px, &reader, &pre, &pos, reduce_long, &params, &policy, now, &ctx.accounts.protection, &protection_info, seeds, asset_id)?
+        }
+        RescueKind::CancelRiskIncreasing => {
+            // 6. Cancel the trader's resting orders on the position's own side: a bid adds to a
+            // long, an ask to a short. Orders on the other side reduce and are left alone.
+            px.cancel_side(&protection_info, seeds, reduce_long)?;
+            // 7–8. Nothing traded (I1), and the cancel must have released maintenance margin:
+            // a no-op cancel would otherwise start the cooldown and block real rescues.
+            let post = reader.margin()?;
+            let post_pos = reader.asset(asset_id)?;
+            require!(post_pos.base_lots == pos.base_lots, RipcordError::NotReduceOnly);
+            require!(post.maintenance_margin < pre.maintenance_margin, RipcordError::NothingToCancel);
+            require!(
+                rules::improved(&pre, &post, 0).ok_or(RipcordError::MathOverflow)?,
+                RipcordError::HealthDidNotImprove
+            );
+            let p = &ctx.accounts.protection;
+            (post, 0, 0, p.window_start_slot, p.window_reduced_bps)
+        }
+    };
 
     // 9. Bounty (I5): min(base + notional·bps, cap, escrow) → the rescuer's own USDC account.
     let bounty = rules::bounty(
@@ -203,7 +191,7 @@ pub fn handle_rescue<'info>(
         )?;
     }
 
-    // 10. Counters + event.
+    // 10. Counters + event. A cancel starts the cooldown (I8) but uses no window budget.
     let p = &mut ctx.accounts.protection;
     p.last_rescue_slot = now;
     p.window_start_slot = window_start;
@@ -233,4 +221,64 @@ pub fn handle_rescue<'info>(
         slot: now,
     });
     Ok(())
+}
+
+/// `ReduceOnly` steps 5–8. Returns (post margin, lots reduced, notional reduced, new window).
+#[allow(clippy::too_many_arguments)]
+fn reduce_only<'info>(
+    px: &PhoenixAccounts<'_, 'info>,
+    reader: &HawkeyeReader<'_, '_, 'info>,
+    pre: &Margin,
+    pos: &AssetPosition,
+    reduce_long: bool,
+    params: &RescueParams,
+    policy: &Policy,
+    now: u64,
+    protection: &Protection,
+    protection_info: &AccountInfo<'info>,
+    seeds: &[&[u8]],
+    asset_id: u32,
+) -> Result<(Margin, u64, u64, u64, u16)> {
+    let abs_before = pos.base_lots.unsigned_abs();
+    require!(
+        params.size_lots <= rules::max_step_lots(abs_before, policy.max_step_bps),
+        RipcordError::StepTooLarge
+    );
+    let step = rules::step_bps(params.size_lots, abs_before).ok_or(RipcordError::MathOverflow)?;
+    let (window_start, window_used) = rules::apply_window(
+        now,
+        protection.window_start_slot,
+        protection.window_reduced_bps,
+        step,
+        policy.max_total_bps,
+        WINDOW_SLOTS,
+    )
+    .ok_or(RipcordError::WindowCapExceeded)?;
+    require!(
+        rules::limit_within_band(reduce_long, params.limit_price, pos.mark_price_ticks, policy.max_slippage_bps),
+        RipcordError::SlippageTooHigh
+    );
+
+    // 6. Reduce-only market order, side opposite the position (I1), signed by the Protection PDA.
+    px.place_reduce_only(protection_info, seeds, !reduce_long, params.size_lots, params.limit_price)?;
+
+    // 7–8. Re-read; the position must have shrunk without flipping (I1), health must improve.
+    let post = reader.margin()?;
+    let post_pos = reader.asset(asset_id)?;
+    let abs_after = post_pos.base_lots.unsigned_abs();
+    require!(
+        abs_after < abs_before && (post_pos.base_lots == 0 || (post_pos.base_lots > 0) == reduce_long),
+        RipcordError::NotReduceOnly
+    );
+    require!(
+        rules::improved(pre, &post, policy.min_improvement).ok_or(RipcordError::MathOverflow)?,
+        RipcordError::HealthDidNotImprove
+    );
+    let reduced_lots = abs_before - abs_after;
+    // Quote lots are USDC atoms (D-106).
+    let notional_reduced = pos
+        .position_value_quote_lots
+        .unsigned_abs()
+        .saturating_sub(post_pos.position_value_quote_lots.unsigned_abs());
+    Ok((post, reduced_lots, notional_reduced, window_start, window_used))
 }
