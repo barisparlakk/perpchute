@@ -7,7 +7,7 @@ Anchor program that de-risks a Phoenix perps account before it gets liquidated. 
 3. proves the account is safer afterwards;
 4. pays the caller a capped USDC bounty from the owner's escrow.
 
-Spec: SPEC §5. Threat model and invariant tests: [SECURITY.md](SECURITY.md). Decisions: D-101…D-109.
+Spec: SPEC §5. Threat model and invariant tests: [SECURITY.md](SECURITY.md). Decisions: D-101…D-111.
 
 - **Program ID (local fork only):** `B2MAoFHCwkEp2jDWYENfZzYZQ8pD15aqyr3GMNp33vx8`
 - **IDL:** `packages/shared/idl/ripcord_guard.json`
@@ -23,7 +23,7 @@ Spec: SPEC §5. Threat model and invariant tests: [SECURITY.md](SECURITY.md). De
 | `update_policy(policy)` | owner | Replaces the policy (validated) |
 | `set_active(bool)` | owner | Turns rescues on or off; always allowed |
 | `close_protection` | owner | Returns the whole escrow and all rent to the owner; always allowed |
-| `rescue(params)` | anyone | See below |
+| `rescue(params)` | anyone | `ReduceOnly`: a capped reduce-only IOC. `CancelRiskIncreasing`: cancel the trader's resting orders on the position's own side (D-111). See below |
 
 ### `rescue` accounts (the contract for rescuers)
 
@@ -47,7 +47,9 @@ In this order. All accounts are writable unless marked read-only.
 
 Then come the remaining accounts: Phoenix `global_trader_index` accounts, followed by `active_trader_buffer` accounts. Their counts go in `RescueParams`: `{ kind: ReduceOnly, symbol: [u8;16], size_lots, limit_price (ticks, worst price), global_trader_index_count, active_trader_buffer_count }`.
 
-Send it with a compute-unit limit of about 400k. A rescue uses about 275k CU (see the CU report below).
+For `CancelRiskIncreasing` (`kind` 0), pass `size_lots = 0` and `limit_price = 0` (anything else gives `InvalidAmount`). The accounts are the same. It fails with `NothingToCancel` if no maintenance margin was released.
+
+Compute-unit limit: send a `ReduceOnly` rescue with about 400k (it uses about 275k). Send a cancel with **1.4M**: with resting orders, the Hawkeye views cost about 80k each, and a cancel used 495k on the snapshot.
 
 ## Onboarding and exit transactions (web app)
 
@@ -79,9 +81,9 @@ cargo test -p ripcord-guard -- --test-threads=1
 |---|---|
 | `src/rules.rs` (unit) | score/trigger, exact improvement, step/window, slippage band, bounty |
 | `tests/m1_owner.rs` | every owner instruction, every `POLICY_BOUNDS` edge on-chain, bounds = `policy.ts`, strangers rejected |
-| `tests/invariants.rs` | I2 (wrong trader), I5 (foreign bounty account, non-ATA escrow), I6 (owner exit in 8 states), I8 (cooldown, config floor, no zero cooldown, checked slot math); no Phoenix needed |
+| `tests/invariants.rs` | I1 (cancel kind carries no size/price), I2 (wrong trader), I5 (foreign bounty account, non-ATA escrow), I6 (owner exit in 8 states), I8 (cooldown, config floor, no zero cooldown, checked slot math); no Phoenix needed |
 | `tests/orderbook_header.rs` | header parse against real mainnet SOL orderbook bytes |
-| `tests/fork_snapshot.rs` | **full `rescue` with the real Phoenix and Hawkeye binaries**: a landed rescue (I1/I5), I3, I4, I7, and same-slot and same-tx duplicates (I8). **Needs a local snapshot; prints SKIP and passes without one** |
+| `tests/fork_snapshot.rs` | **full `rescue` with the real Phoenix and Hawkeye binaries**: a landed rescue (I1/I5), I3, I4, I7, same-slot and same-tx duplicates (I8), and `CancelRiskIncreasing` (healthy, nothing to cancel, only the same side cancelled). **Needs a local snapshot; prints SKIP and passes without one** |
 | `tests/admin.rs` | `initialize_config` only by the upgrade authority (not a front-runner, not via another program's ProgramData, never on an immutable program); `set_paused` admin-only and gating `rescue` |
 | `tests/cu_report.rs` | compute units per owner instruction (`-- --nocapture` prints the table) |
 
@@ -125,6 +127,7 @@ Owner instructions are measured on LiteSVM by `tests/cu_report.rs`. `rescue` is 
 | `close_protection` (closes the escrow) | 12,970 |
 | `rescue` (fork, D-108 #2) | 274,261 tx / 274,111 Guard |
 | `rescue` (LiteSVM fork snapshot, 300 lots SOL) | 276,616 tx |
+| `rescue` `CancelRiskIncreasing` (snapshot, 1 bid + 1 ask resting) | 495,282 Guard (`CancelUpTo` 79,186; four Hawkeye views 78–86k each) |
 
 Breakdown of a `rescue` (fork, D-108 #2):
 
