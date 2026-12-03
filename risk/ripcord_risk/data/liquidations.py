@@ -24,8 +24,10 @@ import argparse
 import collections
 import json
 import re
+import threading
 import time
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -181,8 +183,41 @@ def parse_liquidatees(log_messages: list[str]) -> list[tuple[str, int, str]]:
     return out
 
 
+def _resolve_one(sig: str, rpc, client: PhoenixClient, pdas: dict[str, dict],
+                 lock: threading.Lock) -> tuple[dict | None, str | None]:
+    """→ (record, error). Record is None on a transient failure (retried next run)."""
+    try:
+        tx = rpc.get_transaction(sig)
+    except Exception as ex:  # noqa: BLE001 — never log the RPC URL; RpcUnavailable text is safe
+        return None, f"rpc fail {sig[:10]}…: {ex}"
+    hits = parse_liquidatees(((tx or {}).get("meta") or {}).get("logMessages") or [])
+    rec: dict[str, Any] = {"signature": sig, "traderPda": None, "logSide": None,
+                           "nTargets": len(hits)}
+    if not hits:
+        return rec, None
+    pda, _asset, side = hits[0]
+    rec.update(traderPda=pda, logSide=side)
+    with lock:
+        known = pdas.get(pda)
+    if known is None:
+        try:
+            tv = client.trader_view(pda)
+        except PhoenixUnavailable as ex:
+            # Not cached: a network burst must not mark a trader as unknown forever.
+            return None, f"trader view fail {pda[:10]}…: {str(ex)[-60:]}"
+        known = {
+            "authority": tv.get("authority"),
+            "pdaIndex": tv.get("traderPdaIndex", 0),
+            "subaccountIndex": tv.get("traderSubaccountIndex", 0),
+        }
+        with lock:
+            pdas[pda] = known
+    rec.update(known)
+    return rec, None
+
+
 def resolve(events: list[LiqEvent], rpc, client: PhoenixClient, out_dir: Path = LIQ_DIR,
-            log=print) -> dict[str, dict]:
+            log=print, workers: int = 4) -> dict[str, dict]:
     """signature → {traderPda, authority, pdaIndex, subaccountIndex, logSide}. Cached on disk."""
     sig_p = out_dir / "resolved_sigs.jsonl"
     pda_p = out_dir / "trader_pdas.json"
@@ -192,40 +227,25 @@ def resolve(events: list[LiqEvent], rpc, client: PhoenixClient, out_dir: Path = 
             r = json.loads(line)
             resolved[r["signature"]] = r
     pdas: dict[str, dict] = json.loads(pda_p.read_text()) if pda_p.exists() else {}
-    todo = [e for e in events if e.signature not in resolved]
+    todo = list(dict.fromkeys(e.signature for e in events if e.signature not in resolved))
     log(f"resolve: {len(resolved)} cached, {len(todo)} to fetch")
-    with sig_p.open("a") as f:
-        for i, e in enumerate(todo):
-            try:
-                tx = rpc.get_transaction(e.signature)
-            except Exception as ex:  # noqa: BLE001 — record and move on; never log the RPC URL
-                log(f"  rpc fail {e.signature[:10]}…: {ex}")
-                continue
-            hits = parse_liquidatees(((tx or {}).get("meta") or {}).get("logMessages") or [])
-            rec: dict[str, Any] = {"signature": e.signature, "traderPda": None, "logSide": None,
-                                   "nTargets": len(hits)}
-            if hits:
-                pda, _asset, side = hits[0]
-                rec.update(traderPda=pda, logSide=side)
-                if pda not in pdas:
-                    try:
-                        tv = client.trader_view(pda)
-                        pdas[pda] = {
-                            "authority": tv.get("authority"),
-                            "pdaIndex": tv.get("traderPdaIndex", 0),
-                            "subaccountIndex": tv.get("traderSubaccountIndex", 0),
-                        }
-                    except PhoenixUnavailable as ex:
-                        # Not cached: a network burst must not mark a trader as unknown forever.
-                        log(f"  trader view fail {pda[:10]}…: {str(ex)[-60:]}")
-                        continue
-                rec.update(pdas[pda])
-            resolved[e.signature] = rec
-            f.write(json.dumps(rec) + "\n")
-            f.flush()
-            if (i + 1) % 50 == 0:
-                pda_p.write_text(json.dumps(pdas))
-                log(f"  resolved {i + 1}/{len(todo)}")
+    lock = threading.Lock()
+    done = 0
+    with sig_p.open("a") as f, ThreadPoolExecutor(workers) as ex:
+        futs = [ex.submit(_resolve_one, sig, rpc, client, pdas, lock) for sig in todo]
+        for fut in as_completed(futs):
+            rec, err = fut.result()
+            done += 1
+            if err:
+                log("  " + err)
+            if rec is not None:
+                resolved[rec["signature"]] = rec
+                f.write(json.dumps(rec) + "\n")
+                f.flush()
+            if done % 100 == 0:
+                with lock:
+                    pda_p.write_text(json.dumps(pdas))
+                log(f"  resolved {done}/{len(todo)}")
     pda_p.write_text(json.dumps(pdas))
     return resolved
 
