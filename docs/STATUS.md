@@ -16,11 +16,11 @@ _Last human sync: —_
 - **Needs from others:** Helius RPC URL (Barış)
 
 ## C — Risk + replay lab (risk/) · owner Barış
-- **Done:** —
-- **Next:** S5 (Phoenix liquidation data source), M1 fixture API
-- **Blocked:** —
-- **Needs from others:** —
-- **API URL:** —
+- **Done:** M1 FastAPI skeleton (all §7.3 routes; `RIPCORD_RISK_MODE=fixtures` serves fixtures, live mode serves the fixture authority from fixtures and real accounts from Phoenix or a 503). Pydantic mirror of types.ts with fixture round-trip tests. Baseline first-passage model + engine (tested offline). Dockerfile for HF Spaces. S5 routes mapped from SDK source → `risk/DATA.md`, D-003.
+- **Next:** run the S5 probe for real → GO/NO-GO; M2 live `/risk` on a real account; watchlist for `/markets/at-risk`.
+- **Blocked:** the agent sandbox cannot reach `perp-api.phoenix.trade` or public RPC, so S5 and M2 are unverified.
+- **Needs from others:** Barış: run `cd risk && uv run python -m ripcord_risk.probe --authority <wallet>` in a normal terminal, or allow the Phoenix host for agent C. Any known Phoenix trader wallets for the watchlist.
+- **API URL:** — (local: `cd risk && uv run uvicorn ripcord_risk.api:app --port 8000`)
 
 ## D — Web (web/) · owner Barış
 - **Done:** —
