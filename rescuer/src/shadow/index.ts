@@ -5,6 +5,7 @@ import type { HealthSource, TraderHealth } from "../phoenix/health";
 import { traderKey, type Registry } from "../registry";
 import { planRescue, SCORE_CAP } from "../planner";
 import type { WatchResult } from "../watcher";
+import { fromWireSymbol, toWireSymbol } from "../phoenix/symbols";
 import { simulateReduce, type JsonRpc, type ShadowSimulation } from "./simulate";
 
 const wireScore = (s: number) => (Number.isFinite(s) ? Math.round(s * 10) / 10 : SCORE_CAP);
@@ -46,7 +47,7 @@ export function shadowEvent(health: TraderHealth, sim: ShadowSimulation, now = D
     protection: null,
     rescuer: null,
     kind: "ReduceOnly",
-    symbol: sim.symbol,
+    symbol: toWireSymbol(sim.symbol),
     sizeLots: sim.sizeLots,
     preScore: wireScore(sim.pre!.score),
     postScore: wireScore(sim.post!.score),
@@ -81,9 +82,9 @@ export class ShadowRescuer {
     if (!step) return { event: null, sim: null };
     const key = traderKey(r.health.trader);
     if (Date.now() - (this.lastEmit.get(key) ?? 0) < (this.d.cooldownMs ?? 5 * 60_000)) return { event: null, sim: null };
-    const pos = r.health.positions.find((p) => p.symbol === step.symbol);
+    const pos = r.health.positions.find((p) => p.symbol === fromWireSymbol(step.symbol));
     if (!pos) return { event: null, sim: null };
-    const sim = await (this.d.simulate ?? simulateReduce)(this.d.client, this.d.rpc, r.health.trader, step.symbol, pos.baseLots, BigInt(step.sizeLots));
+    const sim = await (this.d.simulate ?? simulateReduce)(this.d.client, this.d.rpc, r.health.trader, pos.symbol, pos.baseLots, BigInt(step.sizeLots));
     if (!sim.ok) return { event: null, sim };
     const event = shadowEvent(r.health, sim);
     this.lastEmit.set(key, Date.now());
@@ -107,7 +108,7 @@ export class ShadowRescuer {
     let symbol: string | undefined, size: bigint | undefined, hypothetical = false;
     const step = plan.steps.find((s) => s.kind === "ReduceOnly");
     if (step) {
-      symbol = step.symbol;
+      symbol = fromWireSymbol(step.symbol);
       size = BigInt(step.sizeLots);
     } else if (largest) {
       symbol = largest.symbol;

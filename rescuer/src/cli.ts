@@ -30,6 +30,7 @@ for (const p of [resolve(process.cwd(), ".env"), resolve(process.cwd(), "../.env
 }
 
 const { values } = parseArgs({
+  args: process.argv.slice(2).filter((a) => a !== "--"), // pnpm forwards a literal "--"
   options: {
     mode: { type: "string" },
     once: { type: "boolean", default: false },

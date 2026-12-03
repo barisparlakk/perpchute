@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Policy, RescuePlan, RescueStep } from "@ripcord/shared";
 import type { PositionView, TraderHealth } from "../phoenix/health";
+import { toWireSymbol } from "../phoenix/symbols";
 
 const RescueStepSchema = z.object({
   kind: z.enum(["CancelRiskIncreasing", "ReduceOnly"]),
@@ -93,7 +94,7 @@ export function localPlan(health: TraderHealth, policy: Policy): RescuePlan {
   const after = Number.isFinite(health.score) ? health.score * (1 - realFraction) : Infinity;
   const step: RescueStep = {
     kind: "ReduceOnly",
-    symbol: pos.symbol,
+    symbol: toWireSymbol(pos.symbol),
     sizeLots: sizeLots.toString(),
     reduceFraction: round(realFraction, 4),
     limitPrice: 0, // executor derives the band from mark ± policy.maxSlippageBps

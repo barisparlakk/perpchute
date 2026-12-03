@@ -11,7 +11,12 @@
     "spike:s4": "tsx spikes/s4-shadow-simulate.ts",
     "spike:s3:seed": "tsx spikes/s3-fork-seed.ts",
     "spike:s3:crash": "tsx spikes/s3-fork-crash.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "fork:up": "bash ../scripts/fork.sh",
+    "fork:seed": "tsx ../scripts/seed-position.mts",
+    "fork:crash": "tsx ../scripts/crash.mts",
+    "fork:keeper": "tsx ../scripts/mark-keeper.mts",
+    "fork:reduce": "tsx ../scripts/reduce.mts"
   },
   "dependencies": {
     "@ellipsis-labs/rise": "0.12.1",
