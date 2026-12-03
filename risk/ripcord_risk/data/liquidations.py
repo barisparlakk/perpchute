@@ -216,8 +216,9 @@ def resolve(events: list[LiqEvent], rpc, client: PhoenixClient, out_dir: Path = 
                             "subaccountIndex": tv.get("traderSubaccountIndex", 0),
                         }
                     except PhoenixUnavailable as ex:
-                        log(f"  trader view fail {pda[:10]}…: {str(ex)[:80]}")
-                        pdas[pda] = {"authority": None, "pdaIndex": 0, "subaccountIndex": 0}
+                        # Not cached: a network burst must not mark a trader as unknown forever.
+                        log(f"  trader view fail {pda[:10]}…: {str(ex)[-60:]}")
+                        continue
                 rec.update(pdas[pda])
             resolved[e.signature] = rec
             f.write(json.dumps(rec) + "\n")
@@ -242,22 +243,26 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--symbols", default=",".join(DEFAULT_SYMBOLS))
     ap.add_argument("--from", dest="date_from", default=WINDOW_FROM)
     ap.add_argument("--to", dest="date_to", default=WINDOW_TO)
+    ap.add_argument("--max-hours", type=float, default=3.0, help="give up after this long")
     a = ap.parse_args(argv)
+    deadline = time.time() + a.max_hours * 3600
     syms = [s.strip() for s in a.symbols.split(",") if s.strip()]
     start, end = _window(a)
     client = PhoenixClient(cache=False, retries=8)
 
     if a.cmd == "scan":
         for s in syms:
-            for attempt in range(20):  # outer retry: the dev network drops in bursts
+            attempt = 0
+            while time.time() < deadline:  # outer retry: the dev network drops for minutes
                 try:
                     st = scan(s, start, end, client)
                     print(f"{s}: done={st['done']} pages={st['pages']} fills={st['fills']} "
                           f"liqFills={st['typeCounts'].get(LIQ_IX, 0)} oldest={st['oldestTs']}")
                     break
                 except PhoenixUnavailable as ex:
-                    print(f"{s}: upstream burst ({str(ex)[:80]}), retry {attempt + 1} in 20s")
-                    time.sleep(20)
+                    attempt += 1
+                    print(f"{s}: upstream burst ({str(ex)[-60:]}), retry {attempt} in 30s")
+                    time.sleep(30)
     elif a.cmd == "resolve":
         from .rpc import RpcClient
 
