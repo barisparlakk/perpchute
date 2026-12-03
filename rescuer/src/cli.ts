@@ -21,6 +21,7 @@ import { createEventServer } from "./events/server";
 import { runLoop, tick, type WatcherDeps } from "./watcher";
 import { ShadowRescuer, TopNRegistry } from "./shadow";
 import { ForkExecutor } from "./executor";
+import { TelegramNotifier } from "./notifier/telegram";
 import { USDC_MINT, loadOrCreateWallet, localRpc } from "./fork/index";
 
 // Load the repo-root .env if present (values never logged).
@@ -118,6 +119,12 @@ async function main() {
         })
       : null;
 
+  const tg = cfg.telegram
+    ? new TelegramNotifier({ ...cfg.telegram, subsPath: resolve(cfg.telegram.subsPath), log: (msg, extra) => log.warn(extra ?? {}, msg) })
+    : null;
+  if (cfg.telegramTokenIgnored) log.warn("TELEGRAM_BOT_TOKEN is set but is not a bot token: telegram notifier off");
+  if (tg) log.info({ subscriptions: await tg.load(), broadcast: Boolean(cfg.telegram?.broadcastChatId) }, "telegram notifier on");
+
   let lastTickAt: number | null = null;
   let watched = 0;
   const server = values["no-server"] ? null : createEventServer(store, { mode: cfg.mode, startedAt: Date.now(), lastTickAt: () => lastTickAt, watched: () => watched, shadow: shadow ? (t) => shadow.explain(t) : undefined });
@@ -134,8 +141,11 @@ async function main() {
       const h = { trader: `${health.trader.authority.slice(0, 8)}…/${health.trader.subaccountIndex}`, tier: health.tier, score: Number.isFinite(health.score) ? Math.round(health.score) : "underwater", ecUsd: health.effectiveCollateralUsd.toFixed(2), positions: health.positions.map((p) => `${p.symbol}:${p.baseLots}`) };
       if (plan?.needed) log.warn({ ...h, plan: { source: plan.source, steps: plan.steps, expectedScoreAfter: plan.expectedScoreAfter, reason: plan.reason } }, "would rescue");
       else log.debug(h, "healthy");
+      // Shadow watches strangers' mainnet accounts: warn only their own subscribers, never the broadcast chat.
+      await tg?.atRisk({ authority: health.trader.authority, subaccountIndex: health.trader.subaccountIndex, tier: health.tier, score: health.score, positions: h.positions, planReason: plan?.needed ? plan.reason : null, shadow: cfg.mode === "shadow" }, { broadcast: cfg.mode !== "shadow" });
       if (shadow) {
         const { event, sim } = await shadow.onResult({ health, plan });
+        if (event) await tg?.rescued(event);
         if (event) log.warn({ trader: h.trader, symbol: event.symbol, sizeLots: event.sizeLots, score: `${event.preScore} → ${event.postScore}`, tier: `${event.preTier} → ${event.postTier}`, cu: sim?.unitsConsumed }, "shadow: simulated rescue");
         else if (sim && !sim.ok) log.warn({ trader: h.trader, err: sim.error }, "shadow: simulation failed");
       }
@@ -143,6 +153,7 @@ async function main() {
         const out = await executor.rescue(health, plan);
         if (out.status === "rescued") {
           await store.append(out.event);
+          await tg?.rescued(out.event);
           log.warn({ trader: h.trader, symbol: out.event.symbol, sizeLots: out.event.sizeLots, score: `${out.event.preScore} → ${out.event.postScore}`, tier: `${out.event.preTier} → ${out.event.postTier}`, bountyAtoms: out.event.bountyUsdcAtoms, sig: out.signature }, "RESCUED");
         } else if (out.status === "failed") log.error({ trader: h.trader, guardError: out.guardError, err: out.reason.slice(0, 400) }, "rescue failed");
         else log.info({ trader: h.trader, reason: out.reason }, "rescue skipped");
@@ -164,6 +175,7 @@ async function main() {
   const ac = new AbortController();
   process.on("SIGINT", () => ac.abort());
   process.on("SIGTERM", () => ac.abort());
+  void tg?.runPolling(ac.signal); // /start <authority> subscriptions
   await runLoop({
     ...deps,
     intervalMs: cfg.pollMs,

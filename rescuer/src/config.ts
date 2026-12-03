@@ -24,6 +24,11 @@ const EnvSchema = z.object({
   /** Shadow demo only: plan/simulate above this score instead of the preset trigger (mainnet rarely has 800+). */
   RESCUER_SHADOW_TRIGGER: z.coerce.number().int().min(1).max(5000).optional(),
   LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
+  /** Telegram (M5): bot token from @BotFather (secret: never logged). Unset → notifier off. */
+  TELEGRAM_BOT_TOKEN: z.string().optional(), // validated below: a placeholder/empty value turns the notifier off
+  /** Optional chat that receives every event (demo channel); others subscribe with /start <authority>. */
+  TELEGRAM_CHAT_ID: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^-?\d+$/).optional()),
+  RESCUER_TELEGRAM_SUBS: z.string().default("data/telegram-subs.json"),
 });
 
 export interface Config {
@@ -40,7 +45,13 @@ export interface Config {
   shadowTopN: number;
   shadowTrigger: number | null;
   logLevel: string;
+  telegram: { token: string; broadcastChatId: string | null; subsPath: string } | null;
+  /** TELEGRAM_BOT_TOKEN was set but does not look like a bot token (value never echoed). */
+  telegramTokenIgnored: boolean;
 }
+
+/** BotFather tokens look like "123456789:AA…" (35 chars after the colon). */
+const BOT_TOKEN = /^\d{5,}:[A-Za-z0-9_-]{30,}$/;
 
 /** Parse env (+ CLI overrides). Throws a readable error on bad config. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Partial<Record<string, string>> = {}): Config {
@@ -70,6 +81,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     shadowTopN: e.RESCUER_SHADOW_TOP_N,
     shadowTrigger: e.RESCUER_SHADOW_TRIGGER ?? null,
     logLevel: e.LOG_LEVEL,
+    telegram:
+      e.TELEGRAM_BOT_TOKEN && BOT_TOKEN.test(e.TELEGRAM_BOT_TOKEN)
+        ? { token: e.TELEGRAM_BOT_TOKEN, broadcastChatId: e.TELEGRAM_CHAT_ID ?? null, subsPath: e.RESCUER_TELEGRAM_SUBS }
+        : null,
+    telegramTokenIgnored: Boolean(e.TELEGRAM_BOT_TOKEN) && !BOT_TOKEN.test(e.TELEGRAM_BOT_TOKEN ?? ""),
   };
 }
 
