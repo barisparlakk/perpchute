@@ -38,11 +38,11 @@ _Last human sync: —_
 - **API URL:** — (local: `cd risk && uv run uvicorn ripcord_risk.api:app --port 8000`)
 
 ## D — Web (web/) · owner Barış
-- **Done:** Next.js 15 + Tailwind v4 app in `web/` (builds, typechecks). Wallet adapter: Solflare explicit, Phantom/Backpack via Wallet Standard. `/api/rpc` proxy (key server-side, mainnet read-only allowlist, `sendTransaction` only on fork). `/api/phoenix/trader/[authority]` route via Rise. `/spike` page. Rise bundles in the browser with no polyfills but adds ~156 kB gzip → decision: Rise server-side in route handlers (D-004).
-- **In progress:** S6 live read NOT verified: this network SNI-resets perp-api.phoenix.trade and public Solana RPCs (see D-004). Files: `web/app/{layout,providers,page}.tsx`, `web/app/spike/*`, `web/app/api/*`, `web/lib/{env,phoenix}.ts`, `web/scripts/spike-rise.ts`, `web/.env.example`, root `pnpm-lock.yaml` (B touches it too).
-- **Next:** with Helius key or VPN: `pnpm --dir web spike:rise <authority>` and `/spike` "Read via route handler" → record live result in DECISIONS. Then M1 landing + design system.
-- **Blocked:** Phoenix API + public RPCs unreachable from this Mac (SNI filtering). Helius host is reachable.
-- **Needs from others:** Barış: Helius key as `RPC_URL_MAINNET` in root `.env`, or a VPN. A/B: activating a Phoenix trader needs Phoenix's `trader_onboarder` signature (referral/invite) → the fork demo likely needs a cloned, already-activated trader (D-004).
+- **Done:** S6 GO (D-004/006/007). M1 landing + design system. **M2 (f4a49cc):** `/shadow` (address form + traders recently active on Phoenix, read from chain), `/shadow/[authority]` and `/dashboard` (connected wallet) with risk gauge (tier, score vs preset trigger/target), collateral/MM, P(liq 1h) when the Risk API is live, positions with distance to liquidation, and "what Ripcord would do now" per preset. Data: `GET /api/trader/[authority]` = Phoenix REST via Rise (positions + margin, marks from `getLatestMarketsStats`) → Risk API `/risk` for P(liq) → Risk API `/plan`, else a labelled local estimate (`web/lib/plan.ts`). Fallback when REST is down: Hawkeye margin over Helius (no positions). Verified in the browser on real mainnet traders (cross and isolated subaccounts) and on the fixture account (demo badges).
+- **In progress:** none, all committed.
+- **Next:** M3 `/protect`: list the wallet's trader subaccounts → preset cards + advanced sliders → one tx (`create_protection` + `fund_escrow` + Phoenix `DelegateTrader`) against the Guard IDL mock; Fork / Mainnet-shadow switch; revoke flow.
+- **Blocked:** nothing. Local DNS for perp-api works again with the VPN on (D-007 notes the earlier `ENOTFOUND`).
+- **Needs from others:** C: `/plan` for real accounts (now 501 → web shows "Estimate (planner offline)"); live `/risk` for P(liq); watchlist for `/markets/at-risk`. Phoenix symbols are bare (`SOL`, `BTC`), not `SOL-PERP` as in the fixtures. A: Guard IDL in `packages/shared/idl/` for M3. A/B: cloned, already-activated trader for the fork (D-004).
 - **Preview URL:** —
 
 ## Humans

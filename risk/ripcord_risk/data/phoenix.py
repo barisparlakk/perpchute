@@ -1,7 +1,7 @@
 """Phoenix REST client (read-only, public endpoints, no key).
 
 Routes are copied from the Rise TS SDK source (`@ellipsis-labs/rise` 0.12.1, `src/api/**/client.ts`).
-Verified against mainnet on 2026-12-03 (D-005, D-006): markets, market, market_stats, orderbook,
+Verified against mainnet on 2026-12-03 (D-005, D-008): markets, market, market_stats, orderbook,
 candles, trader_view, liquidation_history, market_fills. The others are SDK-source only.
 See risk/DATA.md.
 

@@ -1,4 +1,4 @@
-"""Real Phoenix liquidation events for the replay lab (S5 / D-005, D-006).
+"""Real Phoenix liquidation events for the replay lab (S5 / D-005, D-008).
 
 Pipeline (each stage is resumable and caches to risk/data/liq/, which is gitignored):
 
