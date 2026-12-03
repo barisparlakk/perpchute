@@ -294,7 +294,7 @@ fn i7_slippage_band_against_live_mark() {
 }
 
 #[test]
-fn i7_rescue_at_band_edge_lands_then_duplicate_is_blocked() {
+fn i1_landed_rescue_reduces_only_pays_bounty_and_blocks_duplicate() {
     let Some(mut f) = Fork::load() else { return };
     let (v, _, max_step, slippage) = arm(&mut f);
     let reduce_long = v.base_lots > 0;

@@ -252,3 +252,36 @@ fn i6_owner_stop_switches_actually_stop_rescues() {
         assert_custom(s.rescue(), code);
     }
 }
+
+// ------------------------------------------------------------------------------------- I2 / I5
+
+/// Anchor account-constraint codes (anchor-lang ErrorCode).
+const CONSTRAINT_ADDRESS: u32 = 2012;
+const CONSTRAINT_TOKEN_OWNER: u32 = 2015;
+
+#[test]
+fn i2_rescue_cannot_target_another_trader() {
+    // A valid Protection, but a different Phoenix trader account in the `trader` slot.
+    let mut s = setup(&balanced());
+    s.env.warp(3);
+    s.trader = Pubkey::new_unique();
+    assert_custom(s.rescue(), CONSTRAINT_ADDRESS);
+}
+
+#[test]
+fn i5_bounty_only_to_the_rescuers_own_token_account() {
+    // `rescuer_usdc` owned by someone else (e.g. the owner's account) is refused up front.
+    let mut s = setup(&balanced());
+    s.env.warp(3);
+    s.rescuer_usdc = s.user.usdc;
+    assert_custom(s.rescue(), CONSTRAINT_TOKEN_OWNER);
+    // And the escrow cannot be swapped for another token account: it is the Protection's ATA.
+    let other = Keypair::new();
+    let fake_escrow = ata(&other.pubkey(), &USDC_MINT);
+    s.env.set_token_account(fake_escrow, &s.protection, 5_000_000);
+    s.rescuer_usdc = ata(&s.rescuer.pubkey(), &USDC_MINT);
+    let mut ix = s.env.rescue_ix(&s.rescuer.pubkey(), &s.rescuer_usdc, &s.protection, &s.trader, &s.market, &args());
+    ix.accounts[4].pubkey = fake_escrow;
+    let r = s.rescuer.insecure_clone();
+    assert_custom(s.env.send(ix, &[&r]), 2009); // ConstraintAssociated on `escrow`
+}
