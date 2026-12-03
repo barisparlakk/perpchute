@@ -19,7 +19,8 @@
     "fork:reduce": "tsx ../scripts/reduce.mts",
     "fork:guard": "tsx ../scripts/deploy-guard.mts",
     "fork:protect": "tsx ../scripts/protect.mts",
-    "fork:rescue": "tsx ../scripts/rescue-e2e.mts"
+    "fork:rescue": "tsx ../scripts/rescue-e2e.mts",
+    "demo": "tsx ../scripts/demo.mts"
   },
   "dependencies": {
     "@ellipsis-labs/rise": "0.12.1",

@@ -4,6 +4,7 @@
   "packageManager": "pnpm@9.15.0",
   "engines": { "node": ">=20" },
   "scripts": {
-    "setup": "bash scripts/setup.sh"
+    "setup": "bash scripts/setup.sh",
+    "demo": "corepack pnpm --filter @ripcord/rescuer demo"
   }
 }

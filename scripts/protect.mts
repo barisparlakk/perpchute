@@ -11,7 +11,7 @@
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
-  GUARD_PROGRAM_ID, PRESETS, USDC_MINT, buildDelegateTraderIx, configPda, createProtectionIx, decodeProtection, forkClient, fundEscrowIx, fundWallet,
+  GUARD_PROGRAM_ID, PRESETS, USDC_MINT, buildDelegateTraderIx, configPda, createProtectionIx, decodeProtection, readyForkClient, fundEscrowIx, fundWallet,
   initializeConfigIx, loadOrCreateWallet, localRpc, protectionPda, send, traderAccountOf, type PresetName,
 } from "../rescuer/src/fork/index";
 
@@ -22,13 +22,14 @@ const { values } = parseArgs({
     preset: { type: "string", default: "conservative" },
     escrow: { type: "string", default: "5" },
     "min-cooldown": { type: "string", default: "5" },
+    tag: { type: "string", default: "" }, // twin key suffix (seed-position --tag)
     rpc: { type: "string", default: process.env.RPC_URL_FORK ?? "http://127.0.0.1:8899" },
   },
 });
 const policy = PRESETS[values.preset as PresetName];
 if (!policy) throw new Error(`--preset must be one of ${Object.keys(PRESETS).join(", ")}`);
 const rpc = localRpc(values.rpc!);
-const client = forkClient(values.rpc!);
+const client = await readyForkClient(values.rpc!, { log: (m) => console.error(m) }); // D-208
 const mint = USDC_MINT as any;
 
 const prog = await rpc<any>("getAccountInfo", [GUARD_PROGRAM_ID, { encoding: "base64", dataSlice: { offset: 0, length: 0 } }]);
@@ -43,7 +44,7 @@ if (!(await rpc<any>("getAccountInfo", [await configPda(), { encoding: "base64",
 }
 
 // 2. protection + delegation, atomically
-const owner = await loadOrCreateWallet(join(ROOT, ".keys", "fork-protected.json"));
+const owner = await loadOrCreateWallet(join(ROOT, ".keys", `fork-protected${values.tag ? `-${values.tag}` : ""}.json`));
 const trader = (await traderAccountOf(client, owner.address)) as any;
 const protection = await protectionPda(owner.address, trader);
 const existing = await rpc<any>("getAccountInfo", [protection, { encoding: "base64" }]);

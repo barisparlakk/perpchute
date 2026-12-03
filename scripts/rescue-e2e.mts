@@ -8,7 +8,7 @@
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
-  ForkExecutor, HawkeyeHealthSource, PRESETS, USDC_MINT, ata, forkClient, loadOrCreateWallet, localPlan, localRpc, protectionPda, traderAccountOf,
+  ForkExecutor, HawkeyeHealthSource, PRESETS, USDC_MINT, ata, readyForkClient, loadOrCreateWallet, localPlan, localRpc, protectionPda, traderAccountOf,
   type PresetName,
 } from "../rescuer/src/fork/index";
 
@@ -18,14 +18,15 @@ const { values } = parseArgs({
   options: {
     preset: { type: "string", default: "conservative" },
     symbol: { type: "string", default: "SOL" },
+    tag: { type: "string", default: "" }, // twin key suffix (seed-position --tag)
     rpc: { type: "string", default: process.env.RPC_URL_FORK ?? "http://127.0.0.1:8899" },
   },
 });
 const rpc = localRpc(values.rpc!);
-const client = forkClient(values.rpc!);
+const client = await readyForkClient(values.rpc!, { log: (m) => console.error(m) }); // D-208
 const symbol = values.symbol!;
 const health = new HawkeyeHealthSource(client, [symbol]);
-const owner = await loadOrCreateWallet(join(ROOT, ".keys", "fork-protected.json"));
+const owner = await loadOrCreateWallet(join(ROOT, ".keys", `fork-protected${values.tag ? `-${values.tag}` : ""}.json`));
 const rescuer = await loadOrCreateWallet(join(ROOT, ".keys", "fork-rescuer.json"));
 const ref = { authority: owner.address, pdaIndex: 0, subaccountIndex: 0 };
 const trader = (await traderAccountOf(client, owner.address)) as any;
