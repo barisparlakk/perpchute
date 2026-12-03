@@ -64,7 +64,14 @@ _Last human sync: —_
 
 ## Humans
 - [ ] Barış: log in + register on hackathons.solana.com (submissions hidden until close)
-- [ ] Barış: claim Helius free RPC perk → put URL in both `.env` files (never commit)
-- [ ] Selim: confirm Anchor + Solana CLI + Surfpool installed
+- [ ] Barış: claim Helius free RPC perk → put URL in both `.env` files (never commit). B runs on public RPC until then.
+- [x] Selim: Anchor 1.1.2 + Solana CLI 3.1.10 in WSL Ubuntu-24.04; Surfpool v1.9.0 native Windows
 - [ ] Both: SPEC freeze 18:00 Thu
-- [ ] Both: merge to main ≈10:00 / 22:00 daily
+- [ ] Both: merge to main ≈10:00 / 22:00 daily (via PRs)
+- [ ] Rule: only humans commit the root `pnpm-lock.yaml`, on `main`. Agents never commit it. Refresh after merging `agent/b-rescuer` (adds `zod`, `pino`).
+- [ ] Rule: DECISIONS numbering. A = D-1xx, B = D-2xx, C/D continue sequentially from D-010.
+- [ ] Barış/C/D: `USDC_MINT` was wrong in shared constants; correct is `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` (fix lands with the A PR, D-103).
+- [ ] Barış/D: a fresh Phoenix trader can't deposit without an invite (capability flags, D-202). The demo wallet needs a real Phoenix invite.
+- [ ] Both: symbol naming. Proposal is Phoenix names (`SOL`) on the wire, with the web adding "-PERP"; the Guard checks `params.symbol` against the Phoenix orderbook symbol (#1).
+- [ ] Both: `RescueEvent` gains `trader`, `pre_tier`, `post_tier` (D-105); update `types.ts` + fixture.
+- [ ] Selim: free @BotFather token → `TELEGRAM_BOT_TOKEN` (+ optional `TELEGRAM_CHAT_ID`) in `rescuer/.env`; add `TELEGRAM_CHAT_ID=` to `.env.example`.
