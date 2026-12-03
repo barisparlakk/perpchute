@@ -26,8 +26,11 @@ fn cu_report() {
         .unwrap();
     let admin = Keypair::new();
     fresh.svm.airdrop(&admin.pubkey(), 1_000_000_000).unwrap();
+    set_upgrade_authority(&mut fresh.svm, Some(&admin.pubkey()));
     let ix = fresh.initialize_config_ix(&admin.pubkey(), 10, 0);
     rows.push(("initialize_config", fresh.send_cu(ix, &[&admin]).unwrap()));
+    let ix = fresh.set_paused_ix(&admin.pubkey(), true);
+    rows.push(("set_paused", fresh.send_cu(ix, &[&admin]).unwrap()));
 
     let mut env = Env::new();
     let user = env.user(10_000_000);

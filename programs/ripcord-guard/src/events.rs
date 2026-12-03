@@ -31,3 +31,10 @@ pub struct ProtectionCreated {
     pub trader: Pubkey,
     pub slot: u64,
 }
+
+/// Admin flipped the global kill switch (D-110).
+#[event]
+pub struct GuardPausedChanged {
+    pub paused: bool,
+    pub slot: u64,
+}

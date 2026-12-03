@@ -21,6 +21,8 @@ pub const TOKEN_PROGRAM_ID: Pubkey =
 pub const ATA_PROGRAM_ID: Pubkey =
     Pubkey::from_str_const("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 pub const SYSTEM_PROGRAM_ID: Pubkey = Pubkey::from_str_const("11111111111111111111111111111111");
+pub const BPF_LOADER_UPGRADEABLE_ID: Pubkey =
+    Pubkey::from_str_const("BPFLoaderUpgradeab1e11111111111111111111111");
 pub const USDC_MINT: Pubkey = Pubkey::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 
 /// Anchor framework error codes used in assertions.
@@ -220,6 +222,30 @@ pub fn ata(owner: &Pubkey, mint: &Pubkey) -> Pubkey {
 
 // ---------- PDAs ----------
 
+/// The Guard's ProgramData account (upgradeable loader).
+pub fn programdata_pda() -> Pubkey {
+    Pubkey::find_program_address(&[PROGRAM_ID.as_ref()], &BPF_LOADER_UPGRADEABLE_ID).0
+}
+
+/// LiteSVM deploys with no upgrade authority; rewrite `ProgramData.upgrade_authority_address`
+/// (layout: u32 tag 3, u64 slot, Option<Pubkey>) to model a real deploy.
+pub fn set_upgrade_authority(svm: &mut LiteSVM, authority: Option<&Pubkey>) {
+    let pd = programdata_pda();
+    let mut a = svm.get_account(&pd).expect("programdata");
+    assert_eq!(u32::from_le_bytes(a.data[0..4].try_into().unwrap()), 3, "not ProgramData");
+    match authority {
+        Some(k) => {
+            a.data[12] = 1;
+            a.data[13..45].copy_from_slice(k.as_ref());
+        }
+        None => {
+            a.data[12] = 0;
+            a.data[13..45].fill(0);
+        }
+    }
+    svm.set_account(pd, a).expect("programdata write");
+}
+
 pub fn config_pda() -> Pubkey {
     Pubkey::find_program_address(&[b"config"], &PROGRAM_ID).0
 }
@@ -269,6 +295,7 @@ impl Env {
         .expect("mint");
         let admin = Keypair::new();
         svm.airdrop(&admin.pubkey(), 10_000_000_000).expect("airdrop");
+        set_upgrade_authority(&mut svm, Some(&admin.pubkey()));
         let mut env = Self { svm, idl: Idl::load(), admin };
         env.initialize_config(10, 0).expect("initialize_config");
         env
@@ -325,19 +352,8 @@ impl Env {
     }
 
     pub fn initialize_config(&mut self, min_cooldown_slots: u32, fee_bps: u16) -> Result<(), String> {
-        let mut args = min_cooldown_slots.to_le_bytes().to_vec();
-        args.extend_from_slice(&fee_bps.to_le_bytes());
-        let ix = self.ix(
-            "initialize_config",
-            &args,
-            vec![
-                AccountMeta::new(self.admin.pubkey(), true),
-                AccountMeta::new(config_pda(), false),
-                AccountMeta::new_readonly(USDC_MINT, false),
-                AccountMeta::new_readonly(SYSTEM_PROGRAM_ID, false),
-            ],
-        );
         let admin = self.admin.insecure_clone();
+        let ix = self.initialize_config_ix(&admin.pubkey(), min_cooldown_slots, fee_bps);
         self.send(ix, &[&admin])
     }
 
@@ -349,6 +365,7 @@ impl Env {
             &args,
             vec![
                 AccountMeta::new(*admin, true),
+                AccountMeta::new_readonly(programdata_pda(), false),
                 AccountMeta::new(config_pda(), false),
                 AccountMeta::new_readonly(USDC_MINT, false),
                 AccountMeta::new_readonly(SYSTEM_PROGRAM_ID, false),
@@ -410,6 +427,14 @@ impl Env {
         )
     }
 
+    pub fn set_paused_ix(&self, signer: &Pubkey, paused: bool) -> Instruction {
+        self.ix(
+            "set_paused",
+            &[paused as u8],
+            vec![AccountMeta::new_readonly(*signer, true), AccountMeta::new(config_pda(), false)],
+        )
+    }
+
     pub fn update_policy_ix(&self, signer: &Pubkey, protection: &Pubkey, policy: &Policy) -> Instruction {
         let mut args = Vec::new();
         policy.encode(&mut args);
@@ -451,11 +476,11 @@ impl Env {
         Some(decode_protection(&a.data))
     }
 
-    /// Flip `Config.paused` (byte after admin + discriminator); there is no admin ix for it yet.
+    /// Flip `Config.paused` through the admin's `set_paused` instruction (D-110).
     pub fn set_config_paused(&mut self, paused: bool) {
-        let mut a = self.svm.get_account(&config_pda()).expect("config");
-        a.data[8 + 32] = paused as u8;
-        self.svm.set_account(config_pda(), a).expect("config write");
+        let admin = self.admin.insecure_clone();
+        let ix = self.set_paused_ix(&admin.pubkey(), paused);
+        self.send(ix, &[&admin]).expect("set_paused");
     }
 }
 

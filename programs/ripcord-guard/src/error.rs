@@ -42,4 +42,8 @@ pub enum RipcordError {
     MarketMismatch,
     #[msg("Rescue kind or policy mode not supported yet")]
     UnsupportedKind,
+    #[msg("Signer is not the program's upgrade authority")]
+    NotUpgradeAuthority,
+    #[msg("Signer is not the Guard admin")]
+    NotAdmin,
 }

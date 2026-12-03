@@ -33,6 +33,10 @@ pub mod ripcord_guard {
         instructions::config::handle_initialize_config(ctx, min_cooldown_slots, protocol_fee_bps)
     }
 
+    pub fn set_paused(ctx: Context<SetPaused>, paused: bool) -> Result<()> {
+        instructions::config::handle_set_paused(ctx, paused)
+    }
+
     pub fn create_protection(
         ctx: Context<CreateProtection>,
         policy: Policy,
