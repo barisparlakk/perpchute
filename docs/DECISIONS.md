@@ -502,3 +502,16 @@ Amendment (same day, after review):
   - **Pass 3** (override 150, top 40, after the fix): 40 traders, 22 plans, 22 simulations, 18 healthy, **0 resting orders across all 40**. So no live cancel step was seen.
   - **Order parsing therefore has a unit test only:** a Rise `TraderStateSubaccountSnapshot` with a bid, an ask, a reduce-only bid and a stop-loss bid yields 1 risk-increasing order and a [Cancel, ReduceOnly] plan. A probe of Phoenix public fills found no authorities to check orders on.
 - **Tests:** 38/38.
+
+## D-214 · 2026-12-04 · Agent B · Short positions verified on the fork: cancel takes asks, reduce-only buys back
+- **`pnpm demo -- --side short`.** Twins are seeded short, each with a resting **ask** 3% above the mark (`seed-position --side short --order-lots`). The price then **rallies** (+1% steps, 0.5% near the trigger) instead of crashing, until the unprotected twin is Liquidatable. The default `--side long` is unchanged.
+- **Evidence:** same fork as D-211 (Guard 0b29f803, reused), conservative preset (trigger 700), 100 USDC, short 1500 lots SOL.
+  - **Cancel (`--order-lots 500`):**
+    - At +5.5% the protected twin was Cancellable 763. The probe cancel landed: kind CancelRiskIncreasing, 762 → 498, Cancellable → Safe, bounty $0.05, position untouched (−1500).
+    - It stayed below the trigger afterwards (657 at +6.5%), so no reduce was needed.
+    - Unprotected ended Liquidatable 1056.
+  - **Reduce-only (`--order-lots 0`):**
+    - The probe got `NothingToCancel` (the "cancel did not land; trying reduce-only" line).
+    - Three reduce-only buys landed: 300 lots (780 → 629), 240 (898 → 725) and 192 (725 → 581). Bounties $0.27 + $0.23 + $0.19.
+    - The protected twin ended AtRisk 582 with −768 lots; unprotected ended Liquidatable 1258 with −1500. The limit is mark + band on the buy side, as in the executor.
+- **Closes "short positions" in the D-111 / D-211 not-verified lists**, on the fork with real Phoenix + Hawkeye + Guard.

@@ -37,6 +37,7 @@ const { values } = parseArgs({
     interval: { type: "string", default: "5" },
     preset: { type: "string", default: "conservative" },
     lots: { type: "string", default: "1500" },
+    side: { type: "string", default: "long" }, // D-214: short twins + a rally instead of a crash (asks get cancelled)
     "order-lots": { type: "string", default: "500" }, // D-211: resting same-side order per twin (0 = none) → the Guard cancels it first
     usdc: { type: "string", default: "100" },
     symbol: { type: "string", default: "SOL" },
@@ -49,6 +50,9 @@ const { values } = parseArgs({
 const RPC = `http://127.0.0.1:${values.port}`;
 const symbol = values.symbol!;
 const drop = Number(values.drop);
+const short = values.side === "short";
+if (values.side !== "long" && !short) throw new Error("--side must be long|short");
+const dir = short ? 1 : -1; // price moves against the twins: down for longs, up for shorts
 const step = Number(values.step);
 const fine = Number(values.fine);
 const fineFrom = Number(values["fine-from"]);
@@ -140,8 +144,8 @@ if (!prog?.value?.executable) throw new Error(`Guard ${GUARD_PROGRAM_ID} not dep
 
 // ------------------------------------------------------------------------------------------------ 2–3. seed + protect
 const tag = `demo${Date.now().toString(36)}`; // new twins per run: earlier runs' positions never stack
-say(`seeding two identical traders (run ${tag}): ${values.usdc} USDC, long ${values.lots} lots ${symbol}`);
-await run("seed-position.mts", ["--usdc", values.usdc!, "--lots", values.lots!, "--symbol", symbol, "--tag", tag, "--order-lots", values["order-lots"]!]);
+say(`seeding two identical traders (run ${tag}): ${values.usdc} USDC, ${values.side} ${values.lots} lots ${symbol}`);
+await run("seed-position.mts", ["--usdc", values.usdc!, "--lots", values.lots!, "--symbol", symbol, "--tag", tag, "--order-lots", values["order-lots"]!, "--side", values.side!]);
 say(`protecting the left twin with the Guard (preset ${values.preset})`);
 await run("protect.mts", ["--preset", values.preset!, "--tag", tag]);
 
@@ -212,7 +216,7 @@ const timeline: { step: number; pct: number; ticks: string; protected: Row; unpr
 async function row(n: number, pct: number, ticks: bigint) {
   const [p, u] = await Promise.all(twins.map(read));
   timeline.push({ step: n, pct, ticks: String(ticks), protected: p, unprotected: u });
-  console.log(`${c.b}${String(n).padStart(2)}${c.r} ${(-pct).toFixed(1).padStart(5)}%  │ ${cell("🛡 PROTECTED  ", p)} │ ${cell("UNPROTECTED", u)}`);
+  console.log(`${c.b}${String(n).padStart(2)}${c.r} ${(dir * pct).toFixed(1).padStart(5)}%  │ ${cell("🛡 PROTECTED  ", p)} │ ${cell("UNPROTECTED", u)}`);
   return { worst: Math.max(...[p, u].map((r) => (Number.isFinite(r.score) ? r.score : 99_999))) };
 }
 /** Don't move the book under a rescue in flight: the executor holds the keeper pause file while it sends (D-205). */
@@ -222,7 +226,7 @@ async function waitForRescue() {
 
 await setMarks(rpc, client);
 const start = await readMark(rpc, client, symbol);
-console.log(`\n${c.b}CRASH ${symbol} until the unprotected twin is Liquidatable (max −${drop}%): ${step}% steps, ${fine}% once a twin's score passes ${fineFrom}, every ${values.interval}s${c.r}  (mark ${start} ticks; rescuer preset ${values.preset}: trigger at score ${PRESETS[values.preset as PresetName].triggerScore})`);
+console.log(`\n${c.b}${short ? "RALLY" : "CRASH"} ${symbol} until the unprotected twin is Liquidatable (max ${short ? "+" : "−"}${drop}%): ${step}% steps, ${fine}% once a twin's score passes ${fineFrom}, every ${values.interval}s${c.r}  (mark ${start} ticks; rescuer preset ${values.preset}: trigger at score ${PRESETS[values.preset as PresetName].triggerScore})`);
 console.log(`${c.dim}score = maintenance margin / effective collateral × 1000; 1000 ≈ liquidatable${c.r}`);
 let worst = (await row(0, 0, start)).worst;
 let pct = 0;
@@ -232,11 +236,11 @@ for (let i = 1; pct < drop - 1e-9 && !unprotectedDown(); i++) {
   await sleep(intervalMs);
   await waitForRescue();
   pct = Math.min(drop, Math.round((pct + (worst >= fineFrom ? fine : step)) * 100) / 100); // the score ladder is steep near liquidation (D-205)
-  const target = (start * BigInt(Math.round((100 - pct) * 100))) / 10_000n;
+  const target = (start * BigInt(Math.round((100 + dir * pct) * 100))) / 10_000n;
   await movePrice(rpc, client, symbol, target, await readMark(rpc, client, symbol));
   worst = (await row(i, pct, target)).worst;
 }
-say(`${unprotectedDown() ? "unprotected twin is Liquidatable: " : ""}holding the crashed price (−${pct}%) for ${values.settle}s so the rescuer can finish`);
+say(`${unprotectedDown() ? "unprotected twin is Liquidatable: " : ""}holding the moved price (${short ? "+" : "−"}${pct}%) for ${values.settle}s so the rescuer can finish`);
 for (let t = 0; t < Number(values.settle); t += 3) {
   await sleep(3000);
   await waitForRescue();
@@ -248,10 +252,10 @@ await row(timeline.length, pct, await readMark(rpc, client, symbol));
 // ------------------------------------------------------------------------------------------------ 6. summary
 const last = timeline[timeline.length - 1];
 const bounty = rescues.reduce((s, r) => s + Number(r.bountyAtoms), 0);
-console.log(`\n${c.b}RESULT after −${pct}%${c.r}`);
+console.log(`\n${c.b}RESULT after ${short ? "+" : "−"}${pct}%${c.r}`);
 console.log(`  🛡 protected:   ${last.protected.tier}, score ${fmt(last.protected.score)}, ${last.protected.lots} lots left (${rescues.length} rescue(s), $${(bounty / 1e6).toFixed(2)} bounty from its escrow)`);
 console.log(`  unprotected:   ${last.unprotected.tier}, score ${fmt(last.unprotected.score)}, ${last.unprotected.lots} lots (no liquidator bots run on the fork: on mainnet this account is liquidated)`);
-const out = { at: Date.now(), tag, symbol, drop: pct, maxDrop: drop, step, fine, fineFrom, preset: values.preset, startTicks: String(start), rescues: rescues.map((r) => ({ sig: r.sig, sizeLots: r.sizeLots, score: r.score, tier: r.tier, bountyAtoms: r.bountyAtoms })), timeline };
+const out = { at: Date.now(), tag, symbol, side: values.side, drop: pct, maxDrop: drop, step, fine, fineFrom, preset: values.preset, startTicks: String(start), rescues: rescues.map((r) => ({ sig: r.sig, sizeLots: r.sizeLots, score: r.score, tier: r.tier, bountyAtoms: r.bountyAtoms })), timeline };
 await writeFile(join(ROOT, "rescuer", "data", "demo-last.json"), JSON.stringify(out, (_, v) => (typeof v === "bigint" ? v.toString() : v), 2));
 console.log(`  ${c.dim}timeline + tx signatures: rescuer/data/demo-last.json; rescue events: rescuer/data/events.jsonl${c.r}`);
 if (!values["keep-crash"] && !values["stop-fork"]) {
