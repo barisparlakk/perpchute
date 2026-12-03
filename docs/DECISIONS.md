@@ -489,3 +489,16 @@ Amendment (same day, after review):
   - **Cosmetic for D:** `shortAddr("replay:steady")` renders "repl…eady"; showing replay rescuer ids in full would read better.
   - Not type-checked: `web/` has no node_modules in this worktree. The type change is comments only.
 - **Rescuer tests:** `core.test.ts` now expects 4 fixture events; fork stats count the reduce + cancel, and the replay bot shows only in `stats("replay")`. 35/35.
+
+## D-213 · 2026-12-04 · Agent B · Shadow plans cancel-first from REST orders; no plan for a position below one max step
+- **Resting orders from REST.** `RestHealthSource` (shadow / mainnet) now reads each subaccount's resting orders from Phoenix REST: `TraderStateSubaccountSnapshot.orders[].orders[]`. Stop-loss and conditional orders are dropped. They go to `TraderHealth.restingOrders`. Hawkeye (fork) leaves it `undefined` (unknown), so the fork keeps the D-211 probe.
+- **Cancel-first plan.** `localPlan` puts a `CancelRiskIncreasing` step (sizeLots "0") before the reduce-only for every position with same-side, non-reduce-only resting orders (long → bids, short → asks). This is the rule of the Guard's D-111 cancel and of C's `_risk_increasing`. The plan's reason starts "cancel N risk-increasing order(s) on SOL, then if still at risk: …". Shadow still **simulates** the reduce-only step only: there is no simulated cancel "as the trader". The plan and log show the cancel.
+- **Fix: tiny positions.** For a position where `floor(|pos| × max_step_bps / 10⁴)` is 0 lots (1–3 lots at 25%), the planner used to plan a 1-lot "100% close" the Guard can't execute. It now says "too small for one max-step rescue" (needed: false).
+- **Logging.** The `would rescue` / `healthy` log lines carry `orders` and `riskIncreasingOrders` (REST source).
+- **Live check, 4 Dec, public mainnet RPC, read-only, no keys:**
+  - **Pass 1** (balanced, trigger 800, top 20): 20 real traders watched, 0 at risk. Nobody is near 800 today.
+  - **Pass 2** (demo trigger override 150, top 20, before the tiny-position fix): 18 real at-risk plans, 15 simulated before/after. Example: BdHBxJjF…/6 WTIOIL short 4 lots, score 479.6 → 360.3. 3 watch errors were public-RPC "Connection rate limits exceeded".
+    - This pass exposed the tiny-position plans: SHAZ/GOLD/PEARL 1-lot "close 100%".
+  - **Pass 3** (override 150, top 40, after the fix): 40 traders, 22 plans, 22 simulations, 18 healthy, **0 resting orders across all 40**. So no live cancel step was seen.
+  - **Order parsing therefore has a unit test only:** a Rise `TraderStateSubaccountSnapshot` with a bid, an ask, a reduce-only bid and a stop-loss bid yields 1 risk-increasing order and a [Cancel, ReduceOnly] plan. A probe of Phoenix public fills found no authorities to check orders on.
+- **Tests:** 38/38.

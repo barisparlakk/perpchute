@@ -18,7 +18,26 @@ export interface TraderHealth {
   effectiveCollateralUsd: number;
   maintenanceMarginUsd: number;
   positions: PositionView[];
+  /**
+   * Resting limit orders (REST source only; Hawkeye/fork can't see them, D-211). Unknown = undefined, none = [].
+   * Used by the planner for cancel-first (D-213).
+   */
+  restingOrders?: RestingOrder[];
   source: "rest" | "hawkeye";
+}
+
+export interface RestingOrder {
+  symbol: string;
+  side: "bid" | "ask";
+  lots: bigint;
+  reduceOnly: boolean;
+}
+
+/** Orders the Guard's CancelRiskIncreasing would take: not reduce-only, on the position's own side (long → bids). */
+export function riskIncreasing(orders: RestingOrder[] | undefined, pos: PositionView): RestingOrder[] {
+  if (!orders || pos.baseLots === 0n) return [];
+  const side = pos.baseLots > 0n ? "bid" : "ask";
+  return orders.filter((o) => o.symbol === pos.symbol && o.side === side && !o.reduceOnly && o.lots > 0n);
 }
 
 const TIERS: Record<string, RiskTier> = {
@@ -66,6 +85,11 @@ export class RestHealthSource implements HealthSource {
       positions: (sa.positions ?? [])
         .map((p: any) => ({ symbol: String(p.symbol), baseLots: BigInt(p.basePositionLots) }))
         .filter((p: PositionView) => p.baseLots !== 0n),
+      restingOrders: (sa.orders ?? []).flatMap((m: any) =>
+        (m.orders ?? [])
+          .filter((o: any) => !o.isConditionalOrder && !o.isStopLoss)
+          .map((o: any) => ({ symbol: String(m.symbol), side: String(o.side).toLowerCase() === "ask" ? "ask" : "bid", lots: BigInt(o.sizeRemainingLots ?? "0"), reduceOnly: Boolean(o.reduceOnly) }))
+      ),
       source: "rest",
     };
   }

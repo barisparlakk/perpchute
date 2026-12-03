@@ -43,6 +43,12 @@ _Last human sync: —_
 - **Done (D-209):** the rescuer imports the Guard IDL from `packages/shared/idl/ripcord_guard.json`; the local copy is deleted.
 - **Done (M7, D-210):** `--mode replay` (no chain, no keys). C's replayed liquidations → Guard gates (trigger, cooldown, max step on the *current* position, window cap, min improvement) → steps clamped like the fork executor → 3 seeded competing bots → `RescueEvent{mode:"replay"}` on `/events`, bot leaderboard on `/stats`, report on `/health`. Input: `--replay-file risk/data/replay/<preset>.json` (best), or Risk API `/replay/events` (approx; labelled fixture while it serves fixtures). 32/32 tests. Only run on a hand-made sample and a mock API so far, not on C's real data.
 - **Done (D-211, pending A's PR #8):** CancelRiskIncreasing. The plan's cancels go first; otherwise a probe cancel, where the Guard's `NothingToCancel` (6022) means none, followed by reduce-only in the same call. 1.4M CU on every rescue. Shared IDL from `agent/a-guard` (+6022). Demo twins carry a resting same-side bid. Fresh-fork demo with A's 0b29f803 `.so`: cancel 710 → 457 (position untouched), then reduce-only 708 → 574; the unprotected twin ends Liquidatable 1214. Am. 1: a cancel that does not land never blocks the reduce (old Guard / UnsupportedKind safe). 35/35 tests. Reuse run: cancel 953 → 579; protected ends Cancellable 685, unprotected Liquidatable 1160.
+- **Done (D-213): shadow re-check on live mainnet**, 4 Dec, public RPC, read-only.
+  - Top 20 at preset trigger 800: 0 at risk.
+  - With the demo trigger override 150: 18 real plans and 15 simulated before/after, e.g. WTIOIL short 479.6 → 360.3.
+  - Top 40 after the fix: 22 plans, 22 sims, 0 resting orders on any trader. So cancel-first in shadow (REST orders → Cancel step first) is unit-tested only.
+  - Fixed: a 1–3 lot position no longer gets an impossible "close 100%" plan.
+  - Public RPC rate-limits a few simulations per pass.
 - **Next:** run replay on C's real 30-day file once I have it. Open: the D-207 `HealthDidNotImprove` flake (A).
 - **Handoff (3 Dec, after M6):** All committed. Surfpool + keeper are up on :8899 (started by `pnpm demo`, detached), with A's latest Guard build (the demo prints its sha256). `pnpm demo` reuses it; `--fresh` restarts it (a cold start takes ~2–3 min on the public RPC). If something is stuck: `pnpm demo -- --stop-fork`, or kill `surfpool.exe` / `mark-keeper.mts` / `cli.ts --mode fork` via `Get-CimInstance Win32_Process`. Logs: `rescuer/data/fork/{demo-fork,keeper,demo-rescuer,surfpool}.log`.
 - **Blocked:** —
