@@ -10,7 +10,7 @@
  *    setSplines() moves every active mid by a ratio, refills the quotes and refreshes userUpdateSlot (+64).
  *  - Trader: capability flags u32 @96. Fresh registrations get 0x06; activated traders 0x3E (mainnet invite gate).
  */
-import { decodePerpAssetMap, decodeSplineCollection, type PhoenixClient } from "@ellipsis-labs/rise";
+import { decodeOrderbook, decodePerpAssetMap, decodeSplineCollection, type PhoenixClient } from "@ellipsis-labs/rise";
 
 export type Rpc = <T>(method: string, params: unknown[]) => Promise<T>;
 
@@ -86,15 +86,40 @@ export async function setMarks(rpc: Rpc, client: PhoenixClient, prices: Record<s
     if (start < 0) continue;
     const v0 = start + 16;
     const markTicks = BigInt(e.value.oraclePrice.markPrice.price.ticks);
-    const markSlot = BigInt(e.value.oraclePrice.markPrice.price.slot);
     const newTicks = prices[symbol];
+    if (newTicks !== undefined) {
+      // Phoenix recomputes the mark on every trade from its inputs (spot oracle prices, perp prices, book
+      // mid/bid/ask/last trade). Moving only markPrice.price snaps back at the next fill (D-008 amendment 2), so
+      // scale every (slot, ticks) input by the same ratio. Located by exact bytes of the decoded values.
+      const mp = e.value.oraclePrice.markPrice;
+      const pairs: { slot: bigint; ticks: bigint }[] = [
+        mp.price,
+        ...mp.spotPriceComponent.lastExchangeSpotPrice,
+        ...mp.perpPriceComponent.lastExchangePerpPrice,
+        mp.bookPriceComponent.clampedBookMidPrice,
+        mp.bookPriceComponent.lastBestBid,
+        mp.bookPriceComponent.lastBestAsk,
+        mp.bookPriceComponent.lastTradePrice,
+      ].map((p: any) => ({ slot: BigInt(p.slot), ticks: BigInt(p.ticks) }));
+      const ratio = Number(newTicks) / Number(markTicks);
+      const seen = new Set<string>();
+      for (const p of pairs) {
+        const k = `${p.slot}:${p.ticks}`;
+        if (p.ticks === 0n || seen.has(k)) continue;
+        seen.add(k);
+        const pat = Buffer.alloc(16);
+        pat.writeBigUInt64LE(p.slot, 0);
+        pat.writeBigUInt64LE(p.ticks, 8);
+        const scaled = p.ticks === markTicks ? newTicks : BigInt(Math.max(1, Math.round(Number(p.ticks) * ratio)));
+        for (let at = data.indexOf(pat, v0); at >= 0 && at + 16 <= v0 + PRICE_BLOCK; at = data.indexOf(pat, at + 16)) {
+          data.writeBigUInt64LE(slot, at);
+          data.writeBigUInt64LE(scaled, at + 8);
+        }
+      }
+    }
     for (let off = v0; off + 8 <= v0 + PRICE_BLOCK; off += 8) {
       const v = data.readBigUInt64LE(off);
-      if (newTicks !== undefined && v === markSlot && off + 16 <= v0 + PRICE_BLOCK && data.readBigUInt64LE(off + 8) === markTicks) {
-        data.writeBigUInt64LE(slot, off);
-        data.writeBigUInt64LE(newTicks, off + 8);
-        off += 8;
-      } else if (v > slot - SLOT_WINDOW && v <= slot) {
+      if (v > slot - SLOT_WINDOW && v <= slot) {
         data.writeBigUInt64LE(slot, off);
       } else if (v > now - TS_WINDOW && v <= now + 60n) {
         data.writeBigUInt64LE(now, off);
@@ -194,15 +219,62 @@ export async function bookMid(rpc: Rpc, client: PhoenixClient, symbol: string): 
 }
 
 /**
- * Move mark AND book of one market, keep every other market fresh. The book is scaled from its own median mid to
- * the new mark (not from the old mark), so repeated moves cannot drift the quotes away from the mark.
+ * Shift the resting limit orders of the market's CLOB so its mid sits at `newTicks`. Without this, a crash leaves
+ * cloned mainnet bids ~8% above the mark: sells fill there (fake EC gains) and Phoenix panics (D-013).
+ * Each order is found by its unique 16-byte orderId (priceInTicks u64, sequence u64), which is also the tree key.
+ * Prices are shifted by a constant delta, but mapped from the lowest price up so every price stays ≥ 1 and strictly
+ * increasing: the tree order is preserved exactly. Verified by decoding after the patch.
+ */
+export async function shiftClob(rpc: Rpc, client: PhoenixClient, symbol: string, newTicks: bigint) {
+  const market = findMarket(await exchange(client), symbol);
+  if (!market?.marketPubkey) throw new Error(`no orderbook for ${symbol}`);
+  const acct = await getAccount(rpc, market.marketPubkey);
+  const ob: any = decodeOrderbook(acct.data);
+  const bids: any[] = ob.bids, asks: any[] = ob.asks;
+  if (!bids.length && !asks.length) return { orders: 0, delta: 0n };
+  const bestBid = bids.reduce((m, o) => (BigInt(o.orderId.priceInTicks) > m ? BigInt(o.orderId.priceInTicks) : m), 0n);
+  const bestAsk = asks.reduce((m, o) => (BigInt(o.orderId.priceInTicks) < m ? BigInt(o.orderId.priceInTicks) : m), BigInt(Number.MAX_SAFE_INTEGER));
+  const mid = bids.length && asks.length ? (bestBid + bestAsk) / 2n : bids.length ? bestBid : bestAsk;
+  const delta = newTicks - mid;
+  const map = new Map<bigint, bigint>();
+  let prev = 0n;
+  for (const p of [...new Set([...bids, ...asks].map((o) => BigInt(o.orderId.priceInTicks)))].sort((a, b) => (a < b ? -1 : 1))) {
+    const to = [p + delta, prev + 1n, 1n].reduce((m, x) => (x > m ? x : m));
+    map.set(p, to);
+    prev = to;
+  }
+  const data = acct.data;
+  const pat = Buffer.alloc(16);
+  let patched = 0;
+  for (const o of [...bids, ...asks]) {
+    const price = BigInt(o.orderId.priceInTicks);
+    pat.writeBigUInt64LE(price, 0);
+    pat.writeBigUInt64LE(BigInt(o.orderId.orderSequenceNumber), 8);
+    for (let at = data.indexOf(pat); at >= 0; at = data.indexOf(pat, at + 16)) {
+      data.writeBigUInt64LE(map.get(price)!, at);
+      patched++;
+    }
+  }
+  const after: any = decodeOrderbook(data);
+  const want = [...bids, ...asks].map((o) => map.get(BigInt(o.orderId.priceInTicks))!.toString()).join(",");
+  const got = [...after.bids, ...after.asks].map((o: any) => String(o.orderId.priceInTicks)).join(",");
+  if (want !== got) throw new Error("orderbook layout check failed after shift; refusing to write");
+  await setAccount(rpc, market.marketPubkey, acct);
+  return { orders: bids.length + asks.length, patched, delta };
+}
+
+/**
+ * Move mark, oracle inputs AND book (maker splines + resting CLOB orders) of one market; keep every other market
+ * fresh. The splines are scaled from their own median mid to the new mark (not from the old mark), so repeated
+ * moves cannot drift the quotes away from the mark.
  */
 export async function movePrice(rpc: Rpc, client: PhoenixClient, symbol: string, newTicks: bigint, fromTicks?: bigint) {
   const current = fromTicks ?? (await readMark(rpc, client, symbol));
   await setMarks(rpc, client, { [symbol]: newTicks });
   const ref = (await bookMid(rpc, client, symbol)) ?? Number(current);
   const book = await setSplines(rpc, client, symbol, Number(newTicks) / ref);
-  return { from: current, to: newTicks, book };
+  const clob = await shiftClob(rpc, client, symbol, newTicks);
+  return { from: current, to: newTicks, book, clob };
 }
 
 /** Keeper tick: refresh all marks (no price change) and the given markets' maker quotes. */

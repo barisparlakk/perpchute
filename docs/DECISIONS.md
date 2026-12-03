@@ -192,3 +192,20 @@ Both items are open in STATUS B.
 **D-008 amendment 2 (Agent B, investigation paused for handoff).**
 - **Cause of the fork sell gap:** each spline's fill cursors are `bidOffset` +72 and `askOffset` +80, the index of the current region. Refill reset filled sizes but not the cursors, so makers kept quoting from their deepest region. Refill now resets the cursors, but only for sane quotes: mid > 0 and every region within ±mid. Maker `CWV7…`'s placeholder region at offset 1e8 panics Phoenix's quantities math if re-armed. Result: the 375-lot reduce at −8% fills at $59.02 against a $59.05 mark (−0.05%).
 - **New blocker for honest post-trade numbers:** any trade makes Phoenix recompute the SOL mark from its oracle. Measured: mark 5905 held for 27 s through keeper ticks, then went to 6416 right after a 10-lot trade. So after the first rescue fill, Hawkeye sees the pre-crash price again (EC jumped $22 → $80). Next: find the oracle/price-source inputs the program reads (other PerpAssetMap price fields or oracle accounts) and override them in `movePrice` as well. Also, `movePrice` now anchors the book to its median mid, and the mark keeper runs every 10 s: a view rejected a mark only 64 slots old.
+
+## D-013 · 2026-12-03 · Agent B · Fork crash holds through trades: move oracle inputs and resting CLOB orders too
+Context: D-008 amendment 2. After the first rescue fill, the SOL mark snapped back to pre-crash, and some sells panicked Phoenix.
+Findings:
+- **Mark inputs.** On every trade Phoenix recomputes `markPrice` from 5 spot prices, 5 perp prices and the book component (clamped mid, best bid, best ask, last trade). Each is a (slot u64, ticks u64) pair in the asset's PerpAssetMap value. The oracle "accounts" in `oracleData` are empty system accounts and are not passed to orders, so nothing is read live.
+- **Resting CLOB orders.** The market account `71Si…` holds ~160 resting mainnet limit orders that never expire. After a crash they sat ~8% away from the mark. A sell matched them, giving a fake EC gain (+$57) or a panic in `program-core/math/src/quantities` (bisected to the matching path; restoring the oracle inputs alone did not help).
+Decision: `movePrice` now does four things:
+1. Scales every decoded mark-input pair by the same ratio, located by its exact 16 bytes in the asset value.
+2. Scales the splines from their median mid, as in D-008.
+3. Refills spline cursors only for sane quotes.
+4. `shiftClob` shifts every resting order by the constant delta that puts the CLOB mid on the new mark. Orders are found by their unique 16-byte orderId (also the tree key). The mapping runs from the lowest price up, so prices stay ≥ 1 and strictly increasing and the tree order is preserved. The result is verified by re-decoding before the write.
+`send` now reports the panic location.
+Evidence (fresh fork):
+- seed 100 USDC / 1500 lots → crash −8% in 4 steps: both twins Cancellable 738.
+- Reduce-only of 375 lots on the protected twin fills at −0.07% vs mark. EC $23.62 → $23.43, score 738 → 558. The local planner's slippage-free estimate (~554) is now close.
+- The mark stays at 5814 after the trade and 25 s later. Split screen: protected AtRisk 558 vs unprotected Cancellable 738.
+Supersedes the open item in D-008 amendment 2. The keeper/crash PerpAssetMap race (D-008) remains: pause the keeper around sends.
