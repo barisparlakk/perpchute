@@ -16,13 +16,15 @@ _Last human sync: —_
     - `README.md` (rescue account order, onboarding/exit tx, build/test, fork deploy, CU table).
   - **D-110:** `initialize_config` is gated on the program's upgrade authority, and there is a new admin `set_paused(bool)` (`tests/admin.rs`, 3 tests; 44 total green). New .so sha256 `1047020465dbc1ea…` (371,576 bytes), **not deployed on :8899** (B is running the demo there).
   - **D-111 (M6 stretch):** `rescue` kind `CancelRiskIncreasing` uses Phoenix `CancelUpTo` on the position's own side, signed by the Protection PDA. It places no order, the position is unchanged, maintenance margin must strictly drop (otherwise 6022 `NothingToCancel`), it pays `bounty_base`, and it starts the cooldown. Negatives first: 5 new tests, 43 green (D-110's "44" was a miscount of 38). New .so sha256 `0b29f803…611abe` (387,528 bytes, +15,952 over D-110), **not deployed on :8899**.
+  - **D-112 (M6):** protocol fee. A share of each bounty (floor, at most 20%) is paid to the treasury, the admin's USDC ATA; the owner pays the same. New admin `set_protocol_fee`, also capped at init. Builder codes are **skipped**: Phoenix has no builder field on `PlaceMarketOrderDelegated`, only the separate Flight proxy program (D-112). **I6 Phoenix half:** the owner's `DelegateTrader` → owner makes both rescue kinds fail with Phoenix `IncorrectAuthority`; re-delegating restores them. README has an **architecture diagram** (mermaid) for the pitch. 51 tests green. New .so sha256 `e1e7fc73…ddae94` (396,120 bytes, +8,592 over D-111), **not deployed on :8899**.
   - **Shared, humans note:** IDL (errors 6018/6019), `RIPCORD_GUARD_PROGRAM_ID`, `USDC_MINT` fix (D-103).
 - **Tell the humans (shared contract, D-110):** `packages/shared/idl/ripcord_guard.json` is regenerated.
   - `initialize_config` has a new 2nd account, `program_data`, and must be signed by the upgrade authority. B's `fork:guard` needs updating; to upgrade in place, extend the program account by 11,456 bytes first.
   - New `set_paused` instruction for the web admin, if wanted.
   - New errors 6020 `NotUpgradeAuthority` and 6021 `NotAdmin`, and a new event `GuardPausedChanged`.
 - **Tell the humans (shared contract, D-111):** the IDL adds error 6022 `NothingToCancel`; there are no account changes. B: a cancel is `kind: cancelRiskIncreasing` with size 0 and price 0. **Send every rescue (either kind) with a 1.4M CU limit**: a ReduceOnly with one resting order used 572k. To upgrade on the fork, extend by 15,952 bytes or run `--fresh`.
-- **Next:** whatever the lead assigns. The other M6 items (builder-code tag, protocol fee) need a go.
+- **Tell the humans (shared contract, D-112):** the IDL adds `set_protocol_fee`, the event `ProtocolFeeChanged`, a **last** field `protocol_fee` on `RescueExecuted` (B's parser ignores trailing bytes), and errors 6023 `ProtocolFeeTooHigh` and 6024 `InvalidTreasury`. The named `rescue` accounts are unchanged. B: at fee 0 nothing changes; with a fee, append ATA(admin, USDC) after the ATB accounts. To upgrade on the fork, extend by 8,592 bytes or run `--fresh`.
+- **Next:** whatever the lead assigns.
 - **Blocked:** —
 - **Needs from others:** —
 - **Program ID (fork):** `B2MAoFHCwkEp2jDWYENfZzYZQ8pD15aqyr3GMNp33vx8` (keypair `.keys/ripcord_guard-keypair.json`, gitignored).

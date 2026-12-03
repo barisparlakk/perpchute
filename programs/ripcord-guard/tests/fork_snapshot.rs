@@ -70,6 +70,8 @@ struct Fork {
     rescuer: Keypair,
     rescuer_usdc: Pubkey,
     slot: u64,
+    /// Logs of the last transaction `send` landed.
+    logs: Vec<String>,
 }
 
 struct View {
@@ -141,7 +143,7 @@ impl Fork {
         let rescuer_usdc = ata(&rescuer.pubkey(), &USDC_MINT);
         env.set_token_account(rescuer_usdc, &rescuer.pubkey(), 0);
         let slot = m["slot"].as_u64().unwrap();
-        Some(Self { env, roles, market, rescuer, rescuer_usdc, slot })
+        Some(Self { env, roles, market, rescuer, rescuer_usdc, slot, logs: vec![] })
     }
 
     fn protection(&self) -> Pubkey {
@@ -210,11 +212,25 @@ impl Fork {
         self.env.svm.expire_blockhash();
         let payer = self.rescuer.insecure_clone();
         let tx = Transaction::new_signed_with_payer(&all, Some(&payer.pubkey()), &[&payer], self.env.svm.latest_blockhash());
-        self.env
-            .svm
-            .send_transaction(tx)
-            .map(|m| m.compute_units_consumed)
-            .map_err(|f| format!("{:?} | logs: {:?}", f.err, f.meta.logs))
+        let m = self.env.svm.send_transaction(tx).map_err(|f| format!("{:?} | logs: {:?}", f.err, f.meta.logs))?;
+        self.logs = m.logs;
+        Ok(m.compute_units_consumed)
+    }
+
+    /// (bounty, protocol_fee) from the `RescueExecuted` event of the last landed transaction.
+    fn rescue_event(&self) -> (u64, u64) {
+        let disc = self.env.idl.disc("RescueExecuted");
+        let ev = self
+            .logs
+            .iter()
+            .filter_map(|l| l.strip_prefix("Program data: "))
+            .map(b64)
+            .find(|d| d[..8] == disc)
+            .expect("RescueExecuted in logs");
+        // disc 8, three keys 96, kind 1, symbol 16, size 8, scores 8, tiers 2 → bounty , slot, fee.
+        let rd = |o: usize| u64::from_le_bytes(ev[o..o + 8].try_into().unwrap());
+        assert_eq!(ev.len(), 163, "RescueExecuted ends with protocol_fee");
+        (rd(139), rd(155))
     }
 
     fn rescue_ix(&self, size_lots: u64, limit_price: u64) -> Instruction {
@@ -595,4 +611,183 @@ fn reduce_only_cu_with_a_resting_order() {
     let (edge, _) = band(v.base_lots > 0, v.mark, slippage as u64);
     let cu = f.send(vec![f.rescue_ix(size, edge)]).unwrap_or_else(|e| panic!("reduce with a resting order: {e}"));
     println!("reduce-only with 1 resting order: {cu} CU");
+}
+
+// ---------- Protocol fee (D-112) ----------
+
+impl Fork {
+    /// Sets `Config.protocol_fee_bps` in place and makes sure the admin's USDC ATA exists; returns
+    /// the treasury. Test setup only: the snapshot Config's admin key is not ours, so the fee is
+    /// written directly instead of through `set_protocol_fee` (admin.rs covers the setter).
+    fn set_fee_bps(&mut self, bps: u16) -> Pubkey {
+        let mut cfg = self.env.svm.get_account(&config_pda()).expect("config");
+        cfg.data[45..47].copy_from_slice(&bps.to_le_bytes());
+        let admin = Pubkey::try_from(&cfg.data[8..40]).unwrap();
+        self.env.svm.set_account(config_pda(), cfg).unwrap();
+        let treasury = ata(&admin, &USDC_MINT);
+        if token_amount(&self.env.svm, &treasury).is_none() {
+            self.env.set_token_account(treasury, &admin, 0);
+        }
+        treasury
+    }
+
+    fn reduce_ix_with(&self, size: u64, limit: u64, treasury: Option<&Pubkey>) -> Instruction {
+        let mut ix = self.rescue_ix(size, limit);
+        ix.accounts.extend(treasury.map(|t| AccountMeta::new(*t, false)));
+        ix
+    }
+
+    /// Policy bounty_base and bounty_cap (USDC atoms).
+    fn bounty_base_cap(&self) -> (u64, u64) {
+        let p = self.env.protection(&self.protection()).unwrap().policy_bytes;
+        let rd = |o: usize| u64::from_le_bytes(p[o..o + 8].try_into().unwrap());
+        (rd(17), rd(27))
+    }
+}
+
+/// One `ReduceOnly` at the band edge, with or without a fee. Returns (escrow debit, rescuer, treasury, total_bounty_paid).
+fn reduce_with_fee(fee_bps: u16) -> Option<(u64, u64, u64, u64)> {
+    let mut f = Fork::load()?;
+    let (v, _, max_step, slippage) = arm(&mut f);
+    let size = (v.base_lots.unsigned_abs() as u128 * max_step as u128 / 10_000) as u64;
+    let (edge, _) = band(v.base_lots > 0, v.mark, slippage as u64);
+    let treasury = (fee_bps > 0).then(|| f.set_fee_bps(fee_bps));
+    let (escrow0, ..) = f.ledger();
+    let cu = f.send(vec![f.reduce_ix_with(size, edge, treasury.as_ref())]).unwrap_or_else(|e| panic!("rescue with fee {fee_bps}: {e}"));
+    println!("reduce with fee {fee_bps} bps: {cu} CU");
+    let (escrow1, paid, ..) = f.ledger();
+    let fee = treasury.map_or(0, |t| token_amount(&f.env.svm, &t).unwrap());
+    let total = f.env.protection(&f.protection()).unwrap().total_bounty_paid;
+    // The event reports the escrow debit as `bounty` and the treasury share as `protocol_fee`.
+    assert_eq!(f.rescue_event(), (escrow0 - escrow1, fee), "RescueExecuted (bounty, protocol_fee)");
+    Some((escrow0 - escrow1, paid, fee, total))
+}
+
+#[test]
+fn i5_protocol_fee_refusals_leave_the_ledger_untouched() {
+    let Some(mut f) = Fork::load() else { return };
+    let (v, _, max_step, slippage) = arm(&mut f);
+    let size = (v.base_lots.unsigned_abs() as u128 * max_step as u128 / 10_000) as u64;
+    let (edge, _) = band(v.base_lots > 0, v.mark, slippage as u64);
+    let treasury = f.set_fee_bps(1_000);
+    let before = (f.ledger(), f.view(0).base_lots);
+    let code = f.env.idl.err("InvalidTreasury");
+    assert_custom(f.send(vec![f.reduce_ix_with(size, edge, None)]).map(|_| ()), code);
+    let own = f.rescuer_usdc;
+    assert_custom(f.send(vec![f.reduce_ix_with(size, edge, Some(&own))]).map(|_| ()), code);
+    assert_eq!((f.ledger(), f.view(0).base_lots), before, "nothing traded, nothing paid");
+    assert_eq!(token_amount(&f.env.svm, &treasury), Some(0));
+}
+
+#[test]
+fn i5_protocol_fee_is_a_share_of_the_bounty_not_an_extra_charge() {
+    let Some((debit0, paid0, fee0, total0)) = reduce_with_fee(0) else { return };
+    let (debit, paid, fee, total) = reduce_with_fee(1_000).unwrap();
+    println!("reduce: fee 0 → rescuer {paid0} | fee 10% → rescuer {paid} + treasury {fee} (escrow debit {debit0} / {debit})");
+    assert_eq!(fee0, 0);
+    assert_eq!((debit0, total0), (paid0, paid0), "without a fee the rescuer gets the whole bounty");
+    // The owner pays exactly the same; the fee comes out of the rescuer's bounty.
+    assert_eq!(debit, debit0);
+    assert_eq!(paid + fee, debit);
+    assert_eq!(fee, debit * 1_000 / 10_000);
+    assert!(fee > 0);
+    assert_eq!(total, debit, "total_bounty_paid counts the escrow debit");
+}
+
+#[test]
+fn i5_protocol_fee_on_a_cancel_bounded_by_the_escrow() {
+    // CancelRiskIncreasing pays bounty_base; an escrow of 19 atoms bounds it to 19, and the 10%
+    // fee floors to 1, so the rescuer gets 18.
+    let Some(mut f) = Fork::load() else { return };
+    let (v, ..) = arm(&mut f);
+    let (same, _) = far_orders(&v, 100);
+    f.rest_orders(&[same]);
+    let treasury = f.set_fee_bps(1_000);
+    let (base, cap) = f.bounty_base_cap();
+    let escrow = ata(&f.protection(), &USDC_MINT);
+    let protection = f.protection();
+    f.env.set_token_account(escrow, &protection, 19);
+    let gross = base.min(cap).min(19);
+    let mut ix = f.cancel_ix();
+    ix.accounts.push(AccountMeta::new(treasury, false));
+    f.send(vec![ix]).unwrap_or_else(|e| panic!("cancel with fee: {e}"));
+    let fee = gross * 1_000 / 10_000;
+    assert_eq!(token_amount(&f.env.svm, &escrow), Some(19 - gross));
+    assert_eq!(token_amount(&f.env.svm, &treasury), Some(fee));
+    assert_eq!(token_amount(&f.env.svm, &f.rescuer_usdc), Some(gross - fee));
+    println!("cancel: base {base} cap {cap} escrow 19 → bounty {gross}: rescuer {} treasury {fee}", gross - fee);
+}
+
+// ---------- I6, Phoenix half: the owner revokes the Guard in Phoenix ----------
+
+impl Fork {
+    /// Phoenix `DelegateTrader` signed as `wallet`, built with phoenix-rise's own builder. The
+    /// snapshot owner's key is not ours, so signature checks are off for this transaction only:
+    /// the signature is assumed, and Phoenix still checks that the signer is the trader's
+    /// authority (see the stranger case). SECURITY.md limitation 11.
+    fn delegate_trader(&mut self, wallet: &Pubkey, new_authority: &Pubkey) -> Result<(), String> {
+        use phoenix_rise_ix::delegate_trader::{create_delegate_trader_ix, DelegateTraderParams};
+        let p = DelegateTraderParams::builder()
+            .trader_wallet(px(wallet))
+            .trader_account(px(&self.trader()))
+            .new_position_authority(px(new_authority))
+            .build()
+            .expect("delegate params");
+        let ix = create_delegate_trader_ix(p).expect("delegate ix");
+        let ix = Instruction {
+            program_id: from_px(&ix.program_id),
+            accounts: ix.accounts.iter().map(|a| AccountMeta { pubkey: from_px(&a.pubkey), is_signer: a.is_signer, is_writable: a.is_writable }).collect(),
+            data: ix.data,
+        };
+        let svm = std::mem::replace(&mut self.env.svm, LiteSVM::new());
+        self.env.svm = svm.with_sigverify(false);
+        self.env.svm.expire_blockhash();
+        let payer = self.rescuer.insecure_clone();
+        let mut tx = Transaction::new_with_payer(&[ix], Some(&payer.pubkey()));
+        tx.partial_sign(&[&payer], self.env.svm.latest_blockhash());
+        let res = self.env.svm.send_transaction(tx).map(|_| ()).map_err(|f| format!("{:?} | logs: {:?}", f.err, f.meta.logs));
+        let svm = std::mem::replace(&mut self.env.svm, LiteSVM::new());
+        self.env.svm = svm.with_sigverify(true);
+        res
+    }
+
+    fn position_authority(&self) -> Pubkey {
+        let d = self.env.svm.get_account(&self.trader()).unwrap().data;
+        Pubkey::try_from(&d[120..152]).unwrap()
+    }
+}
+
+#[test]
+fn i6_owner_revokes_in_phoenix_then_rescue_fails() {
+    let Some(mut f) = Fork::load() else { return };
+    let (v, _, max_step, slippage) = arm(&mut f);
+    let size = (v.base_lots.unsigned_abs() as u128 * max_step as u128 / 10_000) as u64;
+    let (edge, _) = band(v.base_lots > 0, v.mark, slippage as u64);
+    let owner = f.env.protection(&f.protection()).unwrap().owner;
+    let pda = f.protection();
+    assert_eq!(f.position_authority(), pda, "protected: the Guard PDA is the position authority");
+
+    // Sig-verify off does not let just anyone revoke: Phoenix checks the authority.
+    let stranger = Pubkey::new_unique();
+    let s = f.delegate_trader(&stranger, &stranger);
+    println!("stranger delegate: {}", s.as_ref().err().map_or("ok".into(), |e| e.chars().take(200).collect::<String>()));
+    assert!(s.as_ref().is_err_and(|e| e.contains("IncorrectAuthority")), "a stranger cannot re-delegate");
+    assert_eq!(f.position_authority(), pda);
+
+    // The owner takes the position authority back while the Protection is still active.
+    f.delegate_trader(&owner, &owner).unwrap_or_else(|e| panic!("owner revokes: {e}"));
+    assert_eq!(f.position_authority(), owner);
+    assert!(f.env.protection(&pda).unwrap().active, "the Guard still thinks it is protecting");
+    let before = (f.ledger(), f.view(0).base_lots);
+    let reduce = f.send(vec![f.rescue_ix(size, edge)]);
+    // Phoenix refuses the Guard PDA as signer: the CPI fails with IncorrectAuthority.
+    assert!(reduce.as_ref().is_err_and(|e| e.contains("IncorrectAuthority")), "rescue after a revoke: {reduce:?}");
+    let cancel = f.send(vec![f.cancel_ix()]).map(|_| ());
+    assert!(cancel.as_ref().is_err_and(|e| e.contains("IncorrectAuthority")), "cancel after a revoke: {cancel:?}");
+    assert_eq!((f.ledger(), f.view(0).base_lots), before, "nothing traded, nothing paid");
+
+    // Control: re-delegating to the Guard makes the same rescue land, so the revoke was the cause.
+    f.delegate_trader(&owner, &pda).unwrap_or_else(|e| panic!("owner re-delegates: {e}"));
+    f.send(vec![f.rescue_ix(size, edge)]).unwrap_or_else(|e| panic!("control rescue: {e}"));
+    assert!(f.view(0).base_lots.unsigned_abs() < v.base_lots.unsigned_abs());
 }

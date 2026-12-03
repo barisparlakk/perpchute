@@ -1,11 +1,12 @@
 //! D-110: `initialize_config` is gated on the program's upgrade authority, and the admin's
-//! `set_paused` kill switch. Negative cases first.
+//! `set_paused` kill switch; D-112: the protocol fee setter and its treasury. Negative cases first.
 
 mod common;
 
 use common::*;
 use litesvm::LiteSVM;
 use solana_account::Account;
+use solana_instruction::AccountMeta;
 use solana_keypair::Keypair;
 use solana_pubkey::Pubkey;
 use solana_signer::Signer;
@@ -103,5 +104,105 @@ fn set_paused_is_admin_only_and_gates_rescue() {
     // Unpause: the same rescue gets past the switch (and stops at the placeholder market).
     env.send(env.set_paused_ix(&admin.pubkey(), false), &[&admin]).expect("unpause");
     let ix = env.rescue_ix(&rescuer.pubkey(), &rescuer_usdc, &protection, &trader, &market, &args);
+    assert_custom(env.send(ix, &[&rescuer]), env.idl.err("MarketMismatch"));
+}
+
+// ---------- Protocol fee (D-112) ----------
+
+const CONFIG_FEE_OFFSET: usize = 8 + 32 + 1 + 4; // disc, admin, paused, min_cooldown_slots
+
+fn fee_bps(env: &Env) -> u16 {
+    let d = env.svm.get_account(&config_pda()).unwrap().data;
+    u16::from_le_bytes([d[CONFIG_FEE_OFFSET], d[CONFIG_FEE_OFFSET + 1]])
+}
+
+#[test]
+fn initialize_config_rejects_a_fee_above_the_cap() {
+    let deployer = Keypair::new();
+    let mut env = deployed(Some(&deployer.pubkey()));
+    env.svm.airdrop(&deployer.pubkey(), 1_000_000_000).unwrap();
+    let ix = env.initialize_config_ix(&deployer.pubkey(), 10, 2_001);
+    assert_custom(env.send(ix, &[&deployer]), env.idl.err("ProtocolFeeTooHigh"));
+    let ix = env.initialize_config_ix(&deployer.pubkey(), 10, 2_000);
+    env.send(ix, &[&deployer]).expect("the cap itself is allowed");
+    assert_eq!(fee_bps(&env), 2_000);
+}
+
+#[test]
+fn set_protocol_fee_is_admin_only_and_capped() {
+    let mut env = Env::new();
+    let stranger = funded(&mut env);
+    let ix = env.set_protocol_fee_ix(&stranger.pubkey(), 1_000);
+    assert_custom(env.send(ix, &[&stranger]), env.idl.err("NotAdmin"));
+    let user = env.user(10_000_000);
+    env.create_protection(&user, &balanced()).unwrap();
+    let ix = env.set_protocol_fee_ix(&user.kp.pubkey(), 1_000);
+    assert_custom(env.send(ix, &[&user.kp]), env.idl.err("NotAdmin"));
+    let admin = env.admin.insecure_clone();
+    let ix = env.set_protocol_fee_ix(&admin.pubkey(), 2_001);
+    assert_custom(env.send(ix, &[&admin]), env.idl.err("ProtocolFeeTooHigh"));
+    assert_eq!(fee_bps(&env), 0, "unchanged by every refusal");
+
+    env.send(env.set_protocol_fee_ix(&admin.pubkey(), 2_000), &[&admin]).expect("admin sets the cap");
+    assert_eq!(fee_bps(&env), 2_000);
+    env.send(env.set_protocol_fee_ix(&admin.pubkey(), 0), &[&admin]).expect("and back to zero");
+    assert_eq!(fee_bps(&env), 0);
+}
+
+#[test]
+fn rescue_with_a_fee_requires_the_admin_treasury() {
+    // The treasury check runs before any Phoenix account is read, so the placeholder market is
+    // enough: a rescue that passes it stops at MarketMismatch.
+    let mut env = Env::new();
+    let user = env.user(10_000_000);
+    let (trader, protection) = env.create_protection(&user, &balanced()).unwrap();
+    let rescuer = funded(&mut env);
+    let rescuer_usdc = ata(&rescuer.pubkey(), &USDC_MINT);
+    env.set_token_account(rescuer_usdc, &rescuer.pubkey(), 0);
+    let market = env.dummy_market();
+    let args = RescueArgs { kind: 1, symbol: symbol("SOL"), size_lots: 1, limit_price: 1, gti: 1, atb: 1 };
+    let admin = env.admin.insecure_clone();
+    let treasury = ata(&admin.pubkey(), &USDC_MINT);
+    env.set_token_account(treasury, &admin.pubkey(), 0);
+    let rescue = |env: &Env, extra: Option<AccountMeta>| {
+        let mut ix = env.rescue_ix(&rescuer.pubkey(), &rescuer_usdc, &protection, &trader, &market, &args);
+        ix.accounts.extend(extra);
+        ix
+    };
+    let invalid_treasury = env.idl.err("InvalidTreasury");
+
+    // Fee 0: nothing may follow the Phoenix accounts.
+    let ix = rescue(&env, Some(AccountMeta::new(treasury, false)));
+    assert_custom(env.send(ix, &[&rescuer]), env.idl.err("InvalidRemainingAccounts"));
+
+    env.send(env.set_protocol_fee_ix(&admin.pubkey(), 1_000), &[&admin]).expect("fee");
+    // No treasury: refused, so a rescuer cannot keep the fee by leaving it out.
+    let ix = rescue(&env, None);
+    assert_custom(env.send(ix, &[&rescuer]), invalid_treasury);
+    // The rescuer's own account as the "treasury".
+    let ix = rescue(&env, Some(AccountMeta::new(rescuer_usdc, false)));
+    assert_custom(env.send(ix, &[&rescuer]), invalid_treasury);
+    // The right address, read-only.
+    let ix = rescue(&env, Some(AccountMeta::new_readonly(treasury, false)));
+    assert_custom(env.send(ix, &[&rescuer]), invalid_treasury);
+    // The right address holding another mint's account.
+    let other_mint = Pubkey::new_unique();
+    env.svm
+        .set_account(
+            treasury,
+            Account { lamports: 2_039_280, data: pack_token_account(&other_mint, &admin.pubkey(), 0), owner: TOKEN_PROGRAM_ID, executable: false, rent_epoch: 0 },
+        )
+        .unwrap();
+    let ix = rescue(&env, Some(AccountMeta::new(treasury, false)));
+    assert_custom(env.send(ix, &[&rescuer]), invalid_treasury);
+    // The right address, never created.
+    env.svm.set_account(treasury, Account::default()).unwrap();
+    let ix = rescue(&env, Some(AccountMeta::new(treasury, false)));
+    assert_custom(env.send(ix, &[&rescuer]), invalid_treasury);
+    assert_eq!(env.protection(&protection).unwrap().rescues, 0);
+
+    // The admin's USDC ATA: the rescue gets past the treasury check.
+    env.set_token_account(treasury, &admin.pubkey(), 0);
+    let ix = rescue(&env, Some(AccountMeta::new(treasury, false)));
     assert_custom(env.send(ix, &[&rescuer]), env.idl.err("MarketMismatch"));
 }

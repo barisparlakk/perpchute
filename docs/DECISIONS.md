@@ -467,6 +467,7 @@ Amendment (same day, after review):
 - **Opposite-side scope.** "Phoenix doesn't margin it" was measured only at 2000 lots against a 1500-lot long.
 - **Binary size.** The `.so` grew by 15,952 bytes over D-110 (387,528). To upgrade in place on a fork, extend the program account by at least that much, or run `pnpm demo -- --fresh`.
 - **Test count.** D-110's "44" was a miscount: the per-file counts summed to 38. Now 43: rules 5, admin 3, cu_report 1, fork_snapshot 9, invariants 11, m1_owner 12, orderbook_header 2.
+- **Addendum (2026-12-04, Selim):** cancels keep the base bounty (`bounty_base`, capped). No code change.
 
 ## D-212 · 2026-12-04 · Agent B · `RescueEvent` contract matches what the rescuer emits (shared, backward compatible)
 - **`packages/shared/src/types.ts`:** no field added, removed or retyped. The doc comments now say what each mode sets:
@@ -515,3 +516,41 @@ Amendment (same day, after review):
     - Three reduce-only buys landed: 300 lots (780 → 629), 240 (898 → 725) and 192 (725 → 581). Bounties $0.27 + $0.23 + $0.19.
     - The protected twin ended AtRisk 582 with −768 lots; unprotected ended Liquidatable 1258 with −1500. The limit is mark + band on the buy side, as in the executor.
 - **Closes "short positions" in the D-111 / D-211 not-verified lists**, on the fork with real Phoenix + Hawkeye + Guard.
+
+## D-112 · 2026-12-04 · Agent A · Protocol fee: a capped share of each bounty, paid to the admin's USDC ATA (M6; IDL changes)
+
+**Context.** SPEC §5.1 already has `Config.protocol_fee_bps` ("field exists for the business model"). Until now it was stored but never charged, and not range-checked at init.
+
+**Decision.**
+1. **A share of the bounty, not an extra charge.** The escrow still pays `min(base + notional·bps, cap, escrow)` (I5 unchanged for the owner). Of that, the treasury gets `floor(bounty × protocol_fee_bps / 10000)` and the rescuer the rest. Rounding favours the rescuer.
+2. **Cap: `MAX_PROTOCOL_FEE_BPS` = 2000 (20% of a bounty).** It is checked in the new admin-only `set_protocol_fee(bps)` (`has_one = admin`, emits `ProtocolFeeChanged`) and now in `initialize_config` too. It is a Config bound, not a policy bound, so `POLICY_BOUNDS` / `policy.ts` are unchanged.
+3. **Treasury = ATA(`config.admin`, `config.usdc_mint`), pinned by derivation.** It is not stored, so the `Config` and `Protection` layouts are unchanged and accounts already on the fork still deserialize.
+4. **The treasury is a trailing remaining account, present iff `protocol_fee_bps > 0`.** The named `rescue` account order (B's hand-encoded contract) is unchanged, so at fee 0 B's current transaction works as is. With a fee, a missing, wrong, read-only, wrong-mint or uncreated treasury gives `InvalidTreasury` (6024), so a rescuer can't keep the fee by leaving it out. At fee 0 an extra account gives `InvalidRemainingAccounts`. Above the cap: `ProtocolFeeTooHigh` (6023).
+5. **Event.** `RescueExecuted.bounty` stays the escrow debit (identical to before at fee 0), and `protocol_fee: u64` is appended as the **last** field. B's `parseRescueExecuted` reads fields in order and ignores trailing bytes, so it keeps working. `Protection.total_bounty_paid` also counts the escrow debit.
+
+**Evidence (LiteSVM, the real Phoenix and Hawkeye binaries on the fork snapshot):**
+- **ReduceOnly, 300 lots.** At fee 0 the rescuer got 256,520 atoms. At 10%, the rescuer got 230,868 and the treasury 25,652. The escrow debit was 256,520 both times.
+- **Cancel with an escrow of 19 atoms.** Bounty 19: rescuer 18, treasury 1 (floored).
+- **Refusals.** Rescues refused for the treasury reasons above leave the position, escrow, rescuer balance and counters untouched.
+- **Setter.** A stranger or a protection owner gets `NotAdmin`; 2001 gets `ProtocolFeeTooHigh`; 2000 and 0 succeed. Init at 2001 is refused.
+
+**CU.** ReduceOnly: 277,002 at fee 0, 281,148 at 10% (+4k for the ATA derivation and second transfer). 1.4M stays the guidance. With a fee set, every rescue write-locks the single treasury account, which serialises rescues across traders within a slot; acceptable for the hackathon, and a per-trader fee vault would lift it.
+
+**Impact.**
+- **IDL (shared contract):** new `set_protocol_fee`, `ProtocolFeeChanged`, `RescueExecuted.protocol_fee`, and errors 6023–6024. Copied to `packages/shared/idl/`.
+- **B:** if a fee is ever set, append ATA(admin, USDC) after the ATB accounts. Nothing to do at fee 0.
+- **Binary:** the `.so` is 396,120 bytes (+8,592 over D-111). Extend the program account or use `--fresh`.
+
+**Builder codes: not done, by the rule "only if Phoenix has the field".** phoenix-rise @84e95e5 has no builder or referral field on `PlaceMarketOrderDelegated` (its params are `market_order, trader_wallet, permission_account`). Builder fees come from the separate **Flight** program (`F1ightu9cujFYo34k9CabifLrJT8qzfDVM2Q7BqhJn2W`, `ix/src/flight/proxy_instruction.rs`), which wraps a Phoenix instruction in `proxy_instruction`. For a position-authority signer it moves the fee out of the trader's collateral via `AuthorizedTransferCollateral`. Wiring that would mean:
+- the Guard CPIs Flight instead of Phoenix;
+- a registered builder;
+- a collateral charge to the trader on every rescue.
+
+That is a design change, not a field, so it is out of scope for M6.
+
+**I6, Phoenix half (same day).** `fork_snapshot::i6_owner_revokes_in_phoenix_then_rescue_fails`:
+- **Revoke.** The owner sends Phoenix `DelegateTrader` → owner (built with phoenix-rise's `create_delegate_trader_ix`), with signature checks off for that one transaction. After it, `position_authority` (trader offset 120) is the owner, and the Protection is still active.
+- **Effect.** Both rescue kinds then fail in the Phoenix CPI with `IncorrectAuthority`. The ledger and the position are untouched.
+- **Control.** A stranger's `DelegateTrader` also fails with `IncorrectAuthority`, so sig-verify off does not bypass Phoenix's authority check. After the owner re-delegates to the PDA, the same rescue lands.
+
+**Test count:** 51 (rules 6, admin 6, cu_report 1, fork_snapshot 13, invariants 11, m1_owner 12, orderbook_header 2).
