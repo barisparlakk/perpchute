@@ -46,4 +46,6 @@ pub enum RipcordError {
     NotUpgradeAuthority,
     #[msg("Signer is not the Guard admin")]
     NotAdmin,
+    #[msg("No risk-increasing order was cancelled: maintenance margin did not drop")]
+    NothingToCancel,
 }

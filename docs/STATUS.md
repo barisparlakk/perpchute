@@ -15,13 +15,14 @@ _Last human sync: —_
     - `SECURITY.md` (threat model, I1–I8 → tests, 11 known limitations).
     - `README.md` (rescue account order, onboarding/exit tx, build/test, fork deploy, CU table).
   - **D-110:** `initialize_config` is gated on the program's upgrade authority, and there is a new admin `set_paused(bool)` (`tests/admin.rs`, 3 tests; 44 total green). New .so sha256 `1047020465dbc1ea…` (371,576 bytes), **not deployed on :8899** (B is running the demo there).
-  - Program code is unchanged since 605c273.
+  - **D-111 (M6 stretch):** `rescue` kind `CancelRiskIncreasing` uses Phoenix `CancelUpTo` on the position's own side, signed by the Protection PDA. It places no order, the position is unchanged, maintenance margin must strictly drop (otherwise 6022 `NothingToCancel`), it pays `bounty_base`, and it starts the cooldown. Negatives first: 5 new tests, 43 green (D-110's "44" was a miscount of 38). New .so sha256 `0b29f803…611abe` (387,528 bytes, +15,952 over D-110), **not deployed on :8899**.
   - **Shared, humans note:** IDL (errors 6018/6019), `RIPCORD_GUARD_PROGRAM_ID`, `USDC_MINT` fix (D-103).
 - **Tell the humans (shared contract, D-110):** `packages/shared/idl/ripcord_guard.json` is regenerated.
   - `initialize_config` has a new 2nd account, `program_data`, and must be signed by the upgrade authority. B's `fork:guard` needs updating; to upgrade in place, extend the program account by 11,456 bytes first.
   - New `set_paused` instruction for the web admin, if wanted.
   - New errors 6020 `NotUpgradeAuthority` and 6021 `NotAdmin`, and a new event `GuardPausedChanged`.
-- **Next:** M6 stretch `CancelRiskIncreasing`, when the lead says go.
+- **Tell the humans (shared contract, D-111):** the IDL adds error 6022 `NothingToCancel`; there are no account changes. B: a cancel is `kind: cancelRiskIncreasing` with size 0 and price 0. **Send every rescue (either kind) with a 1.4M CU limit**: a ReduceOnly with one resting order used 572k. To upgrade on the fork, extend by 15,952 bytes or run `--fresh`.
+- **Next:** whatever the lead assigns. The other M6 items (builder-code tag, protocol fee) need a go.
 - **Blocked:** —
 - **Needs from others:** —
 - **Program ID (fork):** `B2MAoFHCwkEp2jDWYENfZzYZQ8pD15aqyr3GMNp33vx8` (keypair `.keys/ripcord_guard-keypair.json`, gitignored).

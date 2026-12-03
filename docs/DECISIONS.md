@@ -422,3 +422,48 @@ Evidence (fresh fork, then reuse runs; conservative preset; 100 USDC, long 1500 
   - **Wording.** "Never retried" means within the same call. The probe repeats after the 30 s memo, because new orders may have arrived.
   - **Tests.** Unit test of the loop and memo: 35/35.
   - **Not verified on chain:** the error an older `.so` really returns for kind 0. The fall-through doesn't depend on it.
+
+## D-111 · 2026-12-03 · Agent A · `rescue` kind `CancelRiskIncreasing` (M6 stretch; IDL adds one error)
+Context: SPEC §5.3 step 5 and the M6 stretch. Selim's GO came through the lead: cancel only orders that would increase the trader's risk; never place an order or touch funds.
+Spike (real Phoenix and Hawkeye binaries on the D-109 LiteSVM snapshot; the trader's `position_authority` was swapped for a throwaway key to rest orders, since the snapshot has none and no owner key):
+- **Signer.** Phoenix accepts a position authority as the plain `trader` signer of `PlaceLimitOrder` and `CancelUpTo`. The SDK has no delegated cancel variant, and none is needed.
+- **Margin of a same-side order.** A same-side bid on a 1500-lot SOL long adds **maintenance** margin: 20,640,000 → 22,016,000 quote lots, score 207 → 220.
+- **Margin of an opposite-side order.** An opposite-side ask adds no margin, even at 2000 lots (larger than the position).
+- **Empty cancel.** `CancelUpTo` with no matching order **succeeds** as a no-op.
+- **Unused builder.** `ForceCancelRiskIncreasing` exists only as a discriminant, with no builder. It isn't used.
+Decision:
+(1) `RescueParams.kind = CancelRiskIncreasing` (0) uses the same accounts and gates as ReduceOnly. Those are paused, active, mode Auto, cooldown, Phoenix index accounts, market symbol and I3 at-risk. Rescuers change only `kind`. `size_lots` and `limit_price` must be 0; otherwise `InvalidAmount`.
+(2) The position must be non-zero in that market (flat → `NotAtRisk`, as in ReduceOnly). The Guard sends one CPI: Phoenix `CancelUpTo { side, None, None }` on the position's own side (Bid for a long, Ask for a short), signed by the Protection PDA (`health.rs::cancel_side`, built with phoenix-rise-ix `create_cancel_up_to_ix`). Orders on the other side reduce and are left alone. No order is placed.
+(3) Post-checks:
+- `base_lots` is unchanged (`NotReduceOnly`; a cancel trades nothing, I1).
+- Maintenance margin **strictly** dropped, otherwise the new `NothingToCancel` (6022). Without this, a no-op cancel would start the cooldown, and anyone could keep blocking real rescues.
+- The score is not worse (`improved(pre, post, 0)`).
+(4) Bounty per SPEC step 9: `bounty_base`, capped by `bounty_cap` and the escrow (notional reduced = 0). Moving the owner's own escrow bounty is the same I5 path as ReduceOnly; the trader's Phoenix collateral is never touched. **Lead/Selim may veto:** if "never touch funds" means no bounty for cancels, set `bounty = 0` for this kind (one line).
+(5) A cancel starts the cooldown (I8: `last_rescue_slot`, `rescues += 1`). It uses no window budget and adds 0 to `total_reduced_notional`. The `RescueExecuted` event has `kind = CancelRiskIncreasing` and `size_lots = 0`.
+Evidence, negatives first:
+- `invariants::i1_cancel_kind_cannot_carry_an_order`: size or price set fails with `InvalidAmount`; both unset passes the gates.
+- `fork_snapshot::i3_cancel_on_a_healthy_account_is_refused`: `NotAtRisk`, the bid stays, the ledger is unchanged.
+- `fork_snapshot::cancel_with_nothing_risk_increasing_is_refused`: no orders fails with `NothingToCancel`; an opposite-side order alone also fails with `NothingToCancel`; no bounty, no cooldown.
+- `fork_snapshot::i1_cancel_removes_only_risk_increasing_orders_pays_and_cools_down`:
+  - the bid is cancelled and MM returns to exactly the ask-only value (22,016,000 → 20,640,000);
+  - the trader account is byte-identical to the ask-only state, which differs from the no-order state, so the oversized ask survived;
+  - position, value and collateral are unchanged;
+  - bounty 50,000 atoms, escrow Δ = rescuer Δ;
+  - the window is unchanged; a same-slot retry fails with `CooldownActive`.
+All 42 tests green. The `.so` is 387,528 bytes, sha256 `0b29f80330478628e442f86d4f6cad99a5990cb66c51f955afe491772f611abe`.
+CU: a landed cancel is 495,282 Guard CU on the snapshot. The cancel CPI itself is 79,186. Most of the cost is the four Hawkeye views at about 78–86k each with resting orders, against about 13k with none (D-108). **Rescuers must send a cancel with a 1.4M CU limit** (not the ~400k used for ReduceOnly), or simulate first.
+Not covered:
+- **Short positions.** The side logic is symmetric but untested (the snapshot is long).
+- **Oversized opposite-side orders.** An opposite-side order larger than the position (which would flip it) is not cancelled. Phoenix doesn't margin it either.
+- **Other order types.** Stop-loss, conditional and TWAP orders are not cancelled.
+- **Other markets.** Orders in other markets than the requested one are left alone; send one cancel per market.
+Impact:
+- **Shared:** `packages/shared/idl/ripcord_guard.json` adds error 6022 `NothingToCancel`. No account or type changes.
+- **B:** to use it, send `rescue` with `kind: { cancelRiskIncreasing: {} }`, `sizeLots: 0` and `limitPrice: 0`, with the same accounts and a 1.4M CU limit. Planner hint: cancel first when the trader has same-side resting orders (SPEC §7.1).
+- **D:** none.
+Amendment (same day, after review):
+- **Tests.** The positive test now rests **two** same-side bids at different prices and one oversized ask. One Guard cancel takes both bids (MM 22,979,200 → 20,640,000), and one bounty is paid. A **control** then cancels both sides directly in Phoenix, and the trader returns to its no-order bytes. That proves the ask was still resting after the Guard's cancel and that the byte witness isn't sticky.
+- **CU depends on resting orders, not on the kind.** A `ReduceOnly` rescue with one resting order used **572,309 CU**; the 400k guidance would fail it. B: send **every** rescue with a 1.4M CU limit. ReduceOnly without orders is unchanged by the refactor (276,694, previously 276,616).
+- **Opposite-side scope.** "Phoenix doesn't margin it" was measured only at 2000 lots against a 1500-lot long.
+- **Binary size.** The `.so` grew by 15,952 bytes over D-110 (387,528). To upgrade in place on a fork, extend the program account by at least that much, or run `pnpm demo -- --fresh`.
+- **Test count.** D-110's "44" was a miscount: the per-file counts summed to 38. Now 43: rules 5, admin 3, cu_report 1, fork_snapshot 9, invariants 11, m1_owner 12, orderbook_header 2.

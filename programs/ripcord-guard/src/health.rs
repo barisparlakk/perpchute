@@ -2,11 +2,12 @@
 //!
 //! Instruction bytes come from phoenix-rise-ix's own builders (rise-public 84e95e5), not from a
 //! hand-written encoding: `create_hawkeye_view_margin[_for_asset]_ix` and
-//! `create_place_market_order_delegated_ix`. Only the account/key types are converted.
+//! `create_place_market_order_delegated_ix`, `create_cancel_up_to_ix`. Only the account/key types are converted.
 
 use anchor_lang::prelude::*;
 use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::solana_program::program::{get_return_data, invoke, invoke_signed};
+use phoenix_rise_ix::cancel_orders::{create_cancel_up_to_ix, CancelUpToParams};
 use phoenix_rise_ix::hawkeye::{
     create_hawkeye_view_margin_for_asset_ix, create_hawkeye_view_margin_ix, decode_hawkeye_return,
     HawkeyeTraderViewAccounts, ViewAssetReturn, ViewMarginReturn,
@@ -145,6 +146,35 @@ impl<'a, 'info> PhoenixAccounts<'a, 'info> {
         let ix = to_ix(
             create_place_market_order_delegated_ix(params)
                 .map_err(|_| error!(RipcordError::InvalidRemainingAccounts))?,
+        );
+        require_keys_eq!(ix.program_id, PHOENIX_PROGRAM_ID, RipcordError::InvalidRemainingAccounts);
+        invoke_signed(&ix, &self.infos(&[protection]), &[signer_seeds])?;
+        Ok(())
+    }
+
+    /// `CancelRiskIncreasing` (D-111): Phoenix `CancelUpTo { side, None, None }` cancels every
+    /// resting order of this trader on one side of this market. It is signed by the Protection
+    /// PDA as the plain `trader` signer: Phoenix accepts a position authority there and has no
+    /// delegated cancel variant (D-111 spike). It places nothing and moves no funds.
+    pub fn cancel_side(
+        &self,
+        protection: &AccountInfo<'info>,
+        signer_seeds: &[&[u8]],
+        side_is_bid: bool,
+    ) -> Result<()> {
+        let params = CancelUpToParams::builder()
+            .trader(to_px(protection.key))
+            .trader_account(to_px(self.trader.key))
+            .perp_asset_map(to_px(self.perp_asset_map.key))
+            .orderbook(to_px(self.orderbook.key))
+            .spline_collection(to_px(self.spline_collection.key))
+            .global_trader_index(Self::keys(self.global_trader_index))
+            .active_trader_buffer(Self::keys(self.active_trader_buffer))
+            .side(if side_is_bid { Side::Bid } else { Side::Ask })
+            .build()
+            .map_err(|_| error!(RipcordError::InvalidRemainingAccounts))?;
+        let ix = to_ix(
+            create_cancel_up_to_ix(params).map_err(|_| error!(RipcordError::InvalidRemainingAccounts))?,
         );
         require_keys_eq!(ix.program_id, PHOENIX_PROGRAM_ID, RipcordError::InvalidRemainingAccounts);
         invoke_signed(&ix, &self.infos(&[protection]), &[signer_seeds])?;
