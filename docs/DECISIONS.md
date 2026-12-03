@@ -38,3 +38,15 @@ Evidence:
 - Phoenix program from Rise: `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih` (for A's constants.ts TODO).
 Open: CORS of perp-api for third-party origins, and whether the US geo-block covers API reads (pin Vercel function region to EU if so).
 Impact: web (route handlers), A/B (fork trader activation), humans (Helius key / VPN).
+
+## D-005 · 2026-12-03 · Agent D · S6 live read: GO via Hawkeye simulate over RPC (REST still blocked)
+Context: Follow-up to D-004. Helius `RPC_URL_MAINNET` is now set; perp-api.phoenix.trade is still TLS-reset from this Mac.
+Decision: Web reads trader risk **on-chain**: Hawkeye `viewMargin` built with Rise (`buildHawkeyeViewMarginIx`) and run through `simulateTransaction` (sigVerify off) on our mainnet RPC, in a server route handler (`web/lib/hawkeye.ts`, `GET /api/phoenix/trader/[authority]`). Phoenix REST is optional (`?source=rest`). S6 = **GO**.
+Evidence:
+- `pnpm --dir web spike:rise` (no args = signers of the last 40 Phoenix program txs): 5 of 6 mainnet authorities returned tier/riskState/collateral/MM/IM/uPnL in 300–850 ms, e.g. `stnkwFt5Ao6Kq9QqfuLchMHJDxBSD6sqeJfiqM3aAKr` → Safe, healthy, score 188.7; one authority had no trader at pda 0/sub 0 (`exists:false`).
+- `/spike` "Read via route handler" in the browser: OK, live data, 6.1 s cold (exchange account load), ~2 s warm.
+- Rise's own RPC metadata bootstrap (`exchangeMetadata.priority: "rpc"`) bursts `getAccountInfo` and gets **429 on Helius free tier**; we load only global config + trader-index + active-trader-buffer headers sequentially and cache them 10 min.
+- Mainnet now has **v1 transactions**: `getTransaction` needs `maxSupportedTransactionVersion: 1` (B/C take note).
+- Trader PDA seeds confirmed from Rise source: `["trader", authority, [pda_index], [subaccount_index]]` under `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih`.
+[VERIFY] still open: our `score = MM / effective collateral × 1000` vs Phoenix's own score; quote-lot → USD scale (quoteDecimals = 6 read on-chain; assumed 1 lot = 1e-6 USDC); `positionCount` semantics (values like 55–92 look like slot counts, not open positions). Per-position rows need `viewMarginForAsset` / `viewLiquidationPrice` per asset (M2).
+Impact: web (route handlers use RPC, not REST). Risk C and rescuer B can use the same Hawkeye-simulate path while REST is blocked (also relevant to A's S2: Hawkeye return data is decodable and cheap).

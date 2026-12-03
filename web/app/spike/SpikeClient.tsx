@@ -29,7 +29,7 @@ export function SpikeClient() {
     const started = performance.now();
     const res = await fetch(`/api/phoenix/trader/${target}`);
     const body = await res.json().catch(() => null);
-    push({ path: "browser → /api/phoenix → perp-api", ms: performance.now() - started, ok: res.ok, body });
+    push({ path: "browser → /api/phoenix → Hawkeye (RPC simulate)", ms: performance.now() - started, ok: res.ok, body });
   }
 
   function push(r: Result) {
