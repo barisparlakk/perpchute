@@ -345,3 +345,37 @@ fn i8_two_rescues_in_one_transaction() {
     assert_eq!(f.env.protection(&f.protection()).unwrap().rescues, 0);
     assert_eq!(f.view(0).base_lots, v.base_lots);
 }
+
+#[test]
+fn i3_healthy_account_cannot_be_rescued() {
+    // The snapshot policy as stored (no trigger change): a rescue only pays on a real risk.
+    let Some(mut f) = Fork::load() else { return };
+    let p = f.env.protection(&f.protection()).unwrap();
+    let trigger = u16::from_le_bytes([p.policy_bytes[1], p.policy_bytes[2]]);
+    let v = f.view(0);
+    if score(&v) >= u64::from(trigger) {
+        eprintln!("SKIP: snapshot account is at risk (score {} ≥ {trigger})", score(&v));
+        return;
+    }
+    let protection = f.protection();
+    f.env.set_rescue_state(&protection, 0, 0, 0, 0);
+    let (edge, _) = band(v.base_lots > 0, v.mark, 100);
+    assert_custom(f.send(vec![f.rescue_ix(1, edge)]).map(|_| ()), f.env.idl.err("NotAtRisk"));
+}
+
+#[test]
+fn i4_step_and_window_caps() {
+    let Some(mut f) = Fork::load() else { return };
+    let (v, _, max_step, slippage) = arm(&mut f);
+    let reduce_long = v.base_lots > 0;
+    let step = (v.base_lots.unsigned_abs() as u128 * max_step as u128 / 10_000) as u64;
+    let (edge, _) = band(reduce_long, v.mark, slippage as u64);
+    // One lot over the per-rescue step.
+    assert_custom(f.send(vec![f.rescue_ix(step + 1, edge)]).map(|_| ()), f.env.idl.err("StepTooLarge"));
+    // A window already used up to max_total_bps: even one lot is refused.
+    let p = f.env.protection(&f.protection()).unwrap();
+    let max_total = u16::from_le_bytes([p.policy_bytes[9], p.policy_bytes[10]]);
+    let protection = f.protection();
+    f.env.set_rescue_state(&protection, 0, f.slot, max_total, 0);
+    assert_custom(f.send(vec![f.rescue_ix(1, edge)]).map(|_| ()), f.env.idl.err("WindowCapExceeded"));
+}
