@@ -391,13 +391,11 @@ impl Fork {
         self.env.rescue_ix(&self.rescuer.pubkey(), &self.rescuer_usdc, &self.protection(), &self.trader(), &self.market, &a)
     }
 
-    /// Rests limit orders on the snapshot trader. Test setup only: the snapshot has no orders and
-    /// no owner key, so the trader's `position_authority` (the Protection PDA) is swapped for a
-    /// throwaway key, the orders are placed with Phoenix's own `PlaceLimitOrder`, and the PDA is
-    /// swapped back. SECURITY.md limitation 11 discloses this.
-    fn rest_orders(&mut self, orders: &[Order]) {
-        use phoenix_rise_ix::limit_order::{create_place_limit_order_ix, LimitOrderParams};
-        use phoenix_rise_ix::types::Side;
+    /// Sends Phoenix instructions as the trader's position authority. Test setup only: the
+    /// snapshot has no resting orders and no owner key, so the trader's `position_authority` (the
+    /// Protection PDA) is swapped for a throwaway key, the instructions run with Phoenix's own
+    /// builders, and the PDA is swapped back. SECURITY.md limitation 11 discloses this.
+    fn as_delegate(&mut self, build: impl Fn(&Fork, &Pubkey) -> Vec<phoenix_rise_ix::types::Instruction>) {
         let k = Keypair::new();
         self.env.svm.airdrop(&k.pubkey(), 1_000_000_000).expect("airdrop");
         let swap = |f: &mut Fork, from: Pubkey, to: Pubkey| {
@@ -410,22 +408,7 @@ impl Fork {
         };
         let pda = self.protection();
         swap(self, pda, k.pubkey());
-        for &(bid, price, lots) in orders {
-            let p = LimitOrderParams::builder()
-                .trader(px(&k.pubkey()))
-                .trader_account(px(&self.trader()))
-                .perp_asset_map(px(&self.market.perp_asset_map))
-                .orderbook(px(&self.market.orderbook))
-                .spline_collection(px(&self.market.spline_collection))
-                .global_trader_index(self.market.global_trader_index.iter().map(px).collect())
-                .active_trader_buffer(self.market.active_trader_buffer.iter().map(px).collect())
-                .side(if bid { Side::Bid } else { Side::Ask })
-                .price_in_ticks(price)
-                .num_base_lots(lots)
-                .post_only(false)
-                .build()
-                .expect("limit params");
-            let ix = create_place_limit_order_ix(p).expect("limit ix");
+        for ix in build(self, &k.pubkey()) {
             let ix = Instruction {
                 program_id: from_px(&ix.program_id),
                 accounts: ix.accounts.iter().map(|a| AccountMeta { pubkey: from_px(&a.pubkey), is_signer: a.is_signer, is_writable: a.is_writable }).collect(),
@@ -433,9 +416,58 @@ impl Fork {
             };
             self.env.svm.expire_blockhash();
             let tx = Transaction::new_signed_with_payer(&[ix], Some(&k.pubkey()), &[&k], self.env.svm.latest_blockhash());
-            self.env.svm.send_transaction(tx).unwrap_or_else(|e| panic!("resting order {bid} {price} {lots}: {:?} {:?}", e.err, e.meta.logs));
+            self.env.svm.send_transaction(tx).unwrap_or_else(|e| panic!("as position authority: {:?} {:?}", e.err, e.meta.logs));
         }
         swap(self, k.pubkey(), pda);
+    }
+
+    /// Rests limit orders on the snapshot trader (see `as_delegate`).
+    fn rest_orders(&mut self, orders: &[Order]) {
+        use phoenix_rise_ix::limit_order::{create_place_limit_order_ix, LimitOrderParams};
+        use phoenix_rise_ix::types::Side;
+        let orders = orders.to_vec();
+        self.as_delegate(|f, k| {
+            orders
+                .iter()
+                .map(|&(bid, price, lots)| {
+                    let p = LimitOrderParams::builder()
+                        .trader(px(k))
+                        .trader_account(px(&f.trader()))
+                        .perp_asset_map(px(&f.market.perp_asset_map))
+                        .orderbook(px(&f.market.orderbook))
+                        .spline_collection(px(&f.market.spline_collection))
+                        .global_trader_index(f.market.global_trader_index.iter().map(px).collect())
+                        .active_trader_buffer(f.market.active_trader_buffer.iter().map(px).collect())
+                        .side(if bid { Side::Bid } else { Side::Ask })
+                        .price_in_ticks(price)
+                        .num_base_lots(lots)
+                        .post_only(false)
+                        .build()
+                        .expect("limit params");
+                    create_place_limit_order_ix(p).expect("limit ix")
+                })
+                .collect()
+        });
+    }
+
+    /// Cancels the trader's resting orders on one side directly in Phoenix (test control).
+    fn cancel_directly(&mut self, bid: bool) {
+        use phoenix_rise_ix::cancel_orders::{create_cancel_up_to_ix, CancelUpToParams};
+        use phoenix_rise_ix::types::Side;
+        self.as_delegate(|f, k| {
+            let p = CancelUpToParams::builder()
+                .trader(px(k))
+                .trader_account(px(&f.trader()))
+                .perp_asset_map(px(&f.market.perp_asset_map))
+                .orderbook(px(&f.market.orderbook))
+                .spline_collection(px(&f.market.spline_collection))
+                .global_trader_index(f.market.global_trader_index.iter().map(px).collect())
+                .active_trader_buffer(f.market.active_trader_buffer.iter().map(px).collect())
+                .side(if bid { Side::Bid } else { Side::Ask })
+                .build()
+                .expect("cancel params");
+            vec![create_cancel_up_to_ix(p).expect("cancel ix")]
+        });
     }
 
     /// Escrow, rescuer USDC, rescues, window: what a refused cancel must leave unchanged.
@@ -497,11 +529,14 @@ fn i1_cancel_removes_only_risk_increasing_orders_pays_and_cools_down() {
     let Some(mut f) = Fork::load() else { return };
     let (v, ..) = arm(&mut f);
     let abs = v.base_lots.unsigned_abs();
-    // An order on the other side, larger than the position, must survive the cancel. Phoenix
-    // adds no margin for it, so the witness is the trader account: after the cancel it must be
-    // byte-identical to the other-side-only state, which differs from the no-order state.
+    // An order on the other side, larger than the position, must survive the cancel. Phoenix adds
+    // no margin for it here, so the witness is the trader account: after the cancel it must be
+    // byte-identical to the other-side-only state, and (control) cancelling that order directly
+    // afterwards must take it back to the no-order state.
     let (same, other) = far_orders(&v, 100);
     let other = (other.0, other.1, abs + 500);
+    // Two risk-increasing orders at different prices: one cancel must take both.
+    let same2 = (same.0, if same.0 { same.1 - 50 } else { same.1 + 50 }, 70);
     let trader = f.trader();
     let bytes = |f: &Fork| f.env.svm.get_account(&trader).unwrap().data;
     let mm_none = f.view(0).mm;
@@ -511,8 +546,10 @@ fn i1_cancel_removes_only_risk_increasing_orders_pays_and_cools_down() {
     let other_bytes = bytes(&f);
     assert_ne!(other_bytes, none_bytes, "the other-side order is recorded on the trader");
     f.rest_orders(&[same]);
+    let one = f.view(0).mm;
+    f.rest_orders(&[same2]);
     let pre = f.view(0);
-    assert!(pre.mm > after_other.mm, "the same-side order adds maintenance margin");
+    assert!(one > after_other.mm && pre.mm > one, "each same-side order adds maintenance margin");
     let (escrow0, paid0, rescues0, window0) = f.ledger();
     let p0 = f.env.protection(&f.protection()).unwrap();
 
@@ -521,16 +558,16 @@ fn i1_cancel_removes_only_risk_increasing_orders_pays_and_cools_down() {
     let (escrow1, paid1, rescues1, window1) = f.ledger();
     let p1 = f.env.protection(&f.protection()).unwrap();
     println!(
-        "cancel: {cu} CU | mm none {mm_none} other-side {} both {} → {} | score {} → {} | bounty {}",
+        "cancel: {cu} CU | mm none {mm_none} other-side {} +1 same {one} +2 same {} → {} | score {} → {} | bounty {}",
         after_other.mm, pre.mm, post.mm, score(&pre), score(&post), paid1 - paid0
     );
-    // Only the risk-increasing side went: margin and trader state are back to exactly the
-    // other-side-only values.
+    // Both risk-increasing orders went, and only those: margin and trader state are back to
+    // exactly the other-side-only values.
     assert_eq!(post.mm, after_other.mm);
-    assert_eq!(bytes(&f), other_bytes, "the other-side order survived; only the bid went");
+    assert_eq!(bytes(&f), other_bytes, "trader state is the other-side-only state");
     // I1: nothing traded; collateral untouched.
     assert_eq!((post.base_lots, post.value, post.eff), (pre.base_lots, pre.value, pre.eff));
-    // I5: bounty from escrow to the rescuer only; no window budget used.
+    // I5: one bounty, from escrow to the rescuer only; no window budget used.
     assert!(paid1 > paid0);
     assert_eq!(escrow0 - escrow1, paid1 - paid0);
     assert_eq!(p1.total_bounty_paid - p0.total_bounty_paid, paid1 - paid0);
@@ -539,4 +576,23 @@ fn i1_cancel_removes_only_risk_increasing_orders_pays_and_cools_down() {
     // I8: a second cancel in the same slot is refused by the cooldown.
     f.rest_orders(&[same]);
     assert_custom(f.send(vec![f.cancel_ix()]).map(|_| ()), f.env.idl.err("CooldownActive"));
+    // Control: the other-side order was really still resting. Clearing both sides directly in
+    // Phoenix returns the trader to its no-order state.
+    f.cancel_directly(same.0);
+    f.cancel_directly(other.0);
+    assert_eq!(bytes(&f), none_bytes, "control: the other-side order was resting until now");
+}
+
+#[test]
+fn reduce_only_cu_with_a_resting_order() {
+    // Hawkeye views get dearer with resting orders; a ReduceOnly rescue must still land, and its
+    // CU is what rescuers should budget for (D-111 amendment).
+    let Some(mut f) = Fork::load() else { return };
+    let (v, _, max_step, slippage) = arm(&mut f);
+    let (_, other) = far_orders(&v, 100);
+    f.rest_orders(&[other]);
+    let size = (v.base_lots.unsigned_abs() as u128 * max_step as u128 / 10_000) as u64;
+    let (edge, _) = band(v.base_lots > 0, v.mark, slippage as u64);
+    let cu = f.send(vec![f.rescue_ix(size, edge)]).unwrap_or_else(|e| panic!("reduce with a resting order: {e}"));
+    println!("reduce-only with 1 resting order: {cu} CU");
 }
