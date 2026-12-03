@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AccountRole, address, getAddressDecoder, getAddressEncoder } from "@solana/kit";
 import { PRESETS } from "@ripcord/shared";
-import idl from "../src/executor/ripcord_guard.idl.json";
+import idl from "../../packages/shared/idl/ripcord_guard.json";
 import { GUARD_WINDOW_SLOTS, configPda, guardProgramDataPda, initializeConfigIx, decodeProtection, encodePolicy, fitWindow, guardErrorName, parseRescueExecuted, protectionPda, rescueIx, windowUsedBps } from "../src/executor/guard";
 
 /** Deterministic test keys: 32 bytes of n. */

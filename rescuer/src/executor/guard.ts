@@ -1,11 +1,10 @@
 /**
  * Ripcord Guard client, hand-encoded from the IDL (Anchor 1.1.2 Borsh layout; discriminators read from the IDL).
- * INTEGRATION: switch to packages/shared/idl/ripcord_guard.json after A's branch is merged (this is a copy of
- * agent/a-guard 55aa93d, D-105). The `rescue` account order below is the contract (D-105 point 4).
+ * The IDL is A's packages/shared/idl/ripcord_guard.json (D-209). The `rescue` account order below is the contract (D-105 point 4).
  */
 import { AccountRole, address, getAddressDecoder, getAddressEncoder, getProgramDerivedAddress, type Address, type Instruction } from "@solana/kit";
 import type { Policy, RiskTier } from "@ripcord/shared";
-import idl from "./ripcord_guard.idl.json";
+import idl from "../../../packages/shared/idl/ripcord_guard.json";
 
 export const GUARD_PROGRAM_ID = (process.env.RIPCORD_GUARD_PROGRAM_ID ?? idl.address) as Address;
 export const PHOENIX_PROGRAM = address("EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih");
