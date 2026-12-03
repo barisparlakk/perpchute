@@ -19,7 +19,7 @@ import time
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import __version__, at_risk, fixtures
+from . import __version__, at_risk, fixtures, planner
 from .data.phoenix import PhoenixNotFound, PhoenixUnavailable
 from .engine import live_snapshot
 from .schemas import (
@@ -89,8 +89,17 @@ def plan(req: PlanRequest, response: Response) -> RescuePlan:
         response.headers[SOURCE_HEADER] = "fixture"
         p = fixtures.rescue_plan()
         return p.model_copy(update={"ts": int(time.time() * 1000)})
-    # INTEGRATION: real planner lands in M3 (ripcord_risk/planner.py).
-    raise HTTPException(501, "planner not implemented yet (M3); use the fixture authority")
+    policy = req.policy or planner.PRESETS[req.preset or "balanced"]
+    try:
+        p = planner.live_plan(req.authority, req.pda_index, req.sub, policy)
+    except PhoenixNotFound as e:
+        raise HTTPException(404, f"no Phoenix trader account for this wallet/subaccount: {e}") from e
+    except PhoenixUnavailable as e:
+        raise HTTPException(503, f"Phoenix API unavailable: {e}") from e
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    response.headers[SOURCE_HEADER] = "live"
+    return p
 
 
 @app.get("/replay/summary", response_model=ReplaySummary, response_model_by_alias=True)
