@@ -7,7 +7,21 @@ _Last human sync: —_
 - **Next:** M1: decide Anchor vs pinocchio for the Phoenix CPI (helpers are pinocchio-typed), workspace + owner instructions + policy bounds.
 - **Blocked:** —
 - **Needs from others:** B: for M4, the fork trader needs your capability patch (0x3E) before `DelegateTrader` + rescue.
-- **Program ID (fork):** — (after M1)
+- **Program ID (fork):** `B2MAoFHCwkEp2jDWYENfZzYZQ8pD15aqyr3GMNp33vx8` (keypair `.keys/ripcord_guard-keypair.json`, gitignored; copy also in WSL `/root/.keys/`)
+- **Handoff (2026-12-03 ~15:20 TR):**
+  - In flight: early IDL for B. Anchor 1.1.2 workspace `programs/` (Anchor.toml, Cargo.toml) + `programs/ripcord-guard/`: all SPEC §5 accounts/instructions, owner instructions implemented, `rescue` = account list + cooldown checks, then `NotImplemented` stub. **Never compiled yet** (wip commit).
+  - Next: `cp .keys/ripcord_guard-keypair.json programs/target/deploy/` (mkdir first), then in WSL `cd /mnt/c/Users/ASUS/ripcord-a/programs && anchor build`; fix compile errors; copy `programs/target/idl/ripcord_guard.json` → `packages/shared/idl/`; set `RIPCORD_GUARD_PROGRAM_ID` in constants.ts; log D-010 (IDL deviations: `RescueParams` gains `global_trader_index_count`/`active_trader_buffer_count`, `RescueExecuted` gains `trader`, `pre_tier`, `post_tier`); ping lead.
+  - WSL: `wsl -d Ubuntu-24.04 -u root`, then `. ~/.cargo/env; export PATH=$HOME/.local/share/solana/install/active_release/bin:$HOME/.avm/bin:$PATH`. From Git Bash, pass commands as a script file (wsl.exe expands `# STATUS — each agent updates only its own section, every session
+
+_Last human sync: —_
+
+## A — Guard (programs/) · owner Selim
+- **Done:** S1 **GO** (D-005): guard PDA = Phoenix position authority, reduce-only `PlaceMarketOrderDelegated` via `invoke_signed`, proven in LiteSVM on real mainnet Phoenix binaries (24 → 19 lots). S2 **GO, Plan A** (D-006): Hawkeye `view_margin` CPI + return data, ~10k CU per read. `PHOENIX_PROGRAM_ID` filled; **`USDC_MINT` was wrong, now fixed (D-007), humans please note**. WSL Ubuntu-24.04 toolchain (Rust 1.100.1, Solana 3.1.10, Anchor 1.1.2). Evidence: `programs/spikes/s1-s2/RESULT.md`.
+- **Next:** M1: decide Anchor vs pinocchio for the Phoenix CPI (helpers are pinocchio-typed), workspace + owner instructions + policy bounds.
+- **Blocked:** —
+- **Needs from others:** B: for M4, the fork trader needs your capability patch (0x3E) before `DelegateTrader` + rescue.
+ early).
+  - Background processes: none. Uncommitted: nothing.
 
 ## B — Rescuer + fork (rescuer/, scripts/) · owner Selim
 - **Done:** —

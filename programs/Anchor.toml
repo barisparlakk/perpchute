@@ -1,0 +1,20 @@
+[toolchain]
+
+[features]
+resolution = true
+skip-lint = false
+
+[workspace]
+members = ["ripcord-guard"]
+exclude = ["spikes"]
+
+# Fork / LiteSVM only. Never deploy to devnet or mainnet (root CLAUDE.md rule 2).
+[programs.localnet]
+ripcord_guard = "B2MAoFHCwkEp2jDWYENfZzYZQ8pD15aqyr3GMNp33vx8"
+
+[provider]
+cluster = "localnet"
+wallet = "../.keys/fork-payer.json"
+
+[scripts]
+test = "cargo test -p ripcord-guard"
