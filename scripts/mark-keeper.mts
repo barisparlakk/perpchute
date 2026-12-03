@@ -12,7 +12,7 @@ import { forkClient, keepFresh, localRpc } from "../rescuer/src/fork/index";
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== "--"), // pnpm forwards a literal "--"
   options: {
-    interval: { type: "string", default: "20" },
+    interval: { type: "string", default: "10" },
     symbols: { type: "string", default: "SOL" },
     rpc: { type: "string", default: process.env.RPC_URL_FORK ?? "http://127.0.0.1:8899" },
   },

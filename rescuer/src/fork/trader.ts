@@ -59,7 +59,12 @@ export async function send(rpc: Rpc, ixs: Instruction[], w: ForkWallet, label: s
   const wire = getBase64EncodedWireTransaction(await signTransaction([w.keyPair], compileTransaction(msg)));
   const sim = await rpc<any>("simulateTransaction", [wire, { encoding: "base64", commitment: "confirmed" }]);
   if (sim.value.err) {
-    const reason = (sim.value.logs ?? []).filter((l: string) => /Error|failed|Insufficient|Denied|Unavailable|Invalid/i.test(l) && !/invoke \[|consumed/.test(l)).slice(-3);
+    const logs: string[] = sim.value.logs ?? [];
+    const panic = logs.findIndex((l) => l.includes("PANICKED"));
+    const reason =
+      panic >= 0
+        ? logs.slice(Math.max(0, panic - 3), panic + 1) // the panic location is logged just before the marker
+        : logs.filter((l) => /Error|failed|Insufficient|Denied|Unavailable|Invalid/i.test(l) && !/invoke \[|consumed/.test(l)).slice(-3);
     throw new Error(`${label} failed: ${JSON.stringify(sim.value.err)} ${reason.join(" | ")}`);
   }
   const signature = await rpc<string>("sendTransaction", [wire, { encoding: "base64", skipPreflight: true }]);

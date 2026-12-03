@@ -7,7 +7,7 @@
 # Ctrl-C stops everything. Restart between demo runs: fills eat cloned liquidity and state persists.
 #
 # Env: SURFPOOL_BIN (default: surfpool on PATH, else ~/tools/surfpool/surfpool(.exe)), FORK_PORT (8899),
-#      FORK_WS_PORT (8900), FORK_DATASOURCE (mainnet | an RPC URL), KEEPER_INTERVAL (20), KEEPER_SYMBOLS (SOL)
+#      FORK_WS_PORT (8900), FORK_DATASOURCE (mainnet | an RPC URL), KEEPER_INTERVAL (10), KEEPER_SYMBOLS (SOL)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -53,7 +53,7 @@ for i in $(seq 1 60); do
 done
 echo "✓ fork up: http://127.0.0.1:$PORT (logs: rescuer/data/fork/surfpool.log)"
 
-RPC_URL_FORK="http://127.0.0.1:$PORT" "$TSX" scripts/mark-keeper.mts --interval "${KEEPER_INTERVAL:-20}" --symbols "${KEEPER_SYMBOLS:-SOL}" \
+RPC_URL_FORK="http://127.0.0.1:$PORT" "$TSX" scripts/mark-keeper.mts --interval "${KEEPER_INTERVAL:-10}" --symbols "${KEEPER_SYMBOLS:-SOL}" \
   > rescuer/data/fork/keeper.log 2>&1 &
 KEEP_PID=$!
 for i in $(seq 1 45); do

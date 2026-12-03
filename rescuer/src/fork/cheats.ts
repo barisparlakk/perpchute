@@ -115,7 +115,9 @@ export async function readMark(rpc: Rpc, client: PhoenixClient, symbol: string):
 // ------------------------------------------------------------------------------------------------ splines (book)
 export const SPLINE_HEADER = 112;
 export const SPLINE_LEN = 1336;
-const S = { trader: 0, isActive: 32, midPrice: 40, userUpdateSlot: 64, bidFilled: 88, askFilled: 96, bidRegions: 120, askRegions: 600 };
+// bidOffset/askOffset are the fill cursors (index of the current region). Refill must reset them too, or makers
+// keep quoting only from their deepest region and fork sells fill ~1.5% below mark (D-008 amendment).
+const S = { trader: 0, isActive: 32, midPrice: 40, userUpdateSlot: 64, bidOffset: 72, askOffset: 80, bidFilled: 88, askFilled: 96, bidRegions: 120, askRegions: 600 };
 const REGION_LEN = 48;
 const REGION_FILLED = 32;
 const REGION_HIDDEN_FILLED = 36;
@@ -144,7 +146,12 @@ export async function setSplines(rpc: Rpc, client: PhoenixClient, symbol: string
     const at = SPLINE_HEADER + i * SPLINE_LEN;
     const sp = decoded.splines[i];
     // Layout self-check against the SDK decoder: if Phoenix changes the struct, fail loudly instead of corrupting.
-    if (data.readBigUInt64LE(at + S.midPrice) !== BigInt(sp.midPrice) || (data[at + S.isActive] !== 0) !== sp.isActive) {
+    if (
+      data.readBigUInt64LE(at + S.midPrice) !== BigInt(sp.midPrice) ||
+      (data[at + S.isActive] !== 0) !== sp.isActive ||
+      data.readBigUInt64LE(at + S.bidOffset) !== BigInt(sp.bidOffset) ||
+      data.readBigUInt64LE(at + S.askOffset) !== BigInt(sp.askOffset)
+    ) {
       throw new Error(`spline layout mismatch at index ${i}; refusing to patch`);
     }
     if (!sp.isActive) continue;
@@ -156,6 +163,11 @@ export async function setSplines(rpc: Rpc, client: PhoenixClient, symbol: string
     if (opts.refill !== false) {
       data.writeBigUInt64LE(0n, at + S.bidFilled);
       data.writeBigUInt64LE(0n, at + S.askFilled);
+      // Re-arm a side's cursor only for a sane quote: mid > 0 and every region within ±mid. A placeholder spline
+      // (e.g. offset 1e8 around a 7k mid, cursor parked at the end) would price bids below zero and panic Phoenix.
+      const sane = (regions: any[], n: number) => after > 0n && regions.slice(0, n).every((r) => BigInt(r.endOffset) < after);
+      if (sane(sp.bidRegions, Number(sp.bidNumRegions))) data.writeBigUInt64LE(0n, at + S.bidOffset);
+      if (sane(sp.askRegions, Number(sp.askNumRegions))) data.writeBigUInt64LE(0n, at + S.askOffset);
       for (const base of [S.bidRegions, S.askRegions]) {
         for (let r = 0; r < 10; r++) {
           data.writeUInt32LE(0, at + base + r * REGION_LEN + REGION_FILLED);
@@ -170,11 +182,26 @@ export async function setSplines(rpc: Rpc, client: PhoenixClient, symbol: string
   return res;
 }
 
-/** Move mark AND book of one market by the same ratio, keep every other market fresh. */
+/** Median of the active, non-zero spline mids: the book's own reference price. */
+export async function bookMid(rpc: Rpc, client: PhoenixClient, symbol: string): Promise<number | null> {
+  const market = findMarket(await exchange(client), symbol);
+  if (!market?.splinePubkey) return null;
+  const mids = decodeSplineCollection((await getAccount(rpc, market.splinePubkey)).data)
+    .splines.filter((s: any) => s.isActive && BigInt(s.midPrice) > 0n)
+    .map((s: any) => Number(s.midPrice))
+    .sort((a: number, b: number) => a - b);
+  return mids.length ? mids[Math.floor(mids.length / 2)] : null;
+}
+
+/**
+ * Move mark AND book of one market, keep every other market fresh. The book is scaled from its own median mid to
+ * the new mark (not from the old mark), so repeated moves cannot drift the quotes away from the mark.
+ */
 export async function movePrice(rpc: Rpc, client: PhoenixClient, symbol: string, newTicks: bigint, fromTicks?: bigint) {
   const current = fromTicks ?? (await readMark(rpc, client, symbol));
   await setMarks(rpc, client, { [symbol]: newTicks });
-  const book = await setSplines(rpc, client, symbol, Number(newTicks) / Number(current));
+  const ref = (await bookMid(rpc, client, symbol)) ?? Number(current);
+  const book = await setSplines(rpc, client, symbol, Number(newTicks) / ref);
   return { from: current, to: newTicks, book };
 }
 
