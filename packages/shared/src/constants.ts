@@ -1,7 +1,7 @@
 // Fill the TODOs during Day-1 spikes and record the source in docs/DECISIONS.md.
 
-/** Phoenix Eternal program (mainnet). TODO(A): copy ETERNAL_PROGRAM_ID from @ellipsis-labs/rise / phoenix-rise. */
-export const PHOENIX_PROGRAM_ID = "TODO";
+/** Phoenix Eternal program (mainnet). phoenix-rise 0.15.0 ix/src/constants.rs PROD_PHOENIX_PROGRAM_ID (D-005). */
+export const PHOENIX_PROGRAM_ID = "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih";
 
 /** Hawkeye read-only margin/liquidation views (from Phoenix docs). */
 export const HAWKEYE_PROGRAM_ID = "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj";
@@ -9,9 +9,9 @@ export const HAWKEYE_PROGRAM_ID = "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj";
 /** Ripcord Guard. TODO(A): replace after `anchor keys list`. */
 export const RIPCORD_GUARD_PROGRAM_ID = "TODO";
 
-/** Native USDC on Solana mainnet. [VERIFY] against the Rise SDK constants (Phoenix wraps USDC into its own
- *  token via the Ember program — escrow bounties stay in plain USDC). */
-export const USDC_MINT = "EPjFWdw5AufGVvMjYtHBvrB3AY2Ds2LdNXTpbqWaZQsXS";
+/** Native USDC on Solana mainnet (phoenix-rise ix/src/constants.rs USDC_MINT; fixed in D-007).
+ *  Phoenix margin collateral is the Ember-wrapped Phoenix token, not USDC; bounty escrow stays plain USDC. */
+export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 
 /** Phoenix order flag (phoenix-rise ix/src/types.rs). */
 export const PHOENIX_FLAG_REDUCE_ONLY = 128;
