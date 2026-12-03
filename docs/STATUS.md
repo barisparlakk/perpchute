@@ -3,11 +3,15 @@
 _Last human sync: —_
 
 ## A — Guard (programs/) · owner Selim
-- **Done:** S1 **GO** (D-005, D-009): the `Protection` PDA is the Phoenix position authority; reduce-only `PlaceMarketOrderDelegated` via `invoke_signed`, proven in LiteSVM on real mainnet Phoenix binaries. S2 **GO, Plan A** (D-006): Hawkeye `view_margin` CPI, ~10k CU per read. `PHOENIX_PROGRAM_ID` filled; **`USDC_MINT` was wrong, now fixed (D-007)**. **Early IDL published** (D-010): `packages/shared/idl/ripcord_guard.json`, all SPEC §5 instructions/accounts; owner instructions implemented, `rescue` validates accounts + cooldown then returns `NotImplemented`. **Shared change, humans please note:** `RIPCORD_GUARD_PROGRAM_ID` set; `RescueParams` and `RescueExecuted` gained fields (D-010).
-- **Next:** M1 tests (owner instructions + POLICY_BOUNDS in LiteSVM), then M2 (rescue + `HealthReader`, I1–I5 tests).
-- **Blocked:** —
-- **Needs from others:** B: for M4, the fork trader needs your capability patch (0x3E) before `DelegateTrader` + rescue.
-- **Program ID (fork):** `B2MAoFHCwkEp2jDWYENfZzYZQ8pD15aqyr3GMNp33vx8` (keypair `.keys/ripcord_guard-keypair.json`, gitignored). Build: WSL Ubuntu-24.04, `cd programs && anchor build` (Anchor 1.1.2, Solana 3.1.10).
+- **Done:** S1/S2 **GO** (D-005, D-006, D-009). Early IDL (D-010). **M1:** all owner instructions; LiteSVM `tests/m1_owner.rs` 12 passed (every POLICY_BOUNDS edge on-chain, Rust bounds = `policy.ts`, owner-only, exit while paused); escrow ATA is `init_if_needed`. **M2:** `rescue` body (D-011): Hawkeye `HealthReader`, SDK-built `PlaceMarketOrderDelegated` (ReduceOnly, PDA-signed), trigger/step/window/slippage/improvement/bounty; `rules.rs` 5 unit tests. **Fix (D-107):** orderbook header offsets (asset_id @32, symbol @40), tested on real mainnet SOL orderbook bytes. **Shared, humans note:** IDL updated (errors 6018 `MarketMismatch`, 6019 `UnsupportedKind`), `RIPCORD_GUARD_PROGRAM_ID` set, `USDC_MINT` fixed (D-007). Branch rebased on origin/main bee5530.
+- **Next:** see Handoff.
+- **Blocked:** waiting for B's fork rerun of the first end-to-end rescue (.so sha256 2f37e4c3…, commit 605c273).
+- **Needs from others:** B: rerun result; if it lands, `RescueExecuted.bounty` + pre/post `position_value` to close the quote-lot = USDC-atom [VERIFY].
+- **Program ID (fork):** `B2MAoFHCwkEp2jDWYENfZzYZQ8pD15aqyr3GMNp33vx8` (keypair `.keys/ripcord_guard-keypair.json`, gitignored). Build/test (WSL Ubuntu-24.04, from `programs/`): `anchor build && cargo test -p ripcord-guard --lib --test m1_owner --test orderbook_header -- --test-threads=1`.
+- **Handoff (2026-12-03 ~17:00 TR):** tree committed (HEAD 605c273+this STATUS commit), nothing running, not pushed.
+  1. Wait for the lead's wake-up with B's rerun. If it fails, fix from the logs first (Guard logs the error name).
+  2. Then renumber Agent A's D-entries only (main's D-005..D-009 are C/D's; do not touch them): D-005→D-101, D-006→D-102, D-007→D-103, D-009→D-104, D-010→D-105, D-011→D-106; D-107 stays. Places: Agent A blocks in DECISIONS.md (headers + refs at lines ~135–171), STATUS A, comments in `programs/ripcord-guard/src/*.rs`, `instructions/*.rs`, `Cargo.toml`, `packages/shared/src/constants.ts` (lines 3, 12). The IDL "D-005"/"D-009" text comes from Rust doc comments: rebuild and re-copy `target/idl/ripcord_guard.json`.
+  3. Rebuild + run the tests above, commit, send HEAD sha to the lead (lead pushes and opens the PR).
 
 ## B — Rescuer + fork (rescuer/, scripts/) · owner Selim
 - **Done:** —
