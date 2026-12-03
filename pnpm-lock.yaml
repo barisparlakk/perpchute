@@ -15,6 +15,9 @@ importers:
       '@ellipsis-labs/rise':
         specifier: ^0.12.1
         version: 0.12.1(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.1)(typescript@5.9.3)(utf-8-validate@6.1.0)
+      '@noble/hashes':
+        specifier: ^2.0.1
+        version: 2.4.0
       '@ripcord/shared':
         specifier: workspace:^
         version: link:../packages/shared
