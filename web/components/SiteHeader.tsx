@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { DEFAULT_NETWORK } from "@/lib/env";
+import { NetworkSwitch } from "./NetworkSwitch";
 import { ParachuteMark } from "./ParachuteMark";
 import { WalletButton } from "./WalletButton";
 
@@ -26,9 +26,7 @@ export function SiteHeader() {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-3">
-          <span className="border-line text-mute hidden rounded-full border px-3 py-1 text-xs sm:inline">
-            {DEFAULT_NETWORK === "fork" ? "Fork · local demo" : "Mainnet · read-only"}
-          </span>
+          <NetworkSwitch />
           <WalletButton />
         </div>
       </div>
