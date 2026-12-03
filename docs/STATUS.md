@@ -6,7 +6,7 @@ _Last human sync: —_
 - **Done:** —
 - **Next:** S1 (PDA as Phoenix position_authority via CPI), S2 (on-chain health read)
 - **Blocked:** —
-- **Needs from others:** —
+- **Needs from others:** — **Telegram (Selim/Barış):** create a free bot with @BotFather and put `TELEGRAM_BOT_TOKEN` (+ optional `TELEGRAM_CHAT_ID` for the demo chat) in `.env`. Please also add `TELEGRAM_CHAT_ID=` to `.env.example`; my agent can't read `.env*` files.
 - **Program ID (fork):** —
 
 ## B — Rescuer + fork (rescuer/, scripts/) · owner Selim
@@ -17,7 +17,8 @@ _Last human sync: —_
   - [x] Fork crash holds through trades (D-013): `movePrice` also moves the mark inputs (spot/perp/book) and the resting CLOB orders. Fresh fork: rescue fills at −0.07%, the mark stays at the crashed level, split screen AtRisk 558 vs Cancellable 738.
   - [x] **M3 sub-item:** `crash.ts` moves the book (spline mids × ratio + refill).
 - **Done (M4 part 1, D-014):** fork executor against A's early IDL. `fork:guard` (`GUARD_SO` → fork) → `fork:protect` (config, protection + DelegateTrader in one tx, escrow) → `fork --preset conservative`. The rescue reaches the Guard's `NotImplemented` after its checks. On-chain policy enforced client-side, keeper paused around sends, 19 tests.
-- **Next:** first full rescue with A's real `rescue` (then bounty in RescueEvent and the split screen), CancelRiskIncreasing step, then M5 Telegram. Demo crash: ≤1% steps (the ladder is steep near liquidation).
+- **Done (M5, D-015):** Telegram notifier (plain Bot API, no new dependency): AtRisk warnings, "🪂 Ripcord pulled" receipts with before/after and bounty, `/start <wallet>` subscriptions; the token is never logged. Tested with a mocked API; not yet live.
+- **Next:** first full rescue when A's `rescue` body lands (bounty in RescueEvent, split screen), then M6 `pnpm demo`. Demo crash uses 1% steps (now the `fork:crash` default).
 - **Blocked:** —
 - **Needs from others:** Helius RPC URL (Barış); the public RPC works for now. Fix `PHOENIX_PROGRAM_ID` in shared constants (`EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih`; A/humans, with USDC_MINT D-007). Guard IDL (A) for M4. **Contract question (humans):** Phoenix symbols are `SOL`, `BTC`, `PEARL`…; the shared fixtures say `SOL-PERP`. Rescuer emits Phoenix symbols as-is. D/C: please confirm or we add a DECISIONS entry. Mainnet note for C/pitch: top accounts cluster at score ~470–490, since max-leverage opens sit at IM = 2×MM, so the balanced trigger 800 rarely fires on mainnet today. Shadow has `--trigger` for demos (logged as a DEMO override).
 - **Fork:** `pnpm --filter @ripcord/rescuer fork:up` (`scripts/fork.sh`) → `http://127.0.0.1:8899` + mark keeper. Restart between demo runs. If stopped without Ctrl-C, kill the leftover `surfpool.exe` and keeper `node.exe` (D-008). Also: A's WSL Surfpool would collide on :8899, so use another port (`--port`) or share one instance.

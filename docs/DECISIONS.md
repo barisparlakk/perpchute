@@ -222,3 +222,12 @@ Evidence (fork, A's build of 55aa93d):
 - `fork --once --preset conservative` on a twin at Liquidatable 1335: local plan 20% (225 lots), limit 5635 vs mark 5691 (1% band). The Guard returns `NotImplemented` (6017) after its pause, active, cooldown and account-count checks.
 - 19/19 tests pass, including the IDL account order, the RescueParams byte layout, event decode and the Protection/policy round trip.
 Note for the demo: the score ladder is steep near liquidation (574 → 1335 for a −2% move at 1125 lots). Crash in ≤1% steps and keep `POLL_MS` short, so the rescuer acts between 700 and 1000.
+
+## D-015 · 2026-12-03 · Agent B · Telegram notifier on the plain Bot API, no grammy
+Context: the B prompt suggests `grammy`. Adding a dependency changes the root `pnpm-lock.yaml`, which only the humans commit. The notifier needs only `sendMessage` and `getUpdates`.
+Decision: `rescuer/src/notifier/telegram.ts` calls the Bot API over `fetch`:
+- Long-poll `getUpdates` for `/start <authority>` (base58 checked), `/stop` and `/help`. Subscriptions are persisted in `rescuer/data/telegram-subs.json` (gitignored).
+- Messages: "⚠️ <tier>" when a trader enters a risk tier (again only when it gets worse, or after 10 min), and "🪂 Ripcord pulled: closed N lots SOL, score a → b (tier → tier), bounty $x" from `RescueEvent`.
+- Shadow messages are labelled "shadow simulation, nothing sent" and go only to that trader's own subscribers, never to the broadcast chat, since shadow watches strangers' mainnet accounts.
+- Env: `TELEGRAM_BOT_TOKEN` (secret; it appears only in the request URL and is redacted from every error and log) and optional `TELEGRAM_CHAT_ID` (demo broadcast chat). An empty or placeholder token turns the notifier off with a warning instead of failing startup.
+Evidence: 5 tests against a mocked Bot API (subscribe/persist/offset, receipt text, dedupe rules, shadow routing, token redaction, config tolerance); 24/24 pass. The fork run with no token is unchanged. **Not yet tested against the real Telegram API: it needs a bot token from a human.**
