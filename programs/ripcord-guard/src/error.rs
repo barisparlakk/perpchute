@@ -38,4 +38,8 @@ pub enum RipcordError {
     InvalidRemainingAccounts,
     #[msg("Not implemented yet")]
     NotImplemented,
+    #[msg("Orderbook is not a Phoenix orderbook for the requested symbol")]
+    MarketMismatch,
+    #[msg("Rescue kind or policy mode not supported yet")]
+    UnsupportedKind,
 }

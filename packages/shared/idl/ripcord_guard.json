@@ -240,7 +240,8 @@
         {
           "name": "escrow",
           "docs": [
-            "Bounty budget: USDC ATA owned by the Protection PDA."
+            "Bounty budget: USDC ATA owned by the Protection PDA. `init_if_needed`: ATA creation is",
+            "permissionless, so a pre-created (or leftover) ATA must not block `create_protection`."
           ],
           "writable": true,
           "pda": {
@@ -749,6 +750,9 @@
         },
         {
           "name": "rescuer_usdc",
+          "docs": [
+            "Bounty destination: must belong to the rescuer (I5)."
+          ],
           "writable": true
         },
         {
@@ -1230,6 +1234,16 @@
       "code": 6017,
       "name": "NotImplemented",
       "msg": "Not implemented yet"
+    },
+    {
+      "code": 6018,
+      "name": "MarketMismatch",
+      "msg": "Orderbook is not a Phoenix orderbook for the requested symbol"
+    },
+    {
+      "code": 6019,
+      "name": "UnsupportedKind",
+      "msg": "Rescue kind or policy mode not supported yet"
     }
   ],
   "types": [

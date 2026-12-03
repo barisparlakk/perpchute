@@ -1,12 +1,15 @@
 use anchor_lang::prelude::*;
-use anchor_spl::token::{Mint, Token, TokenAccount};
+use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
 
 use crate::constants::{
     CONFIG_SEED, HAWKEYE_PROGRAM_ID, PHOENIX_GLOBAL_CONFIGURATION, PHOENIX_LOG_AUTHORITY,
-    PHOENIX_PROGRAM_ID, PROTECTION_SEED,
+    PHOENIX_PROGRAM_ID, PROTECTION_SEED, WINDOW_SLOTS,
 };
+use crate::events::RescueExecuted;
+use crate::health::{orderbook_asset, HawkeyeReader, HealthReader, PhoenixAccounts};
+use crate::rules;
 use crate::error::RipcordError;
-use crate::state::{Config, Mode, Protection, RescueParams};
+use crate::state::{Config, Mode, Protection, RescueKind, RescueParams};
 
 /// Permissionless. Account order is the contract for the rescuer (Agent B).
 /// `remaining_accounts` = Phoenix `global_trader_index` accounts, then `active_trader_buffer`
@@ -29,7 +32,8 @@ pub struct Rescue<'info> {
     pub trader: UncheckedAccount<'info>,
     #[account(mut, associated_token::mint = usdc_mint, associated_token::authority = protection)]
     pub escrow: Box<Account<'info, TokenAccount>>,
-    #[account(mut, token::mint = usdc_mint)]
+    /// Bounty destination: must belong to the rescuer (I5).
+    #[account(mut, token::mint = usdc_mint, token::authority = rescuer)]
     pub rescuer_usdc: Box<Account<'info, TokenAccount>>,
     #[account(address = config.usdc_mint)]
     pub usdc_mint: Box<Account<'info, Mint>>,
@@ -61,39 +65,172 @@ pub fn handle_rescue<'info>(
     ctx: Context<'info, Rescue<'info>>,
     params: RescueParams,
 ) -> Result<()> {
+    // 1. Config not paused, protection active, mode != Paused.
     let config = &ctx.accounts.config;
-    let protection = &ctx.accounts.protection;
+    let policy = ctx.accounts.protection.policy;
     require!(!config.paused, RipcordError::GuardPaused);
-    require!(protection.active, RipcordError::ProtectionInactive);
-    require!(
-        protection.policy.mode != Mode::Paused,
-        RipcordError::ProtectionInactive
-    );
+    require!(ctx.accounts.protection.active, RipcordError::ProtectionInactive);
+    require!(policy.mode != Mode::Paused, RipcordError::ProtectionInactive);
+    // M6: CancelRiskIncreasing. Ladder mode (Plan C) is not needed: S2 is GO (D-006).
+    require!(params.kind == RescueKind::ReduceOnly, RipcordError::UnsupportedKind);
+    require!(policy.mode == Mode::Auto, RipcordError::UnsupportedKind);
+    require!(params.size_lots > 0, RipcordError::InvalidAmount);
 
+    // 2. Cooldown (I4, I8).
     let now = Clock::get()?.slot;
-    let cooldown = u64::from(
-        protection
-            .policy
-            .cooldown_slots
-            .max(config.min_cooldown_slots),
-    );
-    if protection.rescues > 0 {
+    let cooldown = u64::from(policy.cooldown_slots.max(config.min_cooldown_slots));
+    if ctx.accounts.protection.rescues > 0 {
         let elapsed = now
-            .checked_sub(protection.last_rescue_slot)
+            .checked_sub(ctx.accounts.protection.last_rescue_slot)
             .ok_or(RipcordError::MathOverflow)?;
         require!(elapsed >= cooldown, RipcordError::CooldownActive);
     }
 
-    let expected = usize::from(params.global_trader_index_count)
-        .checked_add(usize::from(params.active_trader_buffer_count))
-        .ok_or(RipcordError::MathOverflow)?;
+    // Phoenix index accounts: gti then atb, both non-empty, all Phoenix-owned.
+    let gti_n = usize::from(params.global_trader_index_count);
+    let atb_n = usize::from(params.active_trader_buffer_count);
+    require!(gti_n > 0 && atb_n > 0, RipcordError::InvalidRemainingAccounts);
     require!(
-        ctx.remaining_accounts.len() == expected,
+        ctx.remaining_accounts.len() == gti_n.checked_add(atb_n).ok_or(RipcordError::MathOverflow)?,
         RipcordError::InvalidRemainingAccounts
     );
+    for a in ctx.remaining_accounts.iter() {
+        require_keys_eq!(*a.owner, PHOENIX_PROGRAM_ID, RipcordError::InvalidRemainingAccounts);
+    }
+    let (gti, atb) = ctx.remaining_accounts.split_at(gti_n);
 
-    // INTEGRATION(M2): read_health (Hawkeye CPI) → require trigger → validate size/side/slippage →
-    // CPI PlaceMarketOrderDelegated(ReduceOnly) signed by the Protection PDA → read_health →
-    // require improvement → pay bounty → update counters → emit RescueExecuted.
-    err!(RipcordError::NotImplemented)
+    // The market is the orderbook Phoenix will trade on; its symbol must match the request.
+    let orderbook = ctx.accounts.orderbook.to_account_info();
+    let (asset_id, symbol) = orderbook_asset(&orderbook)?;
+    require!(symbol == params.symbol, RipcordError::MarketMismatch);
+
+    let phoenix_program = ctx.accounts.phoenix_program.to_account_info();
+    let hawkeye_program = ctx.accounts.hawkeye_program.to_account_info();
+    let log_authority = ctx.accounts.phoenix_log_authority.to_account_info();
+    let global_config = ctx.accounts.phoenix_global_config.to_account_info();
+    let trader = ctx.accounts.trader.to_account_info();
+    let perp_asset_map = ctx.accounts.perp_asset_map.to_account_info();
+    let spline_collection = ctx.accounts.spline_collection.to_account_info();
+    let px = PhoenixAccounts {
+        phoenix_program: &phoenix_program,
+        hawkeye_program: &hawkeye_program,
+        log_authority: &log_authority,
+        global_config: &global_config,
+        trader: &trader,
+        perp_asset_map: &perp_asset_map,
+        orderbook: &orderbook,
+        spline_collection: &spline_collection,
+        global_trader_index: gti,
+        active_trader_buffer: atb,
+    };
+    let reader = HawkeyeReader(&px);
+
+    // 3–4. At risk (I3: no bounty farming on healthy accounts).
+    let pre = reader.margin()?;
+    require!(rules::at_risk(&pre, policy.trigger_score), RipcordError::NotAtRisk);
+
+    // 5. Validate the action against the live position.
+    let pos = reader.asset(asset_id)?;
+    require!(pos.base_lots != 0, RipcordError::NotAtRisk);
+    let reduce_long = pos.base_lots > 0;
+    let abs_before = pos.base_lots.unsigned_abs();
+    require!(
+        params.size_lots <= rules::max_step_lots(abs_before, policy.max_step_bps),
+        RipcordError::StepTooLarge
+    );
+    let step = rules::step_bps(params.size_lots, abs_before).ok_or(RipcordError::MathOverflow)?;
+    let (window_start, window_used) = rules::apply_window(
+        now,
+        ctx.accounts.protection.window_start_slot,
+        ctx.accounts.protection.window_reduced_bps,
+        step,
+        policy.max_total_bps,
+        WINDOW_SLOTS,
+    )
+    .ok_or(RipcordError::WindowCapExceeded)?;
+    require!(
+        rules::limit_within_band(reduce_long, params.limit_price, pos.mark_price_ticks, policy.max_slippage_bps),
+        RipcordError::SlippageTooHigh
+    );
+
+    // 6. Reduce-only market order, side opposite the position (I1), signed by the Protection PDA.
+    let protection_info = ctx.accounts.protection.to_account_info();
+    let owner = ctx.accounts.protection.owner;
+    let trader_key = ctx.accounts.protection.trader;
+    let bump = [ctx.accounts.protection.bump];
+    let seeds: &[&[u8]] = &[PROTECTION_SEED, owner.as_ref(), trader_key.as_ref(), &bump];
+    px.place_reduce_only(&protection_info, seeds, !reduce_long, params.size_lots, params.limit_price)?;
+
+    // 7–8. Re-read; the position must have shrunk without flipping (I1), health must improve.
+    let post = reader.margin()?;
+    let post_pos = reader.asset(asset_id)?;
+    let abs_after = post_pos.base_lots.unsigned_abs();
+    require!(
+        abs_after < abs_before && (post_pos.base_lots == 0 || (post_pos.base_lots > 0) == reduce_long),
+        RipcordError::NotReduceOnly
+    );
+    require!(
+        rules::improved(&pre, &post, policy.min_improvement).ok_or(RipcordError::MathOverflow)?,
+        RipcordError::HealthDidNotImprove
+    );
+    let reduced_lots = abs_before - abs_after;
+    // Quote lots are USDC atoms (D-011).
+    let notional_reduced = pos
+        .position_value_quote_lots
+        .unsigned_abs()
+        .saturating_sub(post_pos.position_value_quote_lots.unsigned_abs());
+
+    // 9. Bounty (I5): min(base + notional·bps, cap, escrow) → the rescuer's own USDC account.
+    let bounty = rules::bounty(
+        policy.bounty_base,
+        policy.bounty_bps,
+        policy.bounty_cap,
+        notional_reduced,
+        ctx.accounts.escrow.amount,
+    );
+    if bounty > 0 {
+        token::transfer(
+            CpiContext::new_with_signer(
+                ctx.accounts.token_program.key(),
+                Transfer {
+                    from: ctx.accounts.escrow.to_account_info(),
+                    to: ctx.accounts.rescuer_usdc.to_account_info(),
+                    authority: protection_info.clone(),
+                },
+                &[seeds],
+            ),
+            bounty,
+        )?;
+    }
+
+    // 10. Counters + event.
+    let p = &mut ctx.accounts.protection;
+    p.last_rescue_slot = now;
+    p.window_start_slot = window_start;
+    p.window_reduced_bps = window_used;
+    p.rescues = p.rescues.checked_add(1).ok_or(RipcordError::MathOverflow)?;
+    p.total_reduced_notional = p
+        .total_reduced_notional
+        .checked_add(notional_reduced)
+        .ok_or(RipcordError::MathOverflow)?;
+    p.total_bounty_paid = p
+        .total_bounty_paid
+        .checked_add(bounty)
+        .ok_or(RipcordError::MathOverflow)?;
+
+    emit!(RescueExecuted {
+        protection: p.key(),
+        trader: trader_key,
+        rescuer: ctx.accounts.rescuer.key(),
+        kind: params.kind,
+        symbol: params.symbol,
+        size_lots: reduced_lots,
+        pre_score: rules::score(&pre),
+        post_score: rules::score(&post),
+        pre_tier: pre.risk_tier,
+        post_tier: post.risk_tier,
+        bounty,
+        slot: now,
+    });
+    Ok(())
 }

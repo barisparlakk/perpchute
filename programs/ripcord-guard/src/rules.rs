@@ -41,7 +41,8 @@ pub fn at_risk(m: &Margin, trigger_score: u16) -> bool {
 
 /// Step 8: `post_score + min_improvement <= pre_score`, exact:
 /// `post.mm·1000·pre.eff + k·pre.eff·post.eff <= pre.mm·1000·post.eff`.
-/// `None` only on overflow (impossible for u64/i64 inputs in u128, kept for checked-math discipline).
+/// `None` on u128 overflow (only for absurd inputs, ~1e19 quote lots); callers fail with
+/// `MathOverflow`, so overflow can never pass a rescue.
 pub fn improved(pre: &Margin, post: &Margin, min_improvement: u16) -> Option<bool> {
     if post.effective_collateral <= 0 {
         return Some(false);
@@ -157,8 +158,10 @@ mod tests {
         assert_eq!(improved(&post, &pre, 0), Some(false));
         assert_eq!(improved(&m(1, -1), &m(1, 10), 50), Some(true));
         assert_eq!(improved(&m(1, 10), &m(1, 0), 0), Some(false));
-        // Extreme values do not overflow u128.
-        assert!(improved(&m(u64::MAX, i64::MAX), &m(u64::MAX, i64::MAX), u16::MAX).is_some());
+        // $1B-scale accounts (1e15 quote lots) fit in u128; absurd values fail closed (None).
+        let big = 1_000_000_000_000_000;
+        assert_eq!(improved(&m(big, big as i64), &m(big - 1, big as i64), 0), Some(true));
+        assert_eq!(improved(&m(u64::MAX, i64::MAX), &m(u64::MAX, i64::MAX), u16::MAX), None);
     }
 
     #[test]
