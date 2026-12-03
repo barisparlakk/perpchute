@@ -137,10 +137,12 @@ test("events: store persists jsonl, reloads, computes fork-only stats", async ()
   const s = new EventStore(path);
   for (const e of eventsFixture as RescueEvent[]) await s.append(e);
   const lines = (await readFile(path, "utf8")).trim().split("\n");
-  assert.equal(lines.length, 2);
+  assert.equal(lines.length, 4);
   const s2 = new EventStore(path);
-  assert.equal(await s2.load(), 2);
-  assert.deepEqual(s2.stats(), [{ rescuer: "Resc1111111111111111111111111111111111111111", rescues: 1, bountiesUsdcAtoms: "217750", lastRescueTs: 1765011602100 }]);
+  assert.equal(await s2.load(), 4);
+  // fork: the reduce + the cancel (D-212 fixture); shadow is never counted; replay bots only in replay stats.
+  assert.deepEqual(s2.stats(), [{ rescuer: "Resc1111111111111111111111111111111111111111", rescues: 2, bountiesUsdcAtoms: "267750", lastRescueTs: 1765011602100 }]);
+  assert.deepEqual(s2.stats("replay"), [{ rescuer: "replay:steady", rescues: 1, bountiesUsdcAtoms: "180249", lastRescueTs: 1763990060000 }]);
 });
 
 test("events server: /events SSE replays + streams, JSON mode, /stats, /health, 404", async () => {

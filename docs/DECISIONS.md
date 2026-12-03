@@ -467,3 +467,25 @@ Amendment (same day, after review):
 - **Opposite-side scope.** "Phoenix doesn't margin it" was measured only at 2000 lots against a 1500-lot long.
 - **Binary size.** The `.so` grew by 15,952 bytes over D-110 (387,528). To upgrade in place on a fork, extend the program account by at least that much, or run `pnpm demo -- --fresh`.
 - **Test count.** D-110's "44" was a miscount: the per-file counts summed to 38. Now 43: rules 5, admin 3, cu_report 1, fork_snapshot 9, invariants 11, m1_owner 12, orderbook_header 2.
+
+## D-212 · 2026-12-04 · Agent B · `RescueEvent` contract matches what the rescuer emits (shared, backward compatible)
+- **`packages/shared/src/types.ts`:** no field added, removed or retyped. The doc comments now say what each mode sets:
+  - **fork:** protection, rescuer (base58), slot and signature are set.
+  - **shadow:** all four are null, bounty is "0".
+  - **replay:** protection, slot and signature are null; rescuer is `"replay:<bot>"` (a simulated bot id, not an address); `ts` is the historical step time.
+  - **Cancels:** `kind: CancelRiskIncreasing` has `sizeLots: "0"`.
+  - **Symbol:** the Phoenix market name as emitted ("SOL"; the rescuer's `WIRE_SUFFIX` is empty).
+  - **SSE framing:** `id: <id>` + `data: <RescueEvent JSON>`, no event name.
+- **`packages/shared/fixtures/rescue-events.json`:** now 4 events, all fake numbers as before:
+  - fork ReduceOnly;
+  - fork **CancelRiskIncreasing** (sizeLots "0", bounty 50,000 = base bounty, Selim's call);
+  - shadow ReduceOnly;
+  - **replay** ReduceOnly (rescuer `replay:steady`, nulls).
+  - Symbols are changed from "SOL-PERP"/"BTC-PERP" to "SOL"/"BTC", as the rescuer emits them.
+- **Web compatibility, checked on main (bba2532), not changed:**
+  - `web/app/api/rescues/stream/route.ts` proxies `/events` byte for byte and loops the fixture as `event: rescue` frames.
+  - `RescueTimeline.tsx` listens to both `onmessage` (our unnamed frames) and `rescue`.
+  - Its `MODE` map has fork/shadow/replay; `kindText` handles CancelRiskIncreasing; slot and signature are null-safe; nothing reads a "-PERP" suffix.
+  - **Cosmetic for D:** `shortAddr("replay:steady")` renders "repl…eady"; showing replay rescuer ids in full would read better.
+  - Not type-checked: `web/` has no node_modules in this worktree. The type change is comments only.
+- **Rescuer tests:** `core.test.ts` now expects 4 fixture events; fork stats count the reduce + cancel, and the replay bot shows only in `stats("replay")`. 35/35.
