@@ -391,3 +391,9 @@ Impact:
 - **Shared:** `packages/shared/idl/ripcord_guard.json` adds error 6022 `NothingToCancel`. No account or type changes.
 - **B:** to use it, send `rescue` with `kind: { cancelRiskIncreasing: {} }`, `sizeLots: 0` and `limitPrice: 0`, with the same accounts and a 1.4M CU limit. Planner hint: cancel first when the trader has same-side resting orders (SPEC §7.1).
 - **D:** none.
+Amendment (same day, after review):
+- **Tests.** The positive test now rests **two** same-side bids at different prices and one oversized ask. One Guard cancel takes both bids (MM 22,979,200 → 20,640,000), and one bounty is paid. A **control** then cancels both sides directly in Phoenix, and the trader returns to its no-order bytes. That proves the ask was still resting after the Guard's cancel and that the byte witness isn't sticky.
+- **CU depends on resting orders, not on the kind.** A `ReduceOnly` rescue with one resting order used **572,309 CU**; the 400k guidance would fail it. B: send **every** rescue with a 1.4M CU limit. ReduceOnly without orders is unchanged by the refactor (276,694, previously 276,616).
+- **Opposite-side scope.** "Phoenix doesn't margin it" was measured only at 2000 lots against a 1500-lot long.
+- **Binary size.** The `.so` grew by 15,952 bytes over D-110 (387,528). To upgrade in place on a fork, extend the program account by at least that much, or run `pnpm demo -- --fresh`.
+- **Test count.** D-110's "44" was a miscount: the per-file counts summed to 38. Now 43: rules 5, admin 3, cu_report 1, fork_snapshot 9, invariants 11, m1_owner 12, orderbook_header 2.

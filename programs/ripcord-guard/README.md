@@ -49,7 +49,7 @@ Then come the remaining accounts: Phoenix `global_trader_index` accounts, follow
 
 For `CancelRiskIncreasing` (`kind` 0), pass `size_lots = 0` and `limit_price = 0` (anything else gives `InvalidAmount`). The accounts are the same. It fails with `NothingToCancel` if no maintenance margin was released.
 
-Compute-unit limit: send a `ReduceOnly` rescue with about 400k (it uses about 275k). Send a cancel with **1.4M**: with resting orders, the Hawkeye views cost about 80k each, and a cancel used 495k on the snapshot.
+Compute-unit limit: **send every rescue, of either kind, with 1.4M** (or simulate first). Without resting orders a `ReduceOnly` uses about 277k. Each resting order on the trader makes the four Hawkeye views dearer (about 13k → about 80k each): a `ReduceOnly` with one resting order used 572k and a cancel 497k on the snapshot (D-111).
 
 ## Onboarding and exit transactions (web app)
 
@@ -127,7 +127,8 @@ Owner instructions are measured on LiteSVM by `tests/cu_report.rs`. `rescue` is 
 | `close_protection` (closes the escrow) | 12,970 |
 | `rescue` (fork, D-108 #2) | 274,261 tx / 274,111 Guard |
 | `rescue` (LiteSVM fork snapshot, 300 lots SOL) | 276,616 tx |
-| `rescue` `CancelRiskIncreasing` (snapshot, 1 bid + 1 ask resting) | 495,282 Guard (`CancelUpTo` 79,186; four Hawkeye views 78–86k each) |
+| `rescue` (snapshot, 300 lots, 1 order resting) | 572,309 tx |
+| `rescue` `CancelRiskIncreasing` (snapshot, 2 bids + 1 ask resting) | 496,586 tx (`CancelUpTo` about 79k; four Hawkeye views 78–86k each) |
 
 Breakdown of a `rescue` (fork, D-108 #2):
 
