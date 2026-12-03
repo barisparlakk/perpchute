@@ -9,6 +9,8 @@ export interface ServerInfo {
   watched: () => number;
   /** Shadow mode only: GET /shadow/{authority}?sub=&pda= → health + plan + simulated before/after. */
   shadow?: (trader: TraderRef) => Promise<unknown>;
+  /** Replay mode only: source label + running report, shown on /health (D-210). */
+  replay?: () => unknown;
 }
 
 const SHADOW_CACHE_MS = 10_000;
@@ -34,9 +36,9 @@ export function createEventServer(store: EventStore, info: ServerInfo): Server {
 
     switch (url.pathname) {
       case "/health":
-        return json(res, 200, { ok: true, mode: info.mode, startedAt: info.startedAt, lastTickAt: info.lastTickAt(), watched: info.watched() });
+        return json(res, 200, { ok: true, mode: info.mode, startedAt: info.startedAt, lastTickAt: info.lastTickAt(), watched: info.watched(), ...(info.replay ? { replay: info.replay() } : {}) });
       case "/stats":
-        return json(res, 200, store.stats());
+        return json(res, 200, store.stats(info.mode === "replay" ? "replay" : "fork"));
       case "/events": {
         const limit = clampInt(url.searchParams.get("limit"), 1, 1000, 100);
         if (url.searchParams.get("format") === "json") return json(res, 200, store.list(limit));

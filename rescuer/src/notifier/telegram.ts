@@ -55,7 +55,7 @@ export class TelegramNotifier {
     const usd = (Number(e.bountyUsdcAtoms) / 1e6).toFixed(2);
     const head = e.mode === "shadow" ? "🧪 Ripcord would pull (shadow simulation, nothing sent)" : "🪂 Ripcord pulled";
     const text = [
-      `${head}: closed ${e.sizeLots} lots ${e.symbol}`,
+      e.kind === "CancelRiskIncreasing" ? `${head}: cancelled risk-increasing ${e.symbol} orders (position untouched)` : `${head}: closed ${e.sizeLots} lots ${e.symbol}`,
       `score ${e.preScore} → ${e.postScore} (${e.preTier} → ${e.postTier})`,
       e.mode === "shadow" ? null : `bounty $${usd}`,
       `trader ${short(e.trader.authority)}/${e.trader.subaccountIndex}`,

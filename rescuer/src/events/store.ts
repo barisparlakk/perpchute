@@ -59,11 +59,11 @@ export class EventStore {
     return () => this.listeners.delete(l);
   }
 
-  /** Per-rescuer totals. Shadow/replay events have no rescuer and are not counted. */
-  stats(): RescuerStats[] {
+  /** Per-rescuer totals of one mode: fork (real Guard rescues) or replay (simulated bots, D-210). Never mixed. */
+  stats(mode: "fork" | "replay" = "fork"): RescuerStats[] {
     const by = new Map<string, { rescues: number; bounty: bigint; last: number | null }>();
     for (const e of this.events) {
-      if (!e.rescuer || e.mode !== "fork") continue;
+      if (!e.rescuer || e.mode !== mode) continue;
       const s = by.get(e.rescuer) ?? { rescues: 0, bounty: 0n, last: null };
       s.rescues += 1;
       s.bounty += BigInt(e.bountyUsdcAtoms);

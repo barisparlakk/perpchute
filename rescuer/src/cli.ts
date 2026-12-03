@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
  * ripcord-rescuer --mode fork|shadow|replay [--once] [--watchlist path] [--port 8787] [--preset balanced]
+ *   replay: [--replay-file risk/data/replay/<preset>.json] [--speed 600] [--seed 42]   (D-210; no chain, no keys)
  *
  * M1: watcher → planner → log, plus the events server (SSE /events, /stats, /health).
  * Fork mode sends Guard `rescue` txs through the executor (M4); shadow mode only simulates (M2).
@@ -23,6 +24,8 @@ import { ShadowRescuer, TopNRegistry } from "./shadow";
 import { ForkExecutor } from "./executor";
 import { TelegramNotifier } from "./notifier/telegram";
 import { USDC_MINT, loadOrCreateWallet, localRpc, readyForkClient } from "./fork/index";
+import { runReplay, type ReplayReport } from "./replay/index";
+import { loadTicks } from "./replay/load";
 
 // Load the repo-root .env if present (values never logged).
 for (const p of [resolve(process.cwd(), ".env"), resolve(process.cwd(), "../.env")]) {
@@ -43,6 +46,9 @@ const { values } = parseArgs({
     trigger: { type: "string" },
     preset: { type: "string" },
     "no-server": { type: "boolean", default: false },
+    "replay-file": { type: "string" },
+    speed: { type: "string" }, // replay: historical ms per real ms (0 = no waits)
+    seed: { type: "string" },
   },
 });
 
@@ -56,8 +62,8 @@ if (values.preset) overrides.RESCUER_PRESET = values.preset;
 const cfg = loadConfig(process.env, overrides);
 const log = pino({ level: cfg.logLevel, base: { mode: cfg.mode } });
 
-// Shadow safety first, before any client exists.
-if (cfg.mode === "shadow") {
+// Shadow safety first, before any client exists. Replay never signs either: same guards.
+if (cfg.mode === "shadow" || cfg.mode === "replay") {
   assertNoSigner();
   installSendGuard();
 }
@@ -85,11 +91,7 @@ function buildRegistry(c: Config, source: HealthSource): Registry {
 }
 
 async function main() {
-  if (cfg.mode === "replay") {
-    // INTEGRATION: replay mode feeds Risk API /replay/events through planner + executor (M7).
-    log.warn("replay mode is not implemented yet (M7)");
-    return;
-  }
+  if (cfg.mode === "replay") return replay();
   log.info({ rpc: redactUrl(cfg.rpcUrl), riskApi: cfg.riskApiUrl ?? "local fallback", preset: cfg.preset }, "starting rescuer");
 
   // Fork: Surfpool can fail the first snapshot load, which would leave the client rejected for good (D-208).
@@ -155,7 +157,7 @@ async function main() {
         if (out.status === "rescued") {
           await store.append(out.event);
           await tg?.rescued(out.event);
-          log.warn({ trader: h.trader, symbol: out.event.symbol, sizeLots: out.event.sizeLots, score: `${out.event.preScore} → ${out.event.postScore}`, tier: `${out.event.preTier} → ${out.event.postTier}`, bountyAtoms: out.event.bountyUsdcAtoms, sig: out.signature }, "RESCUED");
+          log.warn({ trader: h.trader, kind: out.event.kind, symbol: out.event.symbol, sizeLots: out.event.sizeLots, score: `${out.event.preScore} → ${out.event.postScore}`, tier: `${out.event.preTier} → ${out.event.postTier}`, bountyAtoms: out.event.bountyUsdcAtoms, sig: out.signature }, "RESCUED");
         } else if (out.status === "failed") log.error({ trader: h.trader, guardError: out.guardError, err: out.reason.slice(0, 400) }, "rescue failed");
         else log.info({ trader: h.trader, reason: out.reason }, "rescue skipped");
       }
@@ -187,6 +189,33 @@ async function main() {
     },
   });
   server?.close();
+}
+
+/** Replay (M7, D-210): C's replayed liquidations → Guard gates → competing bots → events/SSE/leaderboard. */
+async function replay() {
+  const policy = PRESETS[cfg.preset];
+  const speed = values.speed !== undefined ? Number(values.speed) : values.once ? 0 : 600;
+  const { ticks, source, note } = await loadTicks({ file: values["replay-file"], riskApiUrl: cfg.riskApiUrl, phoenixApiUrl: cfg.phoenixApiUrl, preset: cfg.preset, policy, log: (m) => log.warn(m) });
+  log.info({ source, input: note, ticks: ticks.length, preset: cfg.preset, speed }, "replay: starting");
+  // Own log file, truncated per run: replay events never mix with fork events.
+  // Fixed replay-only path (never RESCUER_EVENTS_PATH): the rm below must not be able to touch fork/shadow history.
+  const eventsPath = resolve("data/replay-events.jsonl");
+  if (eventsPath === resolve(cfg.eventsPath)) throw new Error("replay events path equals the fork/shadow events path; refusing to truncate it");
+  await import("node:fs/promises").then((f) => f.rm(eventsPath, { force: true }));
+  const store = new EventStore(eventsPath, 200_000); // all of C's ~2.8k episodes × steps stay in memory, so /stats is complete
+  let report: ReplayReport | null = null;
+  let lastTickAt: number | null = null;
+  let emitted = 0;
+  const server = values["no-server"] ? null : createEventServer(store, { mode: "replay", startedAt: Date.now(), lastTickAt: () => lastTickAt, watched: () => ticks.length, replay: () => ({ source, input: note, preset: cfg.preset, emitted, report }) });
+  server?.listen(cfg.port, () => log.info({ port: cfg.port }, "events server: GET /events (SSE), /stats (bot leaderboard), /health"));
+  report = await runReplay({
+    ticks, policy, source, speed, seed: values.seed ? Number(values.seed) : 42,
+    emit: async (e) => { lastTickAt = Date.now(); emitted++; await store.append(e); },
+  });
+  log.info({ ...report, leaderboard: undefined }, "replay: done");
+  for (const b of report.leaderboard) log.info(b, "replay: leaderboard");
+  if (values.once) server?.close();
+  else log.info("replay finished; events server stays up (Ctrl-C to stop)");
 }
 
 main().catch((e) => {

@@ -353,6 +353,76 @@ Evidence (fresh fork, then reuse runs; conservative preset; 100 USDC, long 1500 
 - Not verified: the "keeper idle → restart" branch on a reused fork; redeploying a *changed* `.so` onto a reused fork (Surfpool's program cache). **A new Guard build ⇒ `pnpm demo -- --fresh`.**
 
 
+## D-209 · 2026-12-03 · Agent B · Rescuer reads the Guard IDL from packages/shared
+- `rescuer/src/executor/guard.ts` and `rescuer/test/executor.test.ts` import `packages/shared/idl/ripcord_guard.json` (A's file, on main since 479ddd8). The local copy `rescuer/src/executor/ripcord_guard.idl.json` is deleted. Before deleting it, I checked that both files parse to the same JSON; only the line endings differ.
+- The import is a relative path. `@ripcord/shared` exports only `.` and `./fixtures/*`, so this change does not touch shared.
+- A new Guard IDL now reaches the rescuer through main alone. Tests: 26/26.
+
+## D-210 · 2026-12-03 · Agent B · M7 `replay` mode: C's replayed liquidations → Guard gates → competing bots → events
+`pnpm --filter @ripcord/rescuer start -- --mode replay [--replay-file risk/data/replay/<preset>.json] [--preset balanced] [--speed 600] [--seed 42] [--once]`
+
+- **No chain, no keys, no sends.** At startup it runs the same `assertNoSigner` and send guard as shadow mode. Events have `mode:"replay"`, `signature:null`, `slot:null`, `protection:null`, and rescuer ids `replay:<bot>`, so they can never pass for a real address.
+- **Input, best first:**
+  1. C's results file (`ripcord_risk.replay` output) has, per step: time, price, score before/after, and size as a fraction of the original position. Base units become lots via Phoenix `/v1/view/exchange/markets` `baseLotsDecimals`, the same source as C's `engine.lot_decimals`. If that call fails, sizes stay in base units and the run logs it.
+  2. The Risk API `GET /replay/events` returns `ReplayEvent[]`, which has no per-step score or time. The tick is set to `wouldTriggerAt`, `preScore` = trigger, later steps are 1 min apart and use the previous `expectedScoreAfter`. These ticks are flagged `approx`. When the API answers with `X-Ripcord-Source: fixture`, the run is labelled `risk-api-fixture` in the log and on `/health` ("every number is fake").
+  3. **Today the API still serves fixtures and C's results are gitignored on C's machine, so the real 30-day run needs C's file. See STATUS "Needs".** The API also caps `limit` at 1000, below C's 2,771 episodes.
+- **Guard gates (off-chain mirror of the fork executor + Guard rules), per trader account across its episodes:**
+  - `preScore ≥ triggerScore`;
+  - cooldown = `cooldownSlots × 400 ms`;
+  - `step_bps` = fraction **of the current position**, rounded up, ≤ `maxStepBps`;
+  - rolling window: the sum of `step_bps` within 216,000 slots ≤ `maxTotalBps`;
+  - `pre − post ≥ minImprovement`.
+  - A step that fails a gate is counted by reason, not emitted.
+- **Bounty** = the on-chain formula `min(bountyBase + bountyBps·notional, bountyCap)`. Without a notional it uses C's `bounty_usd`, or 0 if that is missing too.
+- **Tiers** use the score-only approximation from C's `engine.map_tier`: ≥1000 Liquidatable, ≥500 AtRisk, otherwise Safe. Replay has no margins to compute exact tiers.
+- **Competing rescuers:** 3 simulated bots with latency, jitter and miss-rate profiles (`replay:sprinter`, `replay:steady`, `replay:lazy`) race for each accepted step. The race uses a seeded PRNG (mulberry32), so a run is reproducible for a given `--seed`. The fastest bot that does not miss wins the bounty; if every bot misses, the step is "unclaimed".
+- **Outputs:**
+  - `data/replay-events.jsonl` is separate from fork events and truncated each run.
+  - SSE `/events` uses the same frames as fork.
+  - `/stats` is the bot leaderboard. `EventStore.stats(mode)` counts replay *or* fork, never both.
+  - `/health.replay` holds the source, input and report (accepted, rejected by reason, unclaimed, approx ticks, leaderboard with median latency).
+  - `--speed` = historical ms per real ms, gaps capped at 2 s. The default is 600, so 30 days play in about an hour or less; `--once` runs with no waits and exits.
+- **Finding for C:** `replay.py` caps `frac_of_original` at `maxStepBps` (and the total at `maxTotalBps`) **of the original position**. The Guard measures `step_bps` against the **current** position. So a second 25% step of a balanced rescue is 33% of what is left and is rejected with `max-step`. C's prevented % is therefore an upper bound on what the deployed Guard allows. Replay mode counts how many steps this affects once it runs on C's real file.
+- **Evidence:**
+  - Unit tests: 6 new, 32/32 in total (gates, conversions, bounty, race determinism, replay-only stats).
+  - End to end on a 3-step sample in C's file format, with live Phoenix decimals:
+    - SOL 12.5 → 1250 lots, BTC 0.05 → 500 lots;
+    - 2 accepted, 1 rejected `max-step` (exactly the finding above);
+    - events and leaderboard served.
+  - API path against a local mock that sends the fixture header: the source is labelled `risk-api-fixture` on `/health`, `/stats` shows the leaderboard, and `/events` serves the replay events.
+- **D-210 amendment 1 (same day, after review):**
+  - **Clamp, don't drop.** Gates now match `ForkExecutor`: a step bigger than `maxStepBps` of the current position, or than the window room, is **clamped**, not rejected (`min(step, cap)` + `fitWindow`). Clamped steps are counted in `report.clamped`. Their `sizeLots` is floored, and their post score is a linear approximation, `pre − (pre − post) × scale`. `min_improvement` is checked on that approximation.
+  - **Finding for C, corrected.** Verified in `replay.py` `rescue_step`: steps are fractions of the **original** size, with `room = maxTotalBps − done` of the original. The Guard counts `step_bps` against the **current** position. A second 25%-of-original step is therefore 33% of the current position, and the Guard clamps it to 25% of the current (≈ 18.75% of the original). Effect on C's prevented % is **unknown** until replay mode runs on C's file; the `clamped` count will show it. I no longer call it an upper bound.
+  - **Events path.** The replay events path is fixed at `data/replay-events.jsonl`. It is never read from `RESCUER_EVENTS_PATH`, and replay refuses to start if it equals the fork/shadow path, so the per-run truncate can't touch fork history.
+  - **In-memory cap.** It is 200,000 in replay mode, so `/stats` covers the whole run.
+  - **API path re-run.** Notional is now computed from `sizeLots` / 10^decimals × `limitPrice`, so bounties are non-zero (400,000 atoms on the mock).
+  - **Sample re-run:** 3 accepted, 1 clamped (SOL 1250 → 937 lots, post 653 approx).
+  - **Not run yet:** C's real file, and the real Risk API (`uv` first install timed out here; not retried).
+
+## D-211 · 2026-12-03 · Agent B · Rescuer sends CancelRiskIncreasing first (A's D-111), 1.4M CU for every rescue
+**Pending A's PR #8.** The Guard side (kind 0, error 6022) is on `agent/a-guard`, not yet on main.
+- **Shared IDL:** `packages/shared/idl/ripcord_guard.json` is taken from `origin/agent/a-guard` (7259175). Its only change is the new error 6022 `NothingToCancel`; no account or type changes. It is the same file A's PR #8 brings, so the merge has no conflict.
+- **CU:** every `rescue` tx already carried `SetComputeUnitLimit(1_400_000)` (`ORDER_CU`, since D-205), for both kinds. D-111 measured 572k for a ReduceOnly with one resting order and 497k for a cancel.
+- **Executor:**
+  - **Encoding.** `kind: CancelRiskIncreasing` is enum 0, with `size_lots = 0`, `limit_price = 0` and the same accounts as ReduceOnly. No window fit, no price band.
+  - **Step order (`stepsToTry`):** the plan's cancel steps first (C's `/plan` emits them when it sees same-side orders), then its reduce-only step.
+  - **Probe when the plan has no cancel.** The local planner and the fork's Hawkeye health can't see resting orders. Rise 0.12.1 has no per-trader orderbook read; `HawkeyeAssetReturn` has no order fields. So the executor sends a **cancel first anyway** (`probeCancel`, default on). The Guard is the judge: `NothingToCancel` (6022) fails in simulation, so nothing lands, no cooldown starts and no bounty is paid. The executor then goes straight on to the reduce-only step in the same call.
+  - **Memo.** A trader+market that answered `NothingToCancel` is not probed again for 30 s, so there are no repeat simulations each tick. Per D-111, a cancel is never retried.
+- **After a landed cancel:** the cooldown is running, so the next tick skips. After the cooldown, a still-at-risk trader is probed again: `NothingToCancel`, then reduce-only.
+- **Display:** Telegram and the demo print "cancelled risk-increasing SOL orders (position untouched)" for kind 0. The rescuer's `RESCUED` log carries `kind`.
+- **Demo:** `seed-position --order-lots N [--order-offset 3]` rests a same-side order (a long gets a bid 3% under the mark) on **both** twins, so the twins stay identical. `pnpm demo` seeds 500 lots by default (`--order-lots 0` = none).
+- **Tests:** 34/34. New tests cover: cancel encodes as 0 with size/price 0 and the same accounts; 6022 maps to `NothingToCancel`; step order, probe and memo; the Telegram cancel text.
+- **Evidence:** `pnpm demo -- --fresh` (conservative, trigger 700) on a fresh fork, with A's `.so` checked before deploy (sha256 `0b29f803…1abe`, 387,528 bytes). Both twins: 100 USDC, long 1500 lots SOL, plus a resting bid of 500 lots 3% under the mark.
+  - **Cancel.** At −5.5% the protected twin was Cancellable 710. The probe cancel **landed**: `RescueExecuted` with kind CancelRiskIncreasing, score 710 → 457, Cancellable → Safe, bounty 50,000 atoms, position untouched (1500 lots), 358,077 CU.
+  - **Reduce after the cooldown.** At −7% the protected twin was back at Cancellable 708. The probe got `NothingToCancel` in simulation: nothing landed, and the log says "nothing to cancel; trying reduce-only". In the same call the reduce-only landed: 300 lots, 708 → 574, bounty 240,740 atoms, 277,050 CU.
+  - **End state.** Protected AtRisk 574 with 1200 lots; unprotected Liquidatable 1214 with 1500 lots. Signatures are in `rescuer/data/demo-last.json`.
+- **D-211 amendment 1 (after review):**
+  - **Fall-through.** A cancel that does not land never blocks the reduce: any outcome other than `rescued` (refused, skipped, transport error) goes straight on to the reduce-only step (`runSteps`). Without this, a Guard without D-111 (main today, or a reused fork with an older `.so`) or a plan cancel on a market where the trader has no position would block every reduce.
+  - **Memo.** Only deterministic refusals are memoed for 30 s: `NothingToCancel` (6022) and `UnsupportedKind` (6019). A transport failure probes again next tick.
+  - **Wording.** "Never retried" means within the same call. The probe repeats after the 30 s memo, because new orders may have arrived.
+  - **Tests.** Unit test of the loop and memo: 35/35.
+  - **Not verified on chain:** the error an older `.so` really returns for kind 0. The fall-through doesn't depend on it.
+
 ## D-111 · 2026-12-03 · Agent A · `rescue` kind `CancelRiskIncreasing` (M6 stretch; IDL adds one error)
 Context: SPEC §5.3 step 5 and the M6 stretch. Selim's GO came through the lead: cancel only orders that would increase the trader's risk; never place an order or touch funds.
 Spike (real Phoenix and Hawkeye binaries on the D-109 LiteSVM snapshot; the trader's `position_authority` was swapped for a throwaway key to rest orders, since the snapshot has none and no owner key):

@@ -127,3 +127,12 @@ export async function marketOrder(rpc: Rpc, client: PhoenixClient, w: ForkWallet
   const ix = await client.ixs.buildPlaceMarketOrder({ authority: w.address as any, symbol: symbol as any, orderPacket: packet, traderPdaIndex: 0, traderSubaccountIndex: 0 });
   return send(rpc, [buildSetComputeUnitLimitIx(ORDER_CU), ix as any], w, `${reduceOnly ? "ReduceOnly " : ""}${side === Side.Bid ? "buy" : "sell"} ${lots} ${symbol}`);
 }
+
+/** Fork only: a resting post-only-ish limit order at `priceTicks` (D-211: a same-side bid for the CancelRiskIncreasing demo). */
+export async function limitOrder(rpc: Rpc, client: PhoenixClient, w: ForkWallet, symbol: string, side: Side, lots: bigint, priceTicks: bigint) {
+  const packet = await client.orderPackets.buildLimitOrderPacket({ symbol, side, priceUsd: 1, baseUnits: 1 });
+  packet.priceInTicks = priceTicks as any;
+  packet.numBaseLots = lots as any;
+  const ix = await client.ixs.buildPlaceLimitOrder({ authority: w.address as any, symbol: symbol as any, orderPacket: packet, traderPdaIndex: 0, traderSubaccountIndex: 0 });
+  return send(rpc, [buildSetComputeUnitLimitIx(ORDER_CU), ix as any], w, `limit ${side === Side.Bid ? "bid" : "ask"} ${lots} ${symbol} @ ${priceTicks} ticks`);
+}
