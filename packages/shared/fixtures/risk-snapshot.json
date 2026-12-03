@@ -1,0 +1,24 @@
+{
+  "trader": { "authority": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU", "pdaIndex": 0, "subaccountIndex": 0 },
+  "ts": 1765011600000,
+  "tier": "AtRisk",
+  "score": 862,
+  "effectiveCollateralUsd": 1240.5,
+  "maintenanceMarginUsd": 1069.3,
+  "positions": [
+    {
+      "symbol": "SOL-PERP",
+      "side": "long",
+      "sizeLots": "4200",
+      "notionalUsd": 10710.0,
+      "entryPrice": 271.4,
+      "markPrice": 255.0,
+      "liqPrice": 243.8,
+      "leverage": 8.6,
+      "unrealizedPnlUsd": -688.8
+    }
+  ],
+  "pLiq": { "h15m": 0.07, "h1h": 0.31, "h4h": 0.58 },
+  "sigmaDistance": 0.92,
+  "model": "baseline"
+}

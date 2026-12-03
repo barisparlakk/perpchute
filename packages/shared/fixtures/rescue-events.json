@@ -1,0 +1,38 @@
+[
+  {
+    "id": "evt_01",
+    "mode": "fork",
+    "trader": { "authority": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU", "pdaIndex": 0, "subaccountIndex": 0 },
+    "protection": "Prot1111111111111111111111111111111111111111",
+    "rescuer": "Resc1111111111111111111111111111111111111111",
+    "kind": "ReduceOnly",
+    "symbol": "SOL-PERP",
+    "sizeLots": "1050",
+    "preScore": 862,
+    "postScore": 541,
+    "preTier": "AtRisk",
+    "postTier": "Safe",
+    "bountyUsdcAtoms": "217750",
+    "slot": 312450981,
+    "signature": "5h3fork1111111111111111111111111111111111111111111111111111111111111111111111111111111",
+    "ts": 1765011602100
+  },
+  {
+    "id": "evt_02",
+    "mode": "shadow",
+    "trader": { "authority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "pdaIndex": 0, "subaccountIndex": 0 },
+    "protection": null,
+    "rescuer": null,
+    "kind": "ReduceOnly",
+    "symbol": "BTC-PERP",
+    "sizeLots": "120",
+    "preScore": 911,
+    "postScore": 702,
+    "preTier": "AtRisk",
+    "postTier": "Safe",
+    "bountyUsdcAtoms": "0",
+    "slot": null,
+    "signature": null,
+    "ts": 1765011655000
+  }
+]

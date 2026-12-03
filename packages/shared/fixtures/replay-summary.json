@@ -1,0 +1,17 @@
+{
+  "preset": "balanced",
+  "window": { "from": 1762387200000, "to": 1764979200000 },
+  "liquidationsInWindow": 1284,
+  "liquidationsPrevented": 803,
+  "preventedPct": 62.5,
+  "usdSaved": 412930.12,
+  "bountiesPaidUsd": 1890.44,
+  "slippageCostUsd": 6120.8,
+  "falsePositiveRescues": 211,
+  "falsePositiveCostUsd": 18440.0,
+  "byMarket": [
+    { "symbol": "SOL-PERP", "liquidations": 402, "prevented": 260, "usdSaved": 121004.5 },
+    { "symbol": "BTC-PERP", "liquidations": 251, "prevented": 170, "usdSaved": 140210.0 }
+  ],
+  "dataSource": "synthetic"
+}

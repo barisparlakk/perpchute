@@ -1,0 +1,29 @@
+{
+  "trader": { "authority": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU", "pdaIndex": 0, "subaccountIndex": 0 },
+  "ts": 1765011600500,
+  "needed": true,
+  "preScore": 862,
+  "steps": [
+    {
+      "kind": "CancelRiskIncreasing",
+      "symbol": "SOL-PERP",
+      "sizeLots": "0",
+      "reduceFraction": 0,
+      "limitPrice": 0,
+      "expectedScoreAfter": 840,
+      "expectedSlippageBps": 0
+    },
+    {
+      "kind": "ReduceOnly",
+      "symbol": "SOL-PERP",
+      "sizeLots": "1050",
+      "reduceFraction": 0.25,
+      "limitPrice": 252.45,
+      "expectedScoreAfter": 548,
+      "expectedSlippageBps": 18
+    }
+  ],
+  "expectedScoreAfter": 548,
+  "pLiqAfter": { "h1h": 0.06 },
+  "reason": "SOL-PERP long is 0.92σ from liquidation. Cancel 1 risk-increasing order, close 25% → score 862 → 548."
+}

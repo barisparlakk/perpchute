@@ -1,0 +1,9 @@
+#!/bin/sh
+# Strips AI attribution lines from every commit message (team rule: no AI attribution).
+MSG_FILE="$1"
+TMP="$(mktemp)"
+grep -viE '^(co-authored-by:.*(claude|anthropic)|claude-session:|.*generated with \[?claude code|🤖)' "$MSG_FILE" > "$TMP" || true
+# drop trailing blank lines left behind
+awk 'NF{p=NR} {a[NR]=$0} END{for(i=1;i<=p;i++) print a[i]}' "$TMP" > "$MSG_FILE"
+rm -f "$TMP"
+exit 0

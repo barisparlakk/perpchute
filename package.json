@@ -1,0 +1,9 @@
+{
+  "name": "ripcord",
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "setup": "bash scripts/setup.sh"
+  }
+}

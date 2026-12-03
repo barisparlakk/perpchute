@@ -1,0 +1,32 @@
+# deps / builds
+node_modules/
+.next/
+dist/
+out/
+target/
+.anchor/
+test-ledger/
+.surfpool/
+__pycache__/
+.venv/
+*.pyc
+.ipynb_checkpoints/
+
+# data
+risk/data/*
+!risk/data/sample/
+rescuer/data/
+
+# secrets
+.env
+.env.*
+!.env.example
+.keys/
+*.keypair.json
+id.json
+
+# os / editors
+.DS_Store
+.vscode/
+.idea/
+.claude/settings.local.json
