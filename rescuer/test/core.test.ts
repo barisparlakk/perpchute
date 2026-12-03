@@ -137,10 +137,12 @@ test("events: store persists jsonl, reloads, computes fork-only stats", async ()
   const s = new EventStore(path);
   for (const e of eventsFixture as RescueEvent[]) await s.append(e);
   const lines = (await readFile(path, "utf8")).trim().split("\n");
-  assert.equal(lines.length, 2);
+  assert.equal(lines.length, 4);
   const s2 = new EventStore(path);
-  assert.equal(await s2.load(), 2);
-  assert.deepEqual(s2.stats(), [{ rescuer: "Resc1111111111111111111111111111111111111111", rescues: 1, bountiesUsdcAtoms: "217750", lastRescueTs: 1765011602100 }]);
+  assert.equal(await s2.load(), 4);
+  // fork: the reduce + the cancel (D-212 fixture); shadow is never counted; replay bots only in replay stats.
+  assert.deepEqual(s2.stats(), [{ rescuer: "Resc1111111111111111111111111111111111111111", rescues: 2, bountiesUsdcAtoms: "267750", lastRescueTs: 1765011602100 }]);
+  assert.deepEqual(s2.stats("replay"), [{ rescuer: "replay:steady", rescues: 1, bountiesUsdcAtoms: "180249", lastRescueTs: 1763990060000 }]);
 });
 
 test("events server: /events SSE replays + streams, JSON mode, /stats, /health, 404", async () => {
@@ -309,4 +311,44 @@ test("events server: /shadow/{authority} validates input, serializes bigint, 404
     srv.close();
     off.close();
   }
+});
+
+test("planner (D-213): cancel first only for same-side, non-reduce-only resting orders (REST source)", () => {
+  const h = health(864.7); // long 1500 SOL
+  const o = (side: "bid" | "ask", reduceOnly = false, symbol = "SOL") => ({ symbol, side, lots: 100n, reduceOnly });
+  assert.equal(localPlan({ ...h, restingOrders: undefined }, PRESETS.balanced).steps.length, 1, "orders unknown (Hawkeye): reduce only");
+  assert.equal(localPlan({ ...h, restingOrders: [o("ask"), o("bid", true), o("bid", false, "BTC")] }, PRESETS.balanced).steps.length, 1, "opposite side / reduce-only / other market: nothing to cancel");
+  const p = localPlan({ ...h, restingOrders: [o("bid"), o("bid")] }, PRESETS.balanced);
+  assert.deepEqual(p.steps.map((s) => s.kind), ["CancelRiskIncreasing", "ReduceOnly"]);
+  assert.equal(p.steps[0].sizeLots, "0");
+  assert.match(p.reason, /^cancel 2 risk-increasing order\(s\) on SOL, then if still at risk: /);
+  const short = { ...h, positions: [{ symbol: "SOL", baseLots: -1500n }], restingOrders: [o("ask")] };
+  assert.equal(localPlan(short, PRESETS.balanced).steps[0].kind, "CancelRiskIncreasing", "short → asks are risk-increasing");
+  assert.equal(localPlan({ ...h, score: 100, restingOrders: [o("bid")] }, PRESETS.balanced).needed, false);
+});
+
+test("planner (D-213): no plan when max_step rounds the position to 0 lots (the Guard could not execute it)", () => {
+  const tiny = { ...health(864.7), positions: [{ symbol: "SHAZ", baseLots: -1n }] };
+  const p = localPlan(tiny, PRESETS.balanced); // 25% of 1 lot = 0
+  assert.equal(p.needed, false);
+  assert.match(p.reason, /too small for one max-step rescue/);
+  assert.equal(localPlan({ ...tiny, positions: [{ symbol: "SHAZ", baseLots: -4n }] }, PRESETS.balanced).steps[0].sizeLots, "1");
+});
+
+test("REST health (D-213): resting orders parsed from Rise TraderStateSubaccountSnapshot.orders", async () => {
+  const { RestHealthSource } = await import("../src/phoenix/health");
+  const row = (side: string, lots: string, extra: Record<string, unknown> = {}) => ({ orderSequenceNumber: "1", side, orderType: "limit", priceTicks: "1", priceUsd: "1", sizeRemainingLots: lots, initialSizeLots: lots, reduceOnly: false, status: "open", ...extra });
+  const snap = { snapshot: { subaccounts: [{ subaccountIndex: 0, sequence: 1, collateral: "0", positions: [{ symbol: "SOL", basePositionLots: "1500" }], splines: [], triggers: [],
+    margin: { effectiveCollateral: { ui: "100" }, maintenanceMargin: { ui: "80" }, riskTier: "cancellable" },
+    orders: [{ symbol: "SOL", orders: [row("bid", "500"), row("ask", "200"), row("bid", "50", { reduceOnly: true }), row("bid", "70", { isStopLoss: true })] }] }] } };
+  const client: any = { api: { traders: () => ({ getTraderStateSnapshot: async () => snap }) } };
+  const h = (await new RestHealthSource(client).read({ authority: "x", pdaIndex: 0, subaccountIndex: 0 }))!;
+  assert.deepEqual(h.restingOrders, [
+    { symbol: "SOL", side: "bid", lots: 500n, reduceOnly: false },
+    { symbol: "SOL", side: "ask", lots: 200n, reduceOnly: false },
+    { symbol: "SOL", side: "bid", lots: 50n, reduceOnly: true },
+  ]);
+  const p = localPlan(h, PRESETS.balanced);
+  assert.deepEqual(p.steps.map((s) => s.kind), ["CancelRiskIncreasing", "ReduceOnly"]);
+  assert.match(p.reason, /^cancel 1 risk-increasing order/);
 });

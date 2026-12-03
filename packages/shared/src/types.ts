@@ -95,23 +95,30 @@ export interface RescuePlan {
   reason: string; // human-readable, shown in UI and Telegram
 }
 
-/** Emitted by the rescuer (SSE /events) — mirrors on-chain RescueExecuted + context. */
+/**
+ * Emitted by the rescuer (SSE /events) — mirrors on-chain RescueExecuted + context. Per mode (D-212):
+ * - fork:   a landed Guard `rescue` tx. protection, rescuer (base58), slot and signature are all set.
+ * - shadow: a mainnet simulation, never sent. protection, rescuer, slot and signature are null; bounty "0".
+ * - replay: C's replayed liquidations (D-210). protection, slot and signature are null; rescuer is a simulated
+ *           bot id ("replay:<name>", not an address); ts is the historical time of the step.
+ * Frames: `id: <id>` + `data: <RescueEvent JSON>` (no event name) on GET /events.
+ */
 export interface RescueEvent {
   id: string;
   mode: "fork" | "shadow" | "replay";
   trader: TraderRef;
-  protection: string | null; // Protection PDA (null in shadow)
-  rescuer: string | null;
-  kind: RescueKind;
-  symbol: string;
+  protection: string | null; // Protection PDA; null in shadow and replay
+  rescuer: string | null; // fork: rescuer wallet; replay: "replay:<bot>"; shadow: null
+  kind: RescueKind; // CancelRiskIncreasing: sizeLots "0", position untouched (D-111/D-211)
+  symbol: string; // Phoenix market symbol as emitted, e.g. "SOL" (no "-PERP" suffix; rescuer WIRE_SUFFIX)
   sizeLots: string;
   preScore: number;
   postScore: number;
   preTier: RiskTier;
   postTier: RiskTier;
   bountyUsdcAtoms: string;
-  slot: number | null;
-  signature: string | null; // null in shadow/replay
+  slot: number | null; // null in shadow and replay
+  signature: string | null; // null in shadow and replay
   ts: number;
 }
 

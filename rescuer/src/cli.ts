@@ -14,7 +14,7 @@ import { createPhoenixClient } from "@ellipsis-labs/rise";
 import { PRESETS } from "@ripcord/shared";
 import { loadConfig, redactUrl, type Config } from "./config";
 import { assertNoSigner, installSendGuard } from "./shadow/guard";
-import { HawkeyeHealthSource, RestHealthSource, type HealthSource } from "./phoenix/health";
+import { HawkeyeHealthSource, RestHealthSource, riskIncreasing, type HealthSource } from "./phoenix/health";
 import { GuardRegistry, WatchlistRegistry, type Registry } from "./registry";
 import { FillsDiscoveryRegistry } from "./registry/fills";
 import { EventStore } from "./events/store";
@@ -141,7 +141,7 @@ async function main() {
     riskApiUrl: cfg.riskApiUrl,
     minGapMs: cfg.mode === "shadow" ? 250 : 0,
     onResult: async ({ health, plan }) => {
-      const h = { trader: `${health.trader.authority.slice(0, 8)}…/${health.trader.subaccountIndex}`, tier: health.tier, score: Number.isFinite(health.score) ? Math.round(health.score) : "underwater", ecUsd: health.effectiveCollateralUsd.toFixed(2), positions: health.positions.map((p) => `${p.symbol}:${p.baseLots}`) };
+      const h = { trader: `${health.trader.authority.slice(0, 8)}…/${health.trader.subaccountIndex}`, tier: health.tier, score: Number.isFinite(health.score) ? Math.round(health.score) : "underwater", ecUsd: health.effectiveCollateralUsd.toFixed(2), positions: health.positions.map((p) => `${p.symbol}:${p.baseLots}`), ...(health.restingOrders ? { orders: health.restingOrders.length, riskIncreasingOrders: health.positions.reduce((n, p) => n + riskIncreasing(health.restingOrders, p).length, 0) } : {}) };
       if (plan?.needed) log.warn({ ...h, plan: { source: plan.source, steps: plan.steps, expectedScoreAfter: plan.expectedScoreAfter, reason: plan.reason } }, "would rescue");
       else log.debug(h, "healthy");
       // Shadow watches strangers' mainnet accounts: warn only their own subscribers, never the broadcast chat.

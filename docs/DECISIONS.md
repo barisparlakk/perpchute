@@ -469,6 +469,54 @@ Amendment (same day, after review):
 - **Test count.** D-110's "44" was a miscount: the per-file counts summed to 38. Now 43: rules 5, admin 3, cu_report 1, fork_snapshot 9, invariants 11, m1_owner 12, orderbook_header 2.
 - **Addendum (2026-12-04, Selim):** cancels keep the base bounty (`bounty_base`, capped). No code change.
 
+## D-212 · 2026-12-04 · Agent B · `RescueEvent` contract matches what the rescuer emits (shared, backward compatible)
+- **`packages/shared/src/types.ts`:** no field added, removed or retyped. The doc comments now say what each mode sets:
+  - **fork:** protection, rescuer (base58), slot and signature are set.
+  - **shadow:** all four are null, bounty is "0".
+  - **replay:** protection, slot and signature are null; rescuer is `"replay:<bot>"` (a simulated bot id, not an address); `ts` is the historical step time.
+  - **Cancels:** `kind: CancelRiskIncreasing` has `sizeLots: "0"`.
+  - **Symbol:** the Phoenix market name as emitted ("SOL"; the rescuer's `WIRE_SUFFIX` is empty).
+  - **SSE framing:** `id: <id>` + `data: <RescueEvent JSON>`, no event name.
+- **`packages/shared/fixtures/rescue-events.json`:** now 4 events, all fake numbers as before:
+  - fork ReduceOnly;
+  - fork **CancelRiskIncreasing** (sizeLots "0", bounty 50,000 = base bounty, Selim's call);
+  - shadow ReduceOnly;
+  - **replay** ReduceOnly (rescuer `replay:steady`, nulls).
+  - Symbols are changed from "SOL-PERP"/"BTC-PERP" to "SOL"/"BTC", as the rescuer emits them.
+- **Web compatibility, checked on main (bba2532), not changed:**
+  - `web/app/api/rescues/stream/route.ts` proxies `/events` byte for byte and loops the fixture as `event: rescue` frames.
+  - `RescueTimeline.tsx` listens to both `onmessage` (our unnamed frames) and `rescue`.
+  - Its `MODE` map has fork/shadow/replay; `kindText` handles CancelRiskIncreasing; slot and signature are null-safe; nothing reads a "-PERP" suffix.
+  - **Cosmetic for D:** `shortAddr("replay:steady")` renders "repl…eady"; showing replay rescuer ids in full would read better.
+  - Not type-checked: `web/` has no node_modules in this worktree. The type change is comments only.
+- **Rescuer tests:** `core.test.ts` now expects 4 fixture events; fork stats count the reduce + cancel, and the replay bot shows only in `stats("replay")`. 35/35.
+
+## D-213 · 2026-12-04 · Agent B · Shadow plans cancel-first from REST orders; no plan for a position below one max step
+- **Resting orders from REST.** `RestHealthSource` (shadow / mainnet) now reads each subaccount's resting orders from Phoenix REST: `TraderStateSubaccountSnapshot.orders[].orders[]`. Stop-loss and conditional orders are dropped. They go to `TraderHealth.restingOrders`. Hawkeye (fork) leaves it `undefined` (unknown), so the fork keeps the D-211 probe.
+- **Cancel-first plan.** `localPlan` puts a `CancelRiskIncreasing` step (sizeLots "0") before the reduce-only for every position with same-side, non-reduce-only resting orders (long → bids, short → asks). This is the rule of the Guard's D-111 cancel and of C's `_risk_increasing`. The plan's reason starts "cancel N risk-increasing order(s) on SOL, then if still at risk: …". Shadow still **simulates** the reduce-only step only: there is no simulated cancel "as the trader". The plan and log show the cancel.
+- **Fix: tiny positions.** For a position where `floor(|pos| × max_step_bps / 10⁴)` is 0 lots (1–3 lots at 25%), the planner used to plan a 1-lot "100% close" the Guard can't execute. It now says "too small for one max-step rescue" (needed: false).
+- **Logging.** The `would rescue` / `healthy` log lines carry `orders` and `riskIncreasingOrders` (REST source).
+- **Live check, 4 Dec, public mainnet RPC, read-only, no keys:**
+  - **Pass 1** (balanced, trigger 800, top 20): 20 real traders watched, 0 at risk. Nobody is near 800 today.
+  - **Pass 2** (demo trigger override 150, top 20, before the tiny-position fix): 18 real at-risk plans, 15 simulated before/after. Example: BdHBxJjF…/6 WTIOIL short 4 lots, score 479.6 → 360.3. 3 watch errors were public-RPC "Connection rate limits exceeded".
+    - This pass exposed the tiny-position plans: SHAZ/GOLD/PEARL 1-lot "close 100%".
+  - **Pass 3** (override 150, top 40, after the fix): 40 traders, 22 plans, 22 simulations, 18 healthy, **0 resting orders across all 40**. So no live cancel step was seen.
+  - **Order parsing therefore has a unit test only:** a Rise `TraderStateSubaccountSnapshot` with a bid, an ask, a reduce-only bid and a stop-loss bid yields 1 risk-increasing order and a [Cancel, ReduceOnly] plan. A probe of Phoenix public fills found no authorities to check orders on.
+- **Tests:** 38/38.
+
+## D-214 · 2026-12-04 · Agent B · Short positions verified on the fork: cancel takes asks, reduce-only buys back
+- **`pnpm demo -- --side short`.** Twins are seeded short, each with a resting **ask** 3% above the mark (`seed-position --side short --order-lots`). The price then **rallies** (+1% steps, 0.5% near the trigger) instead of crashing, until the unprotected twin is Liquidatable. The default `--side long` is unchanged.
+- **Evidence:** same fork as D-211 (Guard 0b29f803, reused), conservative preset (trigger 700), 100 USDC, short 1500 lots SOL.
+  - **Cancel (`--order-lots 500`):**
+    - At +5.5% the protected twin was Cancellable 763. The probe cancel landed: kind CancelRiskIncreasing, 762 → 498, Cancellable → Safe, bounty $0.05, position untouched (−1500).
+    - It stayed below the trigger afterwards (657 at +6.5%), so no reduce was needed.
+    - Unprotected ended Liquidatable 1056.
+  - **Reduce-only (`--order-lots 0`):**
+    - The probe got `NothingToCancel` (the "cancel did not land; trying reduce-only" line).
+    - Three reduce-only buys landed: 300 lots (780 → 629), 240 (898 → 725) and 192 (725 → 581). Bounties $0.27 + $0.23 + $0.19.
+    - The protected twin ended AtRisk 582 with −768 lots; unprotected ended Liquidatable 1258 with −1500. The limit is mark + band on the buy side, as in the executor.
+- **Closes "short positions" in the D-111 / D-211 not-verified lists**, on the fork with real Phoenix + Hawkeye + Guard.
+
 ## D-112 · 2026-12-04 · Agent A · Protocol fee: a capped share of each bounty, paid to the admin's USDC ATA (M6; IDL changes)
 
 **Context.** SPEC §5.1 already has `Config.protocol_fee_bps` ("field exists for the business model"). Until now it was stored but never charged, and not range-checked at init.

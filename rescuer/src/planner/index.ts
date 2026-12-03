@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Policy, RescuePlan, RescueStep } from "@ripcord/shared";
-import type { PositionView, TraderHealth } from "../phoenix/health";
+import { riskIncreasing, type PositionView, type TraderHealth } from "../phoenix/health";
 import { toWireSymbol } from "../phoenix/symbols";
 
 const RescueStepSchema = z.object({
@@ -90,6 +90,12 @@ export function localPlan(health: TraderHealth, policy: Policy): RescuePlan {
   const fraction = Math.min(maxStep, Math.max(STEP, Math.ceil(exact / STEP - 1e-9) * STEP));
   const abs = pos.baseLots < 0n ? -pos.baseLots : pos.baseLots;
   const sizeLots = maxBig(1n, (abs * BigInt(Math.round(fraction * 10_000))) / 10_000n);
+  // D-213: the Guard caps a step at floor(|pos| × max_step_bps / 10⁴) lots. A 1-lot minimum above that cap would be
+  // a plan the Guard can't execute (the executor rounds it to 0): say so instead of planning a 100% close.
+  const guardCap = (abs * BigInt(policy.maxStepBps)) / 10_000n;
+  if (guardCap < 1n) {
+    return { ...base, needed: false, steps: [], expectedScoreAfter: round(health.score), reason: `${pos.symbol} position of ${abs} lot(s) is too small for one max-step rescue (${policy.maxStepBps / 100}% rounds to 0 lots)` };
+  }
   const realFraction = Number(sizeLots) / Number(abs);
   const after = Number.isFinite(health.score) ? health.score * (1 - realFraction) : Infinity;
   const step: RescueStep = {
@@ -102,12 +108,19 @@ export function localPlan(health: TraderHealth, policy: Policy): RescuePlan {
     expectedSlippageBps: 0,
   };
   const capped = exact > maxStep;
+  // D-213: cancel first when the trader has same-side resting orders (they add margin; the Guard's
+  // CancelRiskIncreasing removes them without trading). Only the REST source can see orders.
+  const cancels: RescueStep[] = health.positions
+    .filter((p) => riskIncreasing(health.restingOrders, p).length > 0)
+    .map((p) => ({ kind: "CancelRiskIncreasing", symbol: toWireSymbol(p.symbol), sizeLots: "0", reduceFraction: 0, limitPrice: 0, expectedScoreAfter: round(health.score), expectedSlippageBps: 0 }));
+  const nOrders = health.positions.reduce((n, p) => n + riskIncreasing(health.restingOrders, p).length, 0);
   return {
     ...base,
     needed: true,
-    steps: [step],
+    steps: [...cancels, step],
     expectedScoreAfter: round(after),
     reason:
+      (cancels.length ? `cancel ${nOrders} risk-increasing order(s) on ${cancels.map((c) => c.symbol).join(",")}, then if still at risk: ` : "") +
       `${pos.symbol} ${pos.baseLots > 0n ? "long" : "short"}: close ${Math.round(realFraction * 100)}% → score ${round(health.score)} → ${round(after)}` +
       (capped ? ` (capped at max step ${policy.maxStepBps / 100}%, target ${policy.targetScore} needs more rescues)` : ""),
   };
