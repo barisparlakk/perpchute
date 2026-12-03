@@ -16,10 +16,11 @@ _Last human sync: —_
 - **Needs from others:** Helius RPC URL (Barış)
 
 ## C — Risk + replay lab (risk/) · owner Barış
-- **Done:** M1 FastAPI skeleton (all §7.3 routes; `RIPCORD_RISK_MODE=fixtures` serves fixtures, live mode serves the fixture authority from fixtures and real accounts from Phoenix or a 503). Pydantic mirror of types.ts with fixture round-trip tests. Baseline first-passage model + engine (tested offline). Dockerfile for HF Spaces. S5 routes mapped from SDK source → `risk/DATA.md`, D-003.
-- **Next:** run the S5 probe for real → GO/NO-GO; M2 live `/risk` on a real account; watchlist for `/markets/at-risk`.
-- **Blocked:** the agent sandbox cannot reach `perp-api.phoenix.trade` or public RPC, so S5 and M2 are unverified.
-- **Needs from others:** Barış: run `cd risk && uv run python -m ripcord_risk.probe --authority <wallet>` in a normal terminal, or allow the Phoenix host for agent C. Any known Phoenix trader wallets for the watchlist.
+- **Done (df3030d):** M1. The FastAPI app serves every §7.3 route (`risk/ripcord_risk/api.py`). `RIPCORD_RISK_MODE=fixtures` serves fixtures. Live mode serves the fixture authority from fixtures and real accounts from Phoenix, or returns a 503, never fake numbers. Every response has an `X-Ripcord-Source` header. The pydantic mirror (`schemas.py`) round-trips all shared fixtures. The baseline first-passage model (`models/baseline.py`) and the engine (`engine.py`) are tested offline. The pure-Python trader PDA derivation matches the Rise SDK fixture vectors. Dockerfile for HF Spaces. 22 tests pass (`cd risk && uv run pytest`). S5 routes are mapped from the SDK source in `risk/DATA.md` and D-003.
+- **In progress:** none. Everything is committed. S5 is still PENDING: no route has run successfully yet.
+- **Next:** run `cd risk && uv run python -m ripcord_risk.probe --authority <wallet> --scan-days 30` from a normal terminal, record GO/NO-GO in DECISIONS, then M2: confirm the [VERIFY] fields in `engine.py` (TokenAmount `ui`, position sign, mark = positionValue/size, candle symbol form and time units) and add the watchlist for `/markets/at-risk`.
+- **Blocked:** the agent sandbox cannot reach `perp-api.phoenix.trade` or public RPC (TLS reset; WebFetch and the browser pane fail too). Running unsandboxed was refused.
+- **Needs from others:** Barış: run the probe above, or allow the Phoenix host for agent C. Known Phoenix trader wallets for the watchlist.
 - **API URL:** — (local: `cd risk && uv run uvicorn ripcord_risk.api:app --port 8000`)
 
 ## D — Web (web/) · owner Barış
