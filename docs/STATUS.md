@@ -16,25 +16,40 @@ _Last human sync: —_
 - **Needs from others:** Helius RPC URL (Barış)
 
 ## C — Risk + replay lab (risk/) · owner Barış
-- **Done:**
-  - M1: every §7.3 route works (df3030d).
-  - S5 **GO** (D-005). Real liquidation events come from `/v1/trades/{sym}/fills` (`LiquidateViaMarketOrder`).
-  - Liquidatee resolution through Helius program logs → trader PDA → authority (D-008).
-  - M2: live `/risk` works on a real account. 404 if the wallet has no Phoenix account. `sizeLots` is real lots (base × 10^`baseLotsDecimals`). `/markets/at-risk` scans a watchlist of recently liquidated real traders, with a background refresh.
-  - M3: planner `/plan` (cancel-first, smallest 5% step to `targetScore` and P(liq 1h) ≤ 5%, L2-book slippage + taker fee, liquidation price after). Unit-tested with hand cases. The liq-price formula reproduces Phoenix's own value on a real account. Live `/plan` works.
-  - Forward snapshot logger (`ripcord_risk/snapshot_logger.py`). 36 tests pass.
-- **In progress:**
-  - 30-day scan (2026-11-03 → 12-03). SOL done: 243k fills → 1,365 liquidation fills → **1,030 events**. BTC is almost done; ETH is next.
-  - `resolve` through Helius. Phoenix answers 429 when scan and resolve run together; both retry and resume.
-  - Then: `at_risk build`, start the snapshot logger, the 1m candle cache (`ripcord_risk/data/candles.py`) and the pre-replay checks (one-bar trigger→liq jumps, multi-market traders, episodes).
-- **Next:** M4 replay lab on the real events. "$ saved" will be the counterfactual on the real price path (rescued vs liquidated), per horizon 1h/4h/24h, with each component shown separately.
-- **Blocked:** none. Phoenix drops or rate-limits the dev network in bursts.
-- **Flag for Barış (pitch):** Phoenix charges **no liquidation fee** (on-chain `globalLiquidationFeeBps = 0`, no per-asset overrides; data check: the liquidatee paid only the 3.5 bps taker fee, D-008). So "$ saved" can't be "avoided penalty". It's the value of closing part of the position early and keeping the rest, can be negative, and depends on the horizon. Phrase the pitch line accordingly.
+- **Done (branch `agent/c-risk`, merged with main at 8e56a67):**
+  - M1: every §7.3 route works.
+  - S5 **GO** (D-005). The probe passes all 10 routes.
+  - Liquidatee resolution + no liquidation fee (D-008). D-009: score triggers sit a fixed, small price distance from liquidation (proposal, waiting for Barış).
+  - M2: live `/risk` (404 when the wallet has no Phoenix account); `sizeLots` in real lots; `/markets/at-risk` on a watchlist with a background refresh.
+  - M3: `/plan` with a live planner.
+  - 30-day data (2026-11-03 → 12-03):
+    - SOL: 243k fills → 1,030 liquidation events, $5.84M
+    - BTC: 504k fills → 1,660 events, $6.39M
+    - ETH: 78k fills → 158 events, $0.28M
+    - 2,846/2,848 events resolved to a wallet; side check 2,845/2,846; only 4 traders were liquidated in two markets within 15 min.
+  - M4 engine (`ripcord_risk/replay.py`, hand-tested) has run on all 2,771 episodes. 40 tests pass.
+- **Replay results (h4h; slippage 10 bps assumed, no historical book):**
+
+  | Preset | Prevented | Too late (<1 bar) | $ saved total | $ saved, top/bottom 1% trimmed | Median per episode |
+  |---|---|---|---|---|---|
+  | Conservative 700 | 68.5% | 450 | $9.5k | $1.0k | −$0.21 |
+  | Balanced 800 | 48.8% | 928 | $6.8k | −$3.3k | −$0.26 |
+  | Aggressive 900 | 16.2% | 1,886 | −$2.1k | −$0.8k | −$0.35 |
+
+  The median prevented position keeps only 30–53% of its size.
+  **Honest reading:** "$ saved" is noise around zero, dominated by a few whales (one $1.23M SOL position swings it by ±$2–8k). Pitch with prevented % and position kept, not $.
+- **In progress:** none. Everything is committed.
+  - Replay outputs are in `risk/data/replay/*.json`, the checks in `risk/data/liq/checks.json`, the watchlist (just built) in `risk/data/watchlist.json`. All gitignored; rebuild with the commands in `risk/DATA.md`.
+  - The snapshot logger is **not** running.
+- **Next:**
+  1. Wire `/replay/summary` and `/replay/events` to `data/replay/<preset>.json` (today they still serve fixtures). Commit a small results copy for the HF deploy.
+  2. Start the snapshot logger (`nohup uv run python -u -m ripcord_risk.snapshot_logger --every-min 5 > data/snapshots.log &`) for real false positives.
+  3. Smoke-test `/markets/at-risk` on the watchlist.
+  4. Write a D-017+ entry with the replay results (next number: check origin first).
+- **Blocked:** none.
 - **Needs from others:**
-  - B/D: `/risk` returns 404 when a wallet has no Phoenix account.
-  - Position symbols are bare (`SOL`, not `SOL-PERP`; the `types.ts` comment says "SOL-PERP").
-  - `sizeLots` is now in lots.
-  - A: score 1000 = the MM boundary (verified). With IM = 2×MM, AtRisk starts at score 500.
+  - Barış: decide on D-009 (presets) and the pitch metric (prevented % vs $).
+  - B/D: `/risk` returns 404 for a wallet with no Phoenix account; `sizeLots` is in lots; symbols are bare (fixture switch waiting for Barış's OK).
 - **API URL:** — (local: `cd risk && uv run uvicorn ripcord_risk.api:app --port 8000`)
 
 ## D — Web (web/) · owner Barış
