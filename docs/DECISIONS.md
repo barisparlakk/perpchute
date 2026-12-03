@@ -99,3 +99,36 @@ Decision / facts (all run against mainnet on 2026-12-03):
 Impact:
 - **Pitch (Barış):** "$ saved" can't be "avoided penalty", because there is none. It has to be the counterfactual on the real price path: rescued (partial close earlier, keep the rest) vs liquidated (whole position closed at the liquidation fill). It's reported per horizon (1h/4h/24h), can be negative, and its parts are shown separately. Backstop liquidations (`haircutRateBps`) may carry a real penalty; still to measure.
 - **A/B:** score 1000 = MM boundary is now verified, and the tier thresholds in score terms depend on the IM/MM ratio (2× on observed markets). `sizeLots` must be in lots (base × 10^`baseLotsDecimals`).
+
+## D-009 · 2026-12-03 19:15 · Agent C · Score triggers sit a fixed, small price distance from liquidation (proposal, needs humans)
+Context: Pre-replay checks on the real 30-day liquidation set (`uv run python -m ripcord_risk.replay_checks` → `risk/data/liq/checks.json`). Window 2026-11-03 → 12-03. The scan found 1,365 SOL, 1,999 BTC and 190 ETH liquidation fills, which group into 1,030 SOL, 1,660 BTC and 158 ETH events (1,010, 1,643 and 158 trader-and-market episodes).
+Finding (math, then data):
+- **Math.** For one position near liquidation, EC(p) = r·Q·L + Q·(p − L) and MM(p) = r·Q·p, where r = MM / notional and L is the liquidation price. So score(p) = 1000·r·p / (r·L + p − L). Size, leverage and starting collateral all cancel out. A score trigger T therefore always fires at the same distance from the liquidation price, set by r alone:
+
+  | Score trigger | SOL / ETH (r = 2%) | BTC (r = 1.25%) |
+  |---|---|---|
+  | 500 | 2.08% | 1.28% |
+  | 700 | 0.88% | 0.55% |
+  | 800 | 0.51% | 0.32% |
+  | 900 | 0.23% | 0.14% |
+
+  r is MM = ½ IM at max leverage (25× for SOL/ETH, 40× for BTC; D-008).
+- **Data.** Time from the last upward crossing of the trigger to the liquidation, on 1m mark closes. Episodes with less than 1 minute are counted out of the market's total:
+
+  | Market | 700 (conservative) | 800 (balanced) | 900 (aggressive) |
+  |---|---|---|---|
+  | SOL | median 5.7 min; <1 min: 161/1010 | median 1.1 min; <1 min: 498/1010 | median −0.2 min; <1 min: 884/1010 |
+  | BTC | median 2.5 min | median 0.5 min; <1 min: 1003/1643 | median −0.3 min |
+  | ETH | median 2.4 min | median 0.3 min | median −0.3 min |
+
+  The mark-vs-fill gap at the event bar is 8–11 bps median and 34–61 bps p90. That is as large as the whole 900 band, so 1m data cannot resolve the aggressive preset at all.
+Proposal (for Barış + Selim, since `packages/shared/src/policy.ts` and the Guard bounds are shared contracts):
+1. Treat the score trigger as "price within x% of liquidation" and pick presets by distance:
+   - Conservative 500 (≈2.1% SOL)
+   - Balanced 700 (≈0.9%)
+   - Aggressive 800 (≈0.5%)
+
+   Or make the presets per market, since BTC's r is smaller.
+2. Pitch angle: Phoenix's tier and score only move in the last 1–2% of price, so they warn too late by construction. Ripcord's model is P(liq) from volatility × distance, which warns earlier. The Guard can still verify the score on-chain when it rescues.
+3. Replay (M4) reports all presets as defined in policy.ts today, plus the proposed ones, so the humans can choose with numbers. Leads under 1 minute are counted as not rescuable on 1m data. That is conservative, since a bot acts in seconds, but we cannot see inside the bar.
+Impact: A (Guard trigger bounds: `triggerScore` 300–980 already allows 500/700/800), D (preset labels/copy), pitch. No contract change until the humans decide.
