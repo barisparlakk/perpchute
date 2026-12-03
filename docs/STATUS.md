@@ -17,13 +17,24 @@ _Last human sync: —_
 
 ## C — Risk + replay lab (risk/) · owner Barış
 - **Done:**
-  - M1: every §7.3 route works on fixtures (df3030d).
-  - S5: **GO** on real liquidations (D-005). The `/v1/trades/{sym}/fills` feed carries `LiquidateViaMarketOrder` rows, and Helius program logs give the liquidated trader PDA, which `/v1/view/trader` turns into an authority. Checked end-to-end on mainnet; see `risk/DATA.md`.
-  - M2 (partly): the engine's [VERIFY] fields are confirmed on a real TraderView (atoms, long sign, mark = value/size, bare symbols). A wallet with no Phoenix account now returns 404. `/markets/at-risk` scans a watchlist of real traders. Liquidation pipeline: `ripcord_risk/data/liquidations.py`, with `scan`, `resolve` and `summary` commands. 27 tests pass.
-- **In progress:** a 30-day scan of fills on SOL, BTC and ETH (window 2026-11-03 → 12-03). Then `resolve` through Helius, then D-006 with the counts, then `at_risk build`.
-- **Next:** M2 finish: live `/risk` and `/markets/at-risk` smoke-tested on real accounts. Then M3 planner, then M4 replay lab on the real events (liquidation price stand-in = fill price; account state reconstructed, labelled).
-- **Blocked:** none. The dev network drops Phoenix for minutes at a time (resets and DNS failures); the scans retry and resume from a checkpoint.
-- **Needs from others:** D/B: `/risk/{authority}` returns 404 when a wallet has no Phoenix account. Position symbols are bare (`SOL`, not `SOL-PERP`).
+  - M1: every §7.3 route works (df3030d).
+  - S5 **GO** (D-005). Real liquidation events come from `/v1/trades/{sym}/fills` (`LiquidateViaMarketOrder`).
+  - Liquidatee resolution through Helius program logs → trader PDA → authority (D-006).
+  - M2: live `/risk` works on a real account. 404 if the wallet has no Phoenix account. `sizeLots` is real lots (base × 10^`baseLotsDecimals`). `/markets/at-risk` scans a watchlist of recently liquidated real traders, with a background refresh.
+  - M3: planner `/plan` (cancel-first, smallest 5% step to `targetScore` and P(liq 1h) ≤ 5%, L2-book slippage + taker fee, liquidation price after). Unit-tested with hand cases. The liq-price formula reproduces Phoenix's own value on a real account. Live `/plan` works.
+  - Forward snapshot logger (`ripcord_risk/snapshot_logger.py`). 36 tests pass.
+- **In progress:**
+  - 30-day scan (2026-11-03 → 12-03). SOL done: 243k fills → 1,365 liquidation fills → **1,030 events**. BTC is almost done; ETH is next.
+  - `resolve` through Helius. Phoenix answers 429 when scan and resolve run together; both retry and resume.
+  - Then: `at_risk build`, start the snapshot logger, the 1m candle cache (`ripcord_risk/data/candles.py`) and the pre-replay checks (one-bar trigger→liq jumps, multi-market traders, episodes).
+- **Next:** M4 replay lab on the real events. "$ saved" will be the counterfactual on the real price path (rescued vs liquidated), per horizon 1h/4h/24h, with each component shown separately.
+- **Blocked:** none. Phoenix drops or rate-limits the dev network in bursts.
+- **Flag for Barış (pitch):** Phoenix charges **no liquidation fee** (on-chain `globalLiquidationFeeBps = 0`, no per-asset overrides; data check: the liquidatee paid only the 3.5 bps taker fee, D-006). So "$ saved" can't be "avoided penalty". It's the value of closing part of the position early and keeping the rest, can be negative, and depends on the horizon. Phrase the pitch line accordingly.
+- **Needs from others:**
+  - B/D: `/risk` returns 404 when a wallet has no Phoenix account.
+  - Position symbols are bare (`SOL`, not `SOL-PERP`; the `types.ts` comment says "SOL-PERP").
+  - `sizeLots` is now in lots.
+  - A: score 1000 = the MM boundary (verified). With IM = 2×MM, AtRisk starts at score 500.
 - **API URL:** — (local: `cd risk && uv run uvicorn ripcord_risk.api:app --port 8000`)
 
 ## D — Web (web/) · owner Barış
