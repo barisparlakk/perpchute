@@ -319,10 +319,19 @@ def summarize(preset: str, policy: Policy, results: list[EpisodeResult], start: 
 def main() -> None:
     ap = argparse.ArgumentParser(prog="ripcord_risk.replay")
     ap.add_argument("--preset", default="balanced", choices=sorted(PRESETS))
+    ap.add_argument("--trigger", type=float, help="override triggerScore (what-if, e.g. D-009)")
+    ap.add_argument("--target", type=float, help="override targetScore")
+    ap.add_argument("--max-step-bps", type=int, help="override maxStepBps")
+    ap.add_argument("--name", help="output name for a what-if run")
     a = ap.parse_args()
-    out = run(a.preset)
+    pol = PRESETS[a.preset]
+    upd = {k: v for k, v in (("trigger_score", a.trigger), ("target_score", a.target),
+                             ("max_step_bps", a.max_step_bps)) if v is not None}
+    pol = pol.model_copy(update=upd)
+    name = a.name or a.preset
+    out = run(a.preset, pol)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    (OUT_DIR / f"{a.preset}.json").write_text(json.dumps(out))
+    (OUT_DIR / f"{name}.json").write_text(json.dumps(out))
     print(json.dumps(out["summary"], indent=1))
     print(json.dumps(out["extra"], indent=1, default=str))
 
