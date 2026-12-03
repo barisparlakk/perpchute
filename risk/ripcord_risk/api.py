@@ -19,7 +19,7 @@ import time
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import __version__, fixtures
+from . import __version__, at_risk, fixtures
 from .data.phoenix import PhoenixNotFound, PhoenixUnavailable
 from .engine import live_snapshot
 from .schemas import (
@@ -116,6 +116,7 @@ def markets_at_risk(response: Response, limit: int = Query(20, ge=1, le=100)) ->
     if mode() == "fixtures":
         response.headers[SOURCE_HEADER] = "fixture"
         return [fixtures.risk_snapshot()][:limit]
-    # INTEGRATION: live scan of a watchlist (risk/data/watchlist.json) lands in M2.
+    # Watchlist of real traders (risk/data/watchlist.json, built from real liquidatees).
+    # Empty list if no watchlist is deployed; never fixture numbers in live mode.
     response.headers[SOURCE_HEADER] = "live"
-    return []
+    return at_risk.scanner().get(limit)

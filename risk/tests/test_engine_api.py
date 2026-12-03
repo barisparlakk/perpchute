@@ -115,3 +115,29 @@ def test_wallet_without_trader_account_is_404(client, monkeypatch):
 
     monkeypatch.setattr(api_mod, "live_snapshot", nf)
     assert client.get("/risk/11111111111111111111111111111112").status_code == 404
+
+
+def test_at_risk_live_ranks_real_snapshots_and_never_fixtures(client, monkeypatch, tmp_path):
+    from ripcord_risk import at_risk
+
+    wl = tmp_path / "watchlist.json"
+    wl.write_text(json.dumps([{"authority": "11111111111111111111111111111112"}]))
+    monkeypatch.setenv("RIPCORD_WATCHLIST", str(wl))
+    tv = json.loads(MAINNET.read_text())
+
+    class FakeClient:
+        def trader_view(self, pda):
+            return tv
+
+        def candles(self, *a, **k):
+            return []
+
+    monkeypatch.setattr(at_risk, "_scanner", at_risk.AtRiskScanner(FakeClient()))
+    r = client.get("/markets/at-risk?limit=5")
+    assert r.status_code == 200 and r.headers["x-ripcord-source"] == "live"
+    (s,) = r.json()
+    assert s["positions"][0]["symbol"] == "BTC" and s["tier"] == "Safe"
+
+    monkeypatch.setenv("RIPCORD_WATCHLIST", str(tmp_path / "missing.json"))
+    monkeypatch.setattr(at_risk, "_scanner", at_risk.AtRiskScanner(FakeClient()))
+    assert client.get("/markets/at-risk").json() == []
