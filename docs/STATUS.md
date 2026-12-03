@@ -9,8 +9,8 @@ _Last human sync: —_
   - **M2** `rescue` (D-106, D-107).
   - **M4** fork rescues with B (D-108).
   - **M5:**
-    - `invariants.rs`: I6 owner exit in 8 states, I8 cooldown gates (8 tests).
-    - `fork_snapshot.rs`: the **full rescue on LiteSVM with real Phoenix/Hawkeye** from a read-only fork snapshot (D-109). Covers I3, I4, I7 band, a landed rescue (I1/I5; 1500 → 1200 lots, 276,613 CU) and I8 same-slot/same-tx duplicates.
+    - `invariants.rs`: I2 wrong trader, I5 bounty account, I6 owner exit in 8 states, I8 cooldown gates (10 tests, no Phoenix needed).
+    - `fork_snapshot.rs`: the **full rescue on LiteSVM with real Phoenix/Hawkeye** from a read-only fork snapshot (D-109). Covers I3, I4, I7 band, a landed rescue (I1/I5; 1500 → 1200 lots, 276,613 CU) and I8 same-slot/same-tx duplicates. Needs the local snapshot; prints SKIP in a clean clone.
     - `cu_report.rs`.
     - `SECURITY.md` (threat model, I1–I8 → tests, 11 known limitations).
     - `README.md` (rescue account order, onboarding/exit tx, build/test, fork deploy, CU table).
