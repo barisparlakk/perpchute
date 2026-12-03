@@ -24,11 +24,11 @@ _Last human sync: —_
 - **API URL:** — (local: `cd risk && uv run uvicorn ripcord_risk.api:app --port 8000`)
 
 ## D — Web (web/) · owner Barış
-- **Done:** Next.js 15 + Tailwind v4 app in `web/` (builds, typechecks). Wallet adapter: Solflare explicit, Phantom/Backpack via Wallet Standard. `/api/rpc` proxy (key server-side, mainnet read-only allowlist, `sendTransaction` only on fork). `/api/phoenix/trader/[authority]` route via Rise. `/spike` page. Rise bundles in the browser with no polyfills but adds ~156 kB gzip → decision: Rise server-side in route handlers (D-004).
-- **In progress:** S6 live read NOT verified: this network SNI-resets perp-api.phoenix.trade and public Solana RPCs (see D-004). Files: `web/app/{layout,providers,page}.tsx`, `web/app/spike/*`, `web/app/api/*`, `web/lib/{env,phoenix}.ts`, `web/scripts/spike-rise.ts`, `web/.env.example`, root `pnpm-lock.yaml` (B touches it too).
-- **Next:** with Helius key or VPN: `pnpm --dir web spike:rise <authority>` and `/spike` "Read via route handler" → record live result in DECISIONS. Then M1 landing + design system.
-- **Blocked:** Phoenix API + public RPCs unreachable from this Mac (SNI filtering). Helius host is reachable.
-- **Needs from others:** Barış: Helius key as `RPC_URL_MAINNET` in root `.env`, or a VPN. A/B: activating a Phoenix trader needs Phoenix's `trader_onboarder` signature (referral/invite) → the fork demo likely needs a cloned, already-activated trader (D-004).
+- **Done:** S6 GO (D-004, D-005): live mainnet trader risk via Hawkeye `viewMargin` simulated over Helius in a route handler (`web/lib/hawkeye.ts`, `GET /api/phoenix/trader/[authority]`), verified in `/spike` and `pnpm --dir web spike:rise`. M1: design tokens (`app/globals.css`), parachute mark, header/footer, `DataBadge` / `TierPill` / `Card`, landing `/` with hero, "at risk right now" (Risk API `/markets/at-risk`, labelled fixture fallback), how-it-works, replay headline. Builds, typechecks, no horizontal scroll at 375 px.
+- **In progress:** none, all committed.
+- **Next:** M2: `/shadow` (address input) + `/shadow/[authority]` using the Hawkeye route (tier, score, collateral/MM) plus per-position rows via `viewMarginForAsset` / `viewLiquidationPrice`; then `/dashboard` with the risk gauge and `/plan` from the Risk API.
+- **Blocked:** perp-api.phoenix.trade is still unreachable from this Mac. Not blocking: the web reads Phoenix on-chain.
+- **Needs from others:** C: `/markets/at-risk` returns `[]` in live mode. Until the watchlist lands the landing shows the fixture with a "Demo data" badge. A/B: a cloned, already-activated trader for the fork demo (D-004). Everyone: Helius free tier 429s on bursts, and mainnet `getTransaction` needs `maxSupportedTransactionVersion: 1` (D-005).
 - **Preview URL:** —
 
 ## Humans
