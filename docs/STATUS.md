@@ -3,11 +3,24 @@
 _Last human sync: —_
 
 ## A — Guard (programs/) · owner Selim
-- **Done:** S1/S2 **GO** (D-101, D-102, D-104). Early IDL (D-105). **M1:** all owner instructions; `tests/m1_owner.rs` 12 passed (every POLICY_BOUNDS edge on-chain, Rust bounds = `policy.ts`, owner-only, exit while paused); escrow ATA `init_if_needed`. **M2:** `rescue` (D-106): Hawkeye `HealthReader`, SDK-built reduce-only `PlaceMarketOrderDelegated` signed by the Protection PDA, trigger/step/window/slippage/improvement/bounty; `rules.rs` 5 unit tests. Orderbook header offsets fixed + real-bytes test (D-107). **M4 with B: first end-to-end rescues landed on the fork** (2 in a row, ~274k CU, bounty exact; quote lot = USDC atom confirmed, D-108). Decision IDs renumbered to D-1xx. **Shared, humans note:** IDL (errors 6018/6019), `RIPCORD_GUARD_PROGRAM_ID`, `USDC_MINT` fix (D-103).
-- **Next:** M5: I6–I8 tests, CU report, `SECURITY.md` (include D-108 limitation), `programs/ripcord-guard/README.md`. M6 stretch: `CancelRiskIncreasing`.
+- **Done:**
+  - S1/S2 **GO** (D-101, D-102, D-104). Early IDL (D-105).
+  - **M1** owner instructions (`m1_owner.rs`, 12 tests).
+  - **M2** `rescue` (D-106, D-107).
+  - **M4** fork rescues with B (D-108).
+  - **M5:**
+    - `invariants.rs`: I6 owner exit in 8 states, I8 cooldown gates (8 tests).
+    - `fork_snapshot.rs`: the **full rescue on LiteSVM with real Phoenix/Hawkeye** from a read-only fork snapshot (D-109). Covers I3, I4, I7 band, a landed rescue (I1/I5; 1500 → 1200 lots, 276,613 CU) and I8 same-slot/same-tx duplicates.
+    - `cu_report.rs`.
+    - `SECURITY.md` (threat model, I1–I8 → tests, 11 known limitations).
+    - `README.md` (rescue account order, onboarding/exit tx, build/test, fork deploy, CU table).
+  - Program code is unchanged since 605c273.
+  - **Shared, humans note:** IDL (errors 6018/6019), `RIPCORD_GUARD_PROGRAM_ID`, `USDC_MINT` fix (D-103).
+- **Next:** M6 stretch: `CancelRiskIncreasing`, an admin `set_paused` instruction, and gating `initialize_config` on the upgrade authority (SECURITY.md limitations 3 and 4; humans decide).
 - **Blocked:** —
 - **Needs from others:** —
-- **Program ID (fork):** `B2MAoFHCwkEp2jDWYENfZzYZQ8pD15aqyr3GMNp33vx8` (keypair `.keys/ripcord_guard-keypair.json`, gitignored). Build/test (WSL Ubuntu-24.04, from `programs/`): `anchor build && cargo test -p ripcord-guard --lib --test m1_owner --test orderbook_header -- --test-threads=1`.
+- **Program ID (fork):** `B2MAoFHCwkEp2jDWYENfZzYZQ8pD15aqyr3GMNp33vx8` (keypair `.keys/ripcord_guard-keypair.json`, gitignored).
+- **Build/test** (WSL Ubuntu-24.04, from `programs/`): `anchor build && cargo test -p ripcord-guard -- --test-threads=1`. Fork snapshot: see `programs/ripcord-guard/README.md`.
 
 ## B — Rescuer + fork (rescuer/, scripts/) · owner Selim
 - **Done:** —
