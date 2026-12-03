@@ -699,3 +699,77 @@ fn i5_protocol_fee_on_a_cancel_bounded_by_the_escrow() {
     assert_eq!(token_amount(&f.env.svm, &f.rescuer_usdc), Some(gross - fee));
     println!("cancel: base {base} cap {cap} escrow 19 → bounty {gross}: rescuer {} treasury {fee}", gross - fee);
 }
+
+// ---------- I6, Phoenix half: the owner revokes the Guard in Phoenix ----------
+
+impl Fork {
+    /// Phoenix `DelegateTrader` signed as `wallet`, built with phoenix-rise's own builder. The
+    /// snapshot owner's key is not ours, so signature checks are off for this transaction only:
+    /// the signature is assumed, and Phoenix still checks that the signer is the trader's
+    /// authority (see the stranger case). SECURITY.md limitation 11.
+    fn delegate_trader(&mut self, wallet: &Pubkey, new_authority: &Pubkey) -> Result<(), String> {
+        use phoenix_rise_ix::delegate_trader::{create_delegate_trader_ix, DelegateTraderParams};
+        let p = DelegateTraderParams::builder()
+            .trader_wallet(px(wallet))
+            .trader_account(px(&self.trader()))
+            .new_position_authority(px(new_authority))
+            .build()
+            .expect("delegate params");
+        let ix = create_delegate_trader_ix(p).expect("delegate ix");
+        let ix = Instruction {
+            program_id: from_px(&ix.program_id),
+            accounts: ix.accounts.iter().map(|a| AccountMeta { pubkey: from_px(&a.pubkey), is_signer: a.is_signer, is_writable: a.is_writable }).collect(),
+            data: ix.data,
+        };
+        let svm = std::mem::replace(&mut self.env.svm, LiteSVM::new());
+        self.env.svm = svm.with_sigverify(false);
+        self.env.svm.expire_blockhash();
+        let payer = self.rescuer.insecure_clone();
+        let mut tx = Transaction::new_with_payer(&[ix], Some(&payer.pubkey()));
+        tx.partial_sign(&[&payer], self.env.svm.latest_blockhash());
+        let res = self.env.svm.send_transaction(tx).map(|_| ()).map_err(|f| format!("{:?} | logs: {:?}", f.err, f.meta.logs));
+        let svm = std::mem::replace(&mut self.env.svm, LiteSVM::new());
+        self.env.svm = svm.with_sigverify(true);
+        res
+    }
+
+    fn position_authority(&self) -> Pubkey {
+        let d = self.env.svm.get_account(&self.trader()).unwrap().data;
+        Pubkey::try_from(&d[120..152]).unwrap()
+    }
+}
+
+#[test]
+fn i6_owner_revokes_in_phoenix_then_rescue_fails() {
+    let Some(mut f) = Fork::load() else { return };
+    let (v, _, max_step, slippage) = arm(&mut f);
+    let size = (v.base_lots.unsigned_abs() as u128 * max_step as u128 / 10_000) as u64;
+    let (edge, _) = band(v.base_lots > 0, v.mark, slippage as u64);
+    let owner = f.env.protection(&f.protection()).unwrap().owner;
+    let pda = f.protection();
+    assert_eq!(f.position_authority(), pda, "protected: the Guard PDA is the position authority");
+
+    // Sig-verify off does not let just anyone revoke: Phoenix checks the authority.
+    let stranger = Pubkey::new_unique();
+    let s = f.delegate_trader(&stranger, &stranger);
+    println!("stranger delegate: {}", s.as_ref().err().map_or("ok".into(), |e| e.chars().take(200).collect::<String>()));
+    assert!(s.as_ref().is_err_and(|e| e.contains("IncorrectAuthority")), "a stranger cannot re-delegate");
+    assert_eq!(f.position_authority(), pda);
+
+    // The owner takes the position authority back while the Protection is still active.
+    f.delegate_trader(&owner, &owner).unwrap_or_else(|e| panic!("owner revokes: {e}"));
+    assert_eq!(f.position_authority(), owner);
+    assert!(f.env.protection(&pda).unwrap().active, "the Guard still thinks it is protecting");
+    let before = (f.ledger(), f.view(0).base_lots);
+    let reduce = f.send(vec![f.rescue_ix(size, edge)]);
+    // Phoenix refuses the Guard PDA as signer: the CPI fails with IncorrectAuthority.
+    assert!(reduce.as_ref().is_err_and(|e| e.contains("IncorrectAuthority")), "rescue after a revoke: {reduce:?}");
+    let cancel = f.send(vec![f.cancel_ix()]).map(|_| ());
+    assert!(cancel.as_ref().is_err_and(|e| e.contains("IncorrectAuthority")), "cancel after a revoke: {cancel:?}");
+    assert_eq!((f.ledger(), f.view(0).base_lots), before, "nothing traded, nothing paid");
+
+    // Control: re-delegating to the Guard makes the same rescue land, so the revoke was the cause.
+    f.delegate_trader(&owner, &pda).unwrap_or_else(|e| panic!("owner re-delegates: {e}"));
+    f.send(vec![f.rescue_ix(size, edge)]).unwrap_or_else(|e| panic!("control rescue: {e}"));
+    assert!(f.view(0).base_lots.unsigned_abs() < v.base_lots.unsigned_abs());
+}
