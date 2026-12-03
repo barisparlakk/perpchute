@@ -20,6 +20,9 @@ const EnvSchema = z.object({
   RESCUER_WATCHLIST: z.string().optional(), // path to JSON: TraderRef[]
   RESCUER_FORK_SYMBOLS: z.string().default("SOL"), // fork mode: markets to read per trader
   RESCUER_EVENTS_PATH: z.string().default("data/events.jsonl"),
+  RESCUER_SHADOW_TOP_N: z.coerce.number().int().min(1).max(200).default(10),
+  /** Shadow demo only: plan/simulate above this score instead of the preset trigger (mainnet rarely has 800+). */
+  RESCUER_SHADOW_TRIGGER: z.coerce.number().int().min(1).max(5000).optional(),
   LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error"]).default("info"),
 });
 
@@ -34,6 +37,8 @@ export interface Config {
   watchlistPath: string | null;
   forkSymbols: string[];
   eventsPath: string;
+  shadowTopN: number;
+  shadowTrigger: number | null;
   logLevel: string;
 }
 
@@ -62,6 +67,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, overrides: Part
     watchlistPath: e.RESCUER_WATCHLIST ?? null,
     forkSymbols: e.RESCUER_FORK_SYMBOLS.split(",").map((s) => s.trim()).filter(Boolean),
     eventsPath: e.RESCUER_EVENTS_PATH,
+    shadowTopN: e.RESCUER_SHADOW_TOP_N,
+    shadowTrigger: e.RESCUER_SHADOW_TRIGGER ?? null,
     logLevel: e.LOG_LEVEL,
   };
 }

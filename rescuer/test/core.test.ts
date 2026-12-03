@@ -191,3 +191,122 @@ test("shadow guard: refuses signers; fetch can never carry sendTransaction (incl
   // allowed methods pass the guard (and then fail only because nothing listens on :9)
   await assert.rejects(fetch("http://127.0.0.1:9", { method: "POST", body: JSON.stringify({ method: "simulateTransaction" }) }), (e: Error) => !(e instanceof ShadowSendBlocked));
 });
+
+// ---------------------------------------------------------------- M2 shadow
+import { ShadowRescuer, TopNRegistry, shadowEvent } from "../src/shadow";
+import type { ShadowSimulation } from "../src/shadow/simulate";
+
+const fakeSim = (ok = true): ShadowSimulation => ({
+  ok,
+  error: ok ? null : "simulation failed: MarginInsufficient",
+  pre: { tier: "AtRisk", score: 864.7, effectiveCollateralUsd: 20.9, maintenanceMarginUsd: 18.08 },
+  post: ok ? { tier: "Safe", score: Infinity, effectiveCollateralUsd: 20.9, maintenanceMarginUsd: 13.56 } : null,
+  unitsConsumed: 61000,
+  symbol: "SOL",
+  sizeLots: "375",
+  side: "sell",
+});
+
+test("shadow: event matches the RescueEvent contract (no rescuer, no signature, no bounty)", () => {
+  const e = shadowEvent(health(864.7), fakeSim(), 123);
+  assert.equal(e.mode, "shadow");
+  assert.equal(e.protection, null);
+  assert.equal(e.rescuer, null);
+  assert.equal(e.signature, null);
+  assert.equal(e.slot, null);
+  assert.equal(e.bountyUsdcAtoms, "0");
+  assert.equal(e.preTier, "AtRisk");
+  assert.equal(e.postScore, SCORE_CAP); // Infinity never reaches the wire
+  assert.deepEqual(Object.keys(e).sort(), Object.keys((eventsFixture as RescueEvent[])[1]).sort());
+});
+
+test("shadow: simulates the plan's reduce step, emits once per cooldown, skips failed sims", async () => {
+  const emitted: RescueEvent[] = [];
+  const calls: unknown[][] = [];
+  const mk = (ok: boolean) =>
+    new ShadowRescuer({
+      client: {} as any,
+      rpc: (async () => ({})) as any,
+      source: { read: async () => null },
+      policy: PRESETS.balanced,
+      riskApiUrl: null,
+      emit: async (e) => void emitted.push(e),
+      simulate: (async (...args: unknown[]) => (calls.push(args), fakeSim(ok))) as any,
+    });
+  const r = { health: health(864.7), plan: { ...localPlan(health(864.7), PRESETS.balanced), source: "local" as const } };
+  const s = mk(true);
+  assert.ok((await s.onResult(r)).event);
+  assert.equal((await s.onResult(r)).event, null); // cooldown
+  assert.equal(calls.length, 1);
+  assert.equal((calls[0][4] as bigint) > 0n, true); // position lots passed through (long → sell)
+  assert.equal(calls[0][5], 375n);
+  assert.equal((await s.onResult({ health: health(455), plan: null })).event, null); // nothing to do
+  const bad = mk(false);
+  const out = await bad.onResult(r);
+  assert.equal(out.event, null);
+  assert.match(out.sim!.error!, /MarginInsufficient/);
+  assert.equal(emitted.length, 1);
+});
+
+test("shadow: explain() simulates a hypothetical max-step reduce when below trigger", async () => {
+  const s = new ShadowRescuer({
+    client: {} as any,
+    rpc: (async () => ({})) as any,
+    source: { read: async () => health(455) },
+    policy: PRESETS.balanced,
+    riskApiUrl: null,
+    emit: async () => {},
+    simulate: (async (_c: unknown, _r: unknown, _t: unknown, _sym: unknown, _pos: unknown, size: bigint) => ({ ...fakeSim(), sizeLots: size.toString() })) as any,
+  });
+  const out = await s.explain(trader);
+  assert.equal(out.plan?.needed, false);
+  assert.equal(out.simulation?.hypothetical, true);
+  assert.equal(out.simulation?.sizeLots, "375"); // balanced maxStep 25% of 1500
+});
+
+test("shadow: top-N ranks by score and skips unreadable / flat traders", async () => {
+  const ts = [0, 1, 2, 3, 4].map((i) => ({ ...trader, subaccountIndex: i }));
+  const scores = [100, 900, 450, -1, 700];
+  const reg = new TopNRegistry(
+    new StaticRegistry(ts),
+    {
+      read: async (t) => {
+        if (t.subaccountIndex === 3) throw new Error("rate limited");
+        return { ...health(scores[t.subaccountIndex]), trader: t, positions: t.subaccountIndex === 0 ? [] : health(1).positions };
+      },
+    },
+    2,
+    60_000,
+    0
+  );
+  assert.deepEqual((await reg.list()).map((t) => t.subaccountIndex), [1, 4]);
+});
+
+test("events server: /shadow/{authority} validates input, serializes bigint, 404 outside shadow", async () => {
+  const store = new EventStore(null);
+  let n = 0;
+  const srv = createEventServer(store, {
+    mode: "shadow",
+    startedAt: 1,
+    lastTickAt: () => null,
+    watched: () => 0,
+    shadow: async (t) => (n++, { health: { ...health(864.7), trader: t }, plan: null, simulation: null }),
+  });
+  const off = createEventServer(store, { mode: "fork", startedAt: 1, lastTickAt: () => null, watched: () => 0 });
+  await Promise.all([new Promise<void>((r) => srv.listen(0, r)), new Promise<void>((r) => off.listen(0, r))]);
+  const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+  try {
+    const res = await fetch(`${base}/shadow/${trader.authority}?sub=1`);
+    assert.equal(res.status, 200);
+    const body: any = await res.json();
+    assert.equal(body.health.positions[0].baseLots, "1500");
+    assert.equal(body.health.trader.subaccountIndex, 1);
+    await fetch(`${base}/shadow/${trader.authority}?sub=1`);
+    assert.equal(n, 1); // cached
+    assert.equal((await fetch(`${base}/shadow/not-a-key`)).status, 400);
+    assert.equal((await fetch(`http://127.0.0.1:${(off.address() as AddressInfo).port}/shadow/${trader.authority}`)).status, 404);
+  } finally {
+    srv.close();
+    off.close();
+  }
+});
