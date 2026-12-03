@@ -48,4 +48,8 @@ pub enum RipcordError {
     NotAdmin,
     #[msg("No risk-increasing order was cancelled: maintenance margin did not drop")]
     NothingToCancel,
+    #[msg("Protocol fee above MAX_PROTOCOL_FEE_BPS")]
+    ProtocolFeeTooHigh,
+    #[msg("Treasury must be the admin's USDC ATA, passed after the Phoenix accounts")]
+    InvalidTreasury,
 }

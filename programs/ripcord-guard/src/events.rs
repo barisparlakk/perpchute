@@ -19,9 +19,11 @@ pub struct RescueExecuted {
     /// Phoenix risk tier index (0 = Safe … 5 = HighRisk).
     pub pre_tier: u8,
     pub post_tier: u8,
-    /// USDC atoms.
+    /// USDC atoms debited from the escrow (rescuer share + protocol fee).
     pub bounty: u64,
     pub slot: u64,
+    /// USDC atoms of `bounty` paid to the treasury (D-112). Appended last so older decoders still read.
+    pub protocol_fee: u64,
 }
 
 #[event]
@@ -36,5 +38,12 @@ pub struct ProtectionCreated {
 #[event]
 pub struct GuardPausedChanged {
     pub paused: bool,
+    pub slot: u64,
+}
+
+/// Admin changed the protocol fee (D-112).
+#[event]
+pub struct ProtocolFeeChanged {
+    pub protocol_fee_bps: u16,
     pub slot: u64,
 }

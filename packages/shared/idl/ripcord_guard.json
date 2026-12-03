@@ -995,6 +995,53 @@
       ]
     },
     {
+      "name": "set_protocol_fee",
+      "discriminator": [
+        173,
+        239,
+        83,
+        242,
+        136,
+        43,
+        144,
+        217
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "protocol_fee_bps",
+          "type": "u16"
+        }
+      ]
+    },
+    {
       "name": "update_policy",
       "discriminator": [
         212,
@@ -1275,6 +1322,19 @@
       ]
     },
     {
+      "name": "ProtocolFeeChanged",
+      "discriminator": [
+        142,
+        101,
+        65,
+        82,
+        0,
+        63,
+        163,
+        251
+      ]
+    },
+    {
       "name": "RescueExecuted",
       "discriminator": [
         186,
@@ -1403,6 +1463,16 @@
       "code": 6022,
       "name": "NothingToCancel",
       "msg": "No risk-increasing order was cancelled: maintenance margin did not drop"
+    },
+    {
+      "code": 6023,
+      "name": "ProtocolFeeTooHigh",
+      "msg": "Protocol fee above MAX_PROTOCOL_FEE_BPS"
+    },
+    {
+      "code": 6024,
+      "name": "InvalidTreasury",
+      "msg": "Treasury must be the admin's USDC ATA, passed after the Phoenix accounts"
     }
   ],
   "types": [
@@ -1721,6 +1791,25 @@
       }
     },
     {
+      "name": "ProtocolFeeChanged",
+      "docs": [
+        "Admin changed the protocol fee (D-112)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "protocol_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "slot",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
       "name": "RescueExecuted",
       "docs": [
         "Maps 1:1 to `RescueEvent` in `packages/shared/src/types.ts`",
@@ -1788,12 +1877,19 @@
           {
             "name": "bounty",
             "docs": [
-              "USDC atoms."
+              "USDC atoms debited from the escrow (rescuer share + protocol fee)."
             ],
             "type": "u64"
           },
           {
             "name": "slot",
+            "type": "u64"
+          },
+          {
+            "name": "protocol_fee",
+            "docs": [
+              "USDC atoms of `bounty` paid to the treasury (D-112). Appended last so older decoders still read."
+            ],
             "type": "u64"
           }
         ]

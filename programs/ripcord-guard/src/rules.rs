@@ -123,6 +123,12 @@ pub fn bounty(base: u64, bps: u16, cap: u64, notional_reduced: u64, escrow: u64)
     total.min(cap).min(escrow)
 }
 
+/// The treasury's share of a bounty (D-112): floor, so rounding favours the rescuer.
+pub fn protocol_fee(bounty: u64, fee_bps: u16) -> Option<u64> {
+    let fee = u128::from(bounty).checked_mul(u128::from(fee_bps))? / u128::from(BPS_DENOMINATOR);
+    u64::try_from(fee).ok().filter(|f| *f <= bounty)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,5 +204,17 @@ mod tests {
         assert_eq!(bounty(50_000, 10, 500_000, 1_000_000_000, u64::MAX), 500_000);
         assert_eq!(bounty(50_000, 10, 5_000_000, 1_000_000_000, 70_000), 70_000);
         assert_eq!(bounty(u64::MAX, 100, u64::MAX, u64::MAX, 7), 7);
+    }
+
+    #[test]
+    fn protocol_fee_is_a_floored_share() {
+        assert_eq!(protocol_fee(1_050_000, 0), Some(0));
+        assert_eq!(protocol_fee(1_050_000, 1_000), Some(105_000));
+        // 9 atoms at 10%: 0.9 → 0, the rescuer keeps the remainder.
+        assert_eq!(protocol_fee(9, 1_000), Some(0));
+        assert_eq!(protocol_fee(u64::MAX, 2_000), Some(u64::MAX / 5));
+        assert_eq!(protocol_fee(u64::MAX, 10_000), Some(u64::MAX));
+        // A fee above 100% is refused rather than paying more than the bounty.
+        assert_eq!(protocol_fee(10_000, 10_001), None);
     }
 }

@@ -2,8 +2,8 @@ use anchor_lang::prelude::*;
 use anchor_lang::solana_program::bpf_loader_upgradeable;
 use anchor_spl::token::Mint;
 
-use crate::constants::CONFIG_SEED;
-use crate::events::GuardPausedChanged;
+use crate::constants::{CONFIG_SEED, MAX_PROTOCOL_FEE_BPS};
+use crate::events::{GuardPausedChanged, ProtocolFeeChanged};
 use crate::error::RipcordError;
 use crate::state::Config;
 
@@ -59,6 +59,7 @@ pub fn handle_initialize_config(
         authority == Some(ctx.accounts.admin.key()),
         RipcordError::NotUpgradeAuthority
     );
+    require!(protocol_fee_bps <= MAX_PROTOCOL_FEE_BPS, RipcordError::ProtocolFeeTooHigh);
     let config = &mut ctx.accounts.config;
     config.admin = ctx.accounts.admin.key();
     config.paused = false;
@@ -80,5 +81,21 @@ pub struct SetPaused<'info> {
 pub fn handle_set_paused(ctx: Context<SetPaused>, paused: bool) -> Result<()> {
     ctx.accounts.config.paused = paused;
     emit!(GuardPausedChanged { paused, slot: Clock::get()?.slot });
+    Ok(())
+}
+
+/// Admin sets the protocol fee: a share of every bounty, paid to the admin's USDC ATA (D-112).
+/// Capped at `MAX_PROTOCOL_FEE_BPS`; the owner's cost per rescue does not change.
+#[derive(Accounts)]
+pub struct SetProtocolFee<'info> {
+    pub admin: Signer<'info>,
+    #[account(mut, seeds = [CONFIG_SEED], bump = config.bump, has_one = admin @ RipcordError::NotAdmin)]
+    pub config: Account<'info, Config>,
+}
+
+pub fn handle_set_protocol_fee(ctx: Context<SetProtocolFee>, protocol_fee_bps: u16) -> Result<()> {
+    require!(protocol_fee_bps <= MAX_PROTOCOL_FEE_BPS, RipcordError::ProtocolFeeTooHigh);
+    ctx.accounts.config.protocol_fee_bps = protocol_fee_bps;
+    emit!(ProtocolFeeChanged { protocol_fee_bps, slot: Clock::get()?.slot });
     Ok(())
 }

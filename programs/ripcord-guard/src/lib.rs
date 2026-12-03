@@ -37,6 +37,10 @@ pub mod ripcord_guard {
         instructions::config::handle_set_paused(ctx, paused)
     }
 
+    pub fn set_protocol_fee(ctx: Context<SetProtocolFee>, protocol_fee_bps: u16) -> Result<()> {
+        instructions::config::handle_set_protocol_fee(ctx, protocol_fee_bps)
+    }
+
     pub fn create_protection(
         ctx: Context<CreateProtection>,
         policy: Policy,
