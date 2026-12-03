@@ -434,6 +434,117 @@ impl Env {
     }
 }
 
+// ---------- rescue ----------
+
+pub const HAWKEYE_PROGRAM_ID: Pubkey = Pubkey::from_str_const("RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj");
+pub const PHOENIX_LOG_AUTHORITY: Pubkey = Pubkey::from_str_const("GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS");
+pub const PHOENIX_GLOBAL_CONFIG: Pubkey = Pubkey::from_str_const("2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ");
+
+/// `RescueParams` (Borsh). kind: 0 CancelRiskIncreasing, 1 ReduceOnly.
+#[derive(Clone, Debug)]
+pub struct RescueArgs {
+    pub kind: u8,
+    pub symbol: [u8; 16],
+    pub size_lots: u64,
+    pub limit_price: u64,
+    pub gti: u8,
+    pub atb: u8,
+}
+
+pub fn symbol(s: &str) -> [u8; 16] {
+    let mut b = [0u8; 16];
+    b[..s.len()].copy_from_slice(s.as_bytes());
+    b
+}
+
+/// The Phoenix accounts a `rescue` names, in the `Rescue` struct order.
+#[derive(Clone, Debug)]
+pub struct PhoenixMarket {
+    pub perp_asset_map: Pubkey,
+    pub orderbook: Pubkey,
+    pub spline_collection: Pubkey,
+    pub global_trader_index: Vec<Pubkey>,
+    pub active_trader_buffer: Vec<Pubkey>,
+}
+
+impl Env {
+    /// `rescue` with the account order of `instructions/rescue.rs` (the rescuer contract).
+    pub fn rescue_ix(
+        &self,
+        rescuer: &Pubkey,
+        rescuer_usdc: &Pubkey,
+        protection: &Pubkey,
+        trader: &Pubkey,
+        m: &PhoenixMarket,
+        a: &RescueArgs,
+    ) -> Instruction {
+        let mut args = vec![a.kind];
+        args.extend_from_slice(&a.symbol);
+        args.extend_from_slice(&a.size_lots.to_le_bytes());
+        args.extend_from_slice(&a.limit_price.to_le_bytes());
+        args.extend_from_slice(&[a.gti, a.atb]);
+        let mut accounts = vec![
+            AccountMeta::new(*rescuer, true),
+            AccountMeta::new_readonly(config_pda(), false),
+            AccountMeta::new(*protection, false),
+            AccountMeta::new(*trader, false),
+            AccountMeta::new(ata(protection, &USDC_MINT), false),
+            AccountMeta::new(*rescuer_usdc, false),
+            AccountMeta::new_readonly(USDC_MINT, false),
+            AccountMeta::new_readonly(PHOENIX_PROGRAM_ID, false),
+            AccountMeta::new_readonly(HAWKEYE_PROGRAM_ID, false),
+            AccountMeta::new_readonly(PHOENIX_LOG_AUTHORITY, false),
+            AccountMeta::new(PHOENIX_GLOBAL_CONFIG, false),
+            AccountMeta::new(m.perp_asset_map, false),
+            AccountMeta::new(m.orderbook, false),
+            AccountMeta::new(m.spline_collection, false),
+            AccountMeta::new_readonly(TOKEN_PROGRAM_ID, false),
+        ];
+        for k in m.global_trader_index.iter().chain(m.active_trader_buffer.iter()) {
+            accounts.push(AccountMeta::new(*k, false));
+        }
+        self.ix("rescue", &args, accounts)
+    }
+
+    /// Phoenix-owned placeholder accounts: enough for the `Rescue` owner constraints, never
+    /// enough for the orderbook header (so a rescue that gets past the cooldown stops at
+    /// `MarketMismatch`, before any CPI).
+    pub fn dummy_market(&mut self) -> PhoenixMarket {
+        let mut mk = || {
+            let k = Pubkey::new_unique();
+            self.svm
+                .set_account(
+                    k,
+                    Account { lamports: 1_000_000, data: vec![0u8; 64], owner: PHOENIX_PROGRAM_ID, executable: false, rent_epoch: 0 },
+                )
+                .expect("dummy");
+            k
+        };
+        PhoenixMarket {
+            perp_asset_map: mk(),
+            orderbook: mk(),
+            spline_collection: mk(),
+            global_trader_index: vec![mk()],
+            active_trader_buffer: vec![mk()],
+        }
+    }
+
+    /// Writes the rescue bookkeeping of a Protection directly (state a past rescue would leave).
+    pub fn set_rescue_state(&mut self, protection: &Pubkey, last_rescue_slot: u64, window_start_slot: u64, window_reduced_bps: u16, rescues: u32) {
+        let mut a = self.svm.get_account(protection).expect("protection");
+        let o = 8 + 32 + 32 + 2 + POLICY_LEN + 1;
+        a.data[o..o + 8].copy_from_slice(&last_rescue_slot.to_le_bytes());
+        a.data[o + 8..o + 16].copy_from_slice(&window_start_slot.to_le_bytes());
+        a.data[o + 16..o + 18].copy_from_slice(&window_reduced_bps.to_le_bytes());
+        a.data[o + 18..o + 22].copy_from_slice(&rescues.to_le_bytes());
+        self.svm.set_account(*protection, a).expect("protection write");
+    }
+
+    pub fn warp(&mut self, slot: u64) {
+        self.svm.warp_to_slot(slot);
+    }
+}
+
 /// Asserts the error is exactly `Custom(code)`. Never accept a bare `is_err()`.
 #[track_caller]
 pub fn assert_custom(res: Result<(), String>, code: u32) {
