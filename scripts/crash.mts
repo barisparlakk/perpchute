@@ -3,7 +3,8 @@
  * ratio, so fills after the crash happen near the new price (D-004 caveat, fixed in D-008). Prints the twins'
  * health at every step (split-screen narration for the video).
  *
- * Usage: pnpm --filter @ripcord/rescuer fork:crash -- --market SOL --drop 12 --steps 6 [--interval 5] [--no-book] [--up]
+ * Usage: pnpm --filter @ripcord/rescuer fork:crash -- --market SOL --drop 12 --steps 12 [--interval 5] [--no-book] [--up]
+ * Keep steps ≤1% (default 12% in 12 steps): near liquidation 2% moved a twin from 574 to 1335 (D-014).
  */
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -17,7 +18,7 @@ const { values } = parseArgs({
   options: {
     market: { type: "string", default: "SOL" },
     drop: { type: "string", default: "12" },
-    steps: { type: "string", default: "6" },
+    steps: { type: "string", default: "12" }, // ≤1% per step: the score ladder is steep near liquidation (D-014)
     interval: { type: "string", default: "5" },
     "no-book": { type: "boolean", default: false },
     up: { type: "boolean", default: false },

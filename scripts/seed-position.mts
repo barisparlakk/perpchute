@@ -50,4 +50,4 @@ await mkdir(dataDir, { recursive: true });
 await writeFile(join(dataDir, "fork-watchlist.json"), JSON.stringify(twins.filter((t) => t.label === "protected"), null, 2));
 await writeFile(join(dataDir, "fork-twins.json"), JSON.stringify(twins, null, 2));
 console.log(`\nwrote rescuer/data/fork-watchlist.json + fork-twins.json`);
-console.log(`next: pnpm --filter @ripcord/rescuer fork:crash -- --market ${values.symbol} --drop 12 --steps 6`);
+console.log(`next: pnpm --filter @ripcord/rescuer fork:crash -- --market ${values.symbol} --drop 12 --steps 12`);
