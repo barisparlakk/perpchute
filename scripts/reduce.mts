@@ -1,6 +1,6 @@
 /**
  * Manual reduce-only order for one fork twin, printing health before/after. Fork only (refuses a non-local RPC).
- * Checks that a rescue fill on the moved book leaves effective collateral realistic (D-008), and is a stand-in
+ * Checks that a rescue fill on the moved book leaves effective collateral realistic (D-203), and is a stand-in
  * for the executor until the Guard path exists (M4).
  *
  * Usage (repo root):  pnpm --filter @ripcord/rescuer fork:reduce -- [--twin protected] [--lots 375] [--symbol SOL]

@@ -68,7 +68,7 @@ const STEP = 0.05; // reduce fractions on a 5% grid (SPEC §7.1)
 /**
  * Local fallback: smallest reduce fraction f (5% grid, ≤ maxStep) of the largest position so that
  * score × (1 − f) ≤ targetScore. Assumes maintenance margin scales with size and effective collateral is
- * ~unchanged by a reduce at mark (true up to fees/slippage; checked on the fork, D-004). Shadow mode replaces
+ * ~unchanged by a reduce at mark (true up to fees/slippage; checked on the fork, D-202). Shadow mode replaces
  * the estimate with a simulated post-score (M2).
  */
 export function localPlan(health: TraderHealth, policy: Policy): RescuePlan {

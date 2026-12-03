@@ -50,7 +50,7 @@ test("health: tier labels from Hawkeye, REST and shared all map to RiskTier", ()
   assert.equal(toRiskTier("backstop_liquidatable"), "BackstopLiquidatable");
   assert.equal(toRiskTier("highRisk"), "HighRisk");
   assert.throws(() => toRiskTier("weird"));
-  assert.equal(computeScore(19.65, 99.5).toFixed(1), "197.5"); // fork seed numbers (D-004)
+  assert.equal(computeScore(19.65, 99.5).toFixed(1), "197.5"); // fork seed numbers (D-202)
   assert.equal(computeScore(10, 0), Infinity);
 });
 

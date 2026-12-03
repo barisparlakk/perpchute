@@ -1,6 +1,6 @@
 /**
  * Telegram notifier (SPEC §6, M5): "⚠️ AtRisk" warnings and "🪂 Ripcord pulled" messages with before/after.
- * Plain Bot API over fetch (no SDK dependency, D-015). `/start <authority>` subscribes a chat to one trader,
+ * Plain Bot API over fetch (no SDK dependency, D-206). `/start <authority>` subscribes a chat to one trader,
  * `/stop` unsubscribes; TELEGRAM_CHAT_ID (optional) receives everything (demo channel).
  * The bot token is a secret: it is only ever part of the request URL and is redacted from every error.
  */

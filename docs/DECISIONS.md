@@ -132,7 +132,7 @@ Proposal (for Barış + Selim, since `packages/shared/src/policy.ts` and the Gua
 2. Pitch angle: Phoenix's tier and score only move in the last 1–2% of price, so they warn too late by construction. Ripcord's model is P(liq) from volatility × distance, which warns earlier. The Guard can still verify the score on-chain when it rescues.
 3. Replay (M4) reports all presets as defined in policy.ts today, plus the proposed ones, so the humans can choose with numbers. Leads under 1 minute are counted as not rescuable on 1m data. That is conservative, since a bot acts in seconds, but we cannot see inside the bar.
 Impact: A (Guard trigger bounds: `triggerScore` 300–980 already allows 500/700/800), D (preset labels/copy), pitch. No contract change until the humans decide.
-## D-003 · 2026-12-03 13:25 · Agent B · Spike S4 — shadow simulate: **GO**
+## D-201 · 2026-12-03 13:25 · Agent B · Spike S4 — shadow simulate: **GO**
 Context: SPEC §9 S4. Can we simulate a reduce-only order for a real mainnet trader (no key) and get post-trade health?
 Decision: GO, and better than planned. Shadow mode sends ONE `simulateTransaction` (`sigVerify:false, replaceRecentBlockhash:true`) of a v0 tx `[ComputeBudget(1.4M), Phoenix PlaceMarketOrder(flags=ReduceOnly 128, as the trader), Hawkeye view_margin]`. Hawkeye's return data is the trader's margin **after** the order (risk tier, effective collateral, maintenance/initial/cancel/backstop margin, uPnL). There's no need to decode post-state accounts or redo margin math off-chain.
 - Fee payer = `HAWKEYE_SIMULATION_FEE_PAYER` (Rise default). The trader authority is just a zero-signature signer.
@@ -147,7 +147,7 @@ Safety: the script has no keypair, and its own `rpc()` helper has a method allow
 Impact: rescuer (shadow M2 builds on this); web `/shadow` can show the before/after from rescuer events. Facts for `packages/shared/src/constants.ts` (owner A/humans): `PHOENIX_PROGRAM_ID = EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih` (Rise `PHOENIX_PROGRAM_ADDRESS`), `PHOENIX_API_URL_DEFAULT` ✅ `https://perp-api.phoenix.trade`.
 Process: the root `pnpm-lock.yaml` is humans-only. Agents never commit it; Selim/Barış update it on main during the 10:00/22:00 merges.
 
-## D-004 · 2026-12-03 13:25 · Agent B · Spike S3 — local mainnet fork + price crash: **GO (Surfpool, native Windows)**
+## D-202 · 2026-12-03 13:25 · Agent B · Spike S3 — local mainnet fork + price crash: **GO (Surfpool, native Windows)**
 Context: SPEC §9 S3. This PC had no Solana toolchain. Selim approved the official Surfpool v1.9.0 Windows release (`surfpool-windows-x64.tar.gz`, sha256 `bc2dc362…c394c3` verified), installed at `C:\Users\ASUS\tools\surfpool\surfpool.exe`. LiteSVM npm has no win32 build.
 Decision: GO on Surfpool lazy mainnet fork: `surfpool start --network mainnet --no-tui --no-studio --no-deploy -y` (RPC 127.0.0.1:8899). No explicit clone list is needed, because Surfpool fetches every account on first touch. Proven on a FRESH fork with a FRESH in-memory keypair: airdrop + USDC → RegisterTrader → deposit 100 USDC → 1500-lot (15 SOL, ~10x) SOL long → mark crash in 1% steps. Hawkeye walks the full ladder:
 `safe 198 → (−6%) safe 455 → (−7%) at_risk 596 → (−8%) cancellable 865 → (−9%) liquidatable 1625 → (−10%) high_risk`.
@@ -166,8 +166,8 @@ Caveats for M3/M4:
 Evidence (fresh fork each, commit after cc8e4be): ladder = `pnpm --filter @ripcord/rescuer spike:s3:seed -- --usdc 100 --lots 1500`, then `pnpm --filter @ripcord/rescuer spike:s3:crash -- <authority> 0 SOL --drop 12 --steps 12`; rescue fill = `spike:s3:seed -- --usdc 100 --lots 1500 --rescue-test 6`.
 Impact: B M3 (`scripts/fork.sh` = surfpool start + cheats, `seed-position.ts`, `crash.ts`) builds directly on these spikes. A: Surfpool is available natively. D: fork RPC = `http://127.0.0.1:8899` (`RPC_URL_FORK`).
 
-## D-008 · 2026-12-03 · Agent B · Fork: book moves with the mark, mark keeper, one-command fork tooling (M3)
-Context: D-004 caveats. The cloned SOL maker book stayed at pre-crash prices, so rescue fills were unrealistic (EC 18 → 74 USDC). Marks go stale ~500 slots after fork start.
+## D-203 · 2026-12-03 · Agent B · Fork: book moves with the mark, mark keeper, one-command fork tooling (M3)
+Context: D-202 caveats. The cloned SOL maker book stayed at pre-crash prices, so rescue fills were unrealistic (EC 18 → 74 USDC). Marks go stale ~500 slots after fork start.
 Decision:
 - **Book move.** SOL makers quote through the SplineCollection (`EVhkquLb…KEqM`): 112-byte header, then 1336-byte splines. Offsets: isActive +32, midPrice +40 (ticks), userUpdateSlot +64, bidFilled +88, askFilled +96, 10×48-byte bid regions at +120 and ask regions at +600 (filledSize u32 +32, hiddenFilledSize +36). `movePrice` sets the mark and multiplies every active spline's midPrice by newMark/oldMark (mid 0 stays 0), refreshes userUpdateSlot and resets fills, which refills the book. Every write is self-checked against the SDK's `decodeSplineCollection`; on mismatch it refuses to patch.
 - **Mark keeper** (`scripts/mark-keeper.mts`, started by `fork.sh`): every 20 s it refreshes slot/timestamp words for all markets and the SOL quotes' userUpdateSlot, without changing prices or refilling. It is a separate process: the rescuer never cheats.
@@ -183,24 +183,24 @@ Caveats:
 - `setMarks` read-modify-writes the whole PerpAssetMap, and the keeper and crash run as two processes. A write landing between one process's read and its write is lost, and that includes on-chain order updates to the map. The window is milliseconds per 20 s tick and has not been seen in runs. M4 should pause the keeper around sends, or run it in-process.
 - Windows: `TaskStop`/killing the bash wrapper skips `fork.sh`'s trap and leaves `surfpool.exe` and the keeper's `node.exe` running. Find them with `Get-CimInstance Win32_Process` (command line contains `surfpool` or `mark-keeper`) and stop them. Ctrl-C in a terminal runs the trap.
 Impact: D (demo): `fork:up` → `fork:seed` → `fork` → `fork:crash` gives honest split-screen numbers. C: real reduces cost ~10% of EC at −8%; see the planner caveat above. A: deploy Guard into the same Surfpool (INTEGRATION in `fork.sh`).
-**D-008 amendment (same day, Agent B): the reduce cost is a fork artifact, not a spread.** This replaces the "realistic" wording and the planner caveat above. From the reduce return data, the fill was $58.76 against a mark of $59.38 (−1.0%). Without any crash (mark restored to the seed price), reduce-only sells of 50 and 375 lots fill −1.5% to −1.7%, while a 375-lot buy fills +0.07%. Live mainnet (`/v1/view/orderbook/SOL`) has hundreds of SOL bid within 1–2 bps of the mid. Spline mids do track the mark after `movePrice`, but on the fork the bid side does not fill near the mid. The cause is not yet known; suspects are maker position limits or maker margin on the cloned accounts. Consequences:
+**D-203 amendment (same day, Agent B): the reduce cost is a fork artifact, not a spread.** This replaces the "realistic" wording and the planner caveat above. From the reduce return data, the fill was $58.76 against a mark of $59.38 (−1.0%). Without any crash (mark restored to the seed price), reduce-only sells of 50 and 375 lots fill −1.5% to −1.7%, while a 375-lot buy fills +0.07%. Live mainnet (`/v1/view/orderbook/SOL`) has hundreds of SOL bid within 1–2 bps of the mid. Spline mids do track the mark after `movePrice`, but on the fork the bid side does not fill near the mid. The cause is not yet known; suspects are maker position limits or maker margin on the cloned accounts. Consequences:
 - The ladder and tiers are unaffected.
 - Fork rescue EC cost is overstated (~$2 per 25% reduce at 1500 lots).
 - C's slippage-free plan estimate is fine.
 - Also, repeated ratio moves let mids drift a few ticks from the mark (rounding). `movePrice` should anchor mids to the mark instead.
 Both items are open in STATUS B.
-**D-008 amendment 2 (Agent B, investigation paused for handoff).**
+**D-203 amendment 2 (Agent B, investigation paused for handoff).**
 - **Cause of the fork sell gap:** each spline's fill cursors are `bidOffset` +72 and `askOffset` +80, the index of the current region. Refill reset filled sizes but not the cursors, so makers kept quoting from their deepest region. Refill now resets the cursors, but only for sane quotes: mid > 0 and every region within ±mid. Maker `CWV7…`'s placeholder region at offset 1e8 panics Phoenix's quantities math if re-armed. Result: the 375-lot reduce at −8% fills at $59.02 against a $59.05 mark (−0.05%).
 - **New blocker for honest post-trade numbers:** any trade makes Phoenix recompute the SOL mark from its oracle. Measured: mark 5905 held for 27 s through keeper ticks, then went to 6416 right after a 10-lot trade. So after the first rescue fill, Hawkeye sees the pre-crash price again (EC jumped $22 → $80). Next: find the oracle/price-source inputs the program reads (other PerpAssetMap price fields or oracle accounts) and override them in `movePrice` as well. Also, `movePrice` now anchors the book to its median mid, and the mark keeper runs every 10 s: a view rejected a mark only 64 slots old.
 
-## D-013 · 2026-12-03 · Agent B · Fork crash holds through trades: move oracle inputs and resting CLOB orders too
-Context: D-008 amendment 2. After the first rescue fill, the SOL mark snapped back to pre-crash, and some sells panicked Phoenix.
+## D-204 · 2026-12-03 · Agent B · Fork crash holds through trades: move oracle inputs and resting CLOB orders too
+Context: D-203 amendment 2. After the first rescue fill, the SOL mark snapped back to pre-crash, and some sells panicked Phoenix.
 Findings:
 - **Mark inputs.** On every trade Phoenix recomputes `markPrice` from 5 spot prices, 5 perp prices and the book component (clamped mid, best bid, best ask, last trade). Each is a (slot u64, ticks u64) pair in the asset's PerpAssetMap value. The oracle "accounts" in `oracleData` are empty system accounts and are not passed to orders, so nothing is read live.
 - **Resting CLOB orders.** The market account `71Si…` holds ~160 resting mainnet limit orders that never expire. After a crash they sat ~8% away from the mark. A sell matched them, giving a fake EC gain (+$57) or a panic in `program-core/math/src/quantities` (bisected to the matching path; restoring the oracle inputs alone did not help).
 Decision: `movePrice` now does four things:
 1. Scales every decoded mark-input pair by the same ratio, located by its exact 16 bytes in the asset value.
-2. Scales the splines from their median mid, as in D-008.
+2. Scales the splines from their median mid, as in D-203.
 3. Refills spline cursors only for sane quotes.
 4. `shiftClob` shifts every resting order by the constant delta that puts the CLOB mid on the new mark. Orders are found by their unique 16-byte orderId (also the tree key). The mapping runs from the lowest price up, so prices stay ≥ 1 and strictly increasing and the tree order is preserved. The result is verified by re-decoding before the write.
 `send` now reports the panic location.
@@ -208,14 +208,14 @@ Evidence (fresh fork):
 - seed 100 USDC / 1500 lots → crash −8% in 4 steps: both twins Cancellable 738.
 - Reduce-only of 375 lots on the protected twin fills at −0.07% vs mark. EC $23.62 → $23.43, score 738 → 558. The local planner's slippage-free estimate (~554) is now close.
 - The mark stays at 5814 after the trade and 25 s later. Split screen: protected AtRisk 558 vs unprotected Cancellable 738.
-Supersedes the open item in D-008 amendment 2. The keeper/crash PerpAssetMap race (D-008) remains: pause the keeper around sends.
+Supersedes the open item in D-203 amendment 2. The keeper/crash PerpAssetMap race (D-203) remains: pause the keeper around sends.
 
-## D-014 · 2026-12-03 · Agent B · M4 fork executor: Guard deploy without a keypair, on-chain policy wins
+## D-205 · 2026-12-03 · Agent B · M4 fork executor: Guard deploy without a keypair, on-chain policy wins
 Decision:
 - **Deploy.** `scripts/deploy-guard.mts` (and `fork.sh` when `GUARD_SO` is set) loads A's `ripcord_guard.so` into Surfpool as an executable account owned by BPF Loader 2 at the fixed ID `B2MAoFHC…vx8`, via `surfnet_setAccount`. No program keypair is needed. The `.so` path is read from env and never copied into git.
 - **Protection setup** (`scripts/protect.mts`, standing in for the web app on the fork): `initialize_config` (fork admin key), then `create_protection(policy)` and Phoenix `DelegateTrader(newPositionAuthority = Protection PDA)` in one tx, then `fund_escrow`. The fork demo uses the `conservative` preset (trigger 700), because −8% reaches ~740.
-- **Executor** (`rescuer/src/executor/`): it reads the Protection account and enforces the **on-chain** policy before sending (active, cooldown, trigger). It caps size at `max_step_bps`, sets the limit price to mark ∓ `max_slippage_bps`, and allows one in-flight rescue per trader. The `rescue` accounts follow the IDL order (D-010), with GTI then ATB accounts as writable remaining accounts. `RescueExecuted` is decoded into the shared `RescueEvent`. Guard error codes map to their IDL names.
-- **Keeper race (D-008).** The executor writes `rescuer/data/fork/keeper.pause` around each send and waits 1.5 s for a running tick to finish. The keeper skips ticks while the file exists; it ignores the file once it is older than 60 s.
+- **Executor** (`rescuer/src/executor/`): it reads the Protection account and enforces the **on-chain** policy before sending (active, cooldown, trigger). It caps size at `max_step_bps`, sets the limit price to mark ∓ `max_slippage_bps`, and allows one in-flight rescue per trader. The `rescue` accounts follow the IDL order (D-105), with GTI then ATB accounts as writable remaining accounts. `RescueExecuted` is decoded into the shared `RescueEvent`. Guard error codes map to their IDL names.
+- **Keeper race (D-203).** The executor writes `rescuer/data/fork/keeper.pause` around each send and waits 1.5 s for a running tick to finish. The keeper skips ticks while the file exists; it ignores the file once it is older than 60 s.
 - The IDL is a copy in `rescuer/src/executor/` (`// INTEGRATION`: switch to `packages/shared/idl` after A's branch merges).
 Evidence (fork, A's build of 55aa93d):
 - `fork:guard`, then `fork:protect`: config, protection `4LEM96…` and a 5 USDC escrow are created. Create + delegate landed in one tx.
@@ -223,7 +223,7 @@ Evidence (fork, A's build of 55aa93d):
 - 19/19 tests pass, including the IDL account order, the RescueParams byte layout, event decode and the Protection/policy round trip.
 Note for the demo: the score ladder is steep near liquidation (574 → 1335 for a −2% move at 1125 lots). Crash in ≤1% steps and keep `POLL_MS` short, so the rescuer acts between 700 and 1000.
 
-## D-015 · 2026-12-03 · Agent B · Telegram notifier on the plain Bot API, no grammy
+## D-206 · 2026-12-03 · Agent B · Telegram notifier on the plain Bot API, no grammy
 Context: the B prompt suggests `grammy`. Adding a dependency changes the root `pnpm-lock.yaml`, which only the humans commit. The notifier needs only `sendMessage` and `getUpdates`.
 Decision: `rescuer/src/notifier/telegram.ts` calls the Bot API over `fetch`:
 - Long-poll `getUpdates` for `/start <authority>` (base58 checked), `/stop` and `/help`. Subscriptions are persisted in `rescuer/data/telegram-subs.json` (gitignored).

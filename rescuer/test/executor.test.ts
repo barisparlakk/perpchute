@@ -9,7 +9,7 @@ import { decodeProtection, encodePolicy, guardErrorName, parseRescueExecuted, pr
 const A = (n: number) => address(getAddressDecoder().decode(new Uint8Array(32).fill(n)));
 const disc = (kind: string, name: string) => Buffer.from((idl as any)[kind].find((x: any) => x.name === name).discriminator);
 
-test("guard: rescue ix follows the IDL account order and RescueParams layout (D-010)", async () => {
+test("guard: rescue ix follows the IDL account order and RescueParams layout (D-105)", async () => {
   const [rescuer, owner, trader, mint, pam, ob, sp, gti, atb] = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(A);
   const { ix, protection } = await rescueIx(rescuer, owner, trader, mint, { perpAssetMap: pam, orderbook: ob, splineCollection: sp, globalTraderIndex: [gti], activeTraderBuffer: [atb] }, { kind: "ReduceOnly", symbol: "SOL", sizeLots: 225n, limitPriceTicks: 5635n });
   const idlNames = (idl as any).instructions.find((i: any) => i.name === "rescue").accounts.map((a: any) => a.name);
@@ -17,7 +17,7 @@ test("guard: rescue ix follows the IDL account order and RescueParams layout (D-
   assert.equal(ix.accounts![0].address, rescuer);
   assert.equal(ix.accounts![0].role, AccountRole.WRITABLE_SIGNER);
   assert.equal(ix.accounts![2].address, protection);
-  assert.equal(ix.accounts![2].role, AccountRole.WRITABLE, "protection must be writable (D-005)");
+  assert.equal(ix.accounts![2].role, AccountRole.WRITABLE, "protection must be writable (D-101)");
   assert.equal(ix.accounts![3].address, trader);
   assert.deepEqual(ix.accounts!.slice(-2).map((a) => [a.address, a.role]), [[gti, AccountRole.WRITABLE], [atb, AccountRole.WRITABLE]]);
   const d = Buffer.from(ix.data!);

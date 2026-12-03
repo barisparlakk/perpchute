@@ -25,7 +25,7 @@ export interface ExecutorDeps {
   client: PhoenixClient;
   rescuer: ForkWallet;
   usdcMint: Address;
-  /** While this file exists the fork mark keeper skips its ticks (D-008 PerpAssetMap race). */
+  /** While this file exists the fork mark keeper skips its ticks (D-203 PerpAssetMap race). */
   keeperPauseFile?: string;
   log?: (msg: string, extra?: Record<string, unknown>) => void;
 }

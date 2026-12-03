@@ -1,7 +1,7 @@
 /**
  * Ripcord Guard client, hand-encoded from the IDL (Anchor 1.1.2 Borsh layout; discriminators read from the IDL).
  * INTEGRATION: switch to packages/shared/idl/ripcord_guard.json after A's branch is merged (this is a copy of
- * agent/a-guard 55aa93d, D-010). The `rescue` account order below is the contract (D-010 point 4).
+ * agent/a-guard 55aa93d, D-105). The `rescue` account order below is the contract (D-105 point 4).
  */
 import { AccountRole, address, getAddressDecoder, getAddressEncoder, getProgramDerivedAddress, type Address, type Instruction } from "@solana/kit";
 import type { Policy, RiskTier } from "@ripcord/shared";
@@ -157,7 +157,7 @@ export interface PhoenixMarketAccounts {
   activeTraderBuffer: Address[];
 }
 
-/** `rescue`, accounts in IDL order (the contract), then GTI accounts then ATB accounts (all writable, D-010). */
+/** `rescue`, accounts in IDL order (the contract), then GTI accounts then ATB accounts (all writable, D-105). */
 export async function rescueIx(rescuer: Address, owner: Address, trader: Address, usdcMint: Address, m: PhoenixMarketAccounts, p: RescueParams) {
   const protection = await protectionPda(owner, trader);
   const accounts = [

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One command for the local Phoenix mainnet fork (SPEC §6, D-004/D-008):
+# One command for the local Phoenix mainnet fork (SPEC §6, D-202/D-203):
 #   1. Surfpool lazy mainnet fork on 127.0.0.1:$FORK_PORT
 #   2. wait until it answers
 #   3. mark keeper in the background (fresh marks + maker quotes)

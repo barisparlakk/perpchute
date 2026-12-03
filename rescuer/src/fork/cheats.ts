@@ -1,6 +1,6 @@
 /**
  * Surfpool fork cheats for Phoenix — FORK ONLY. Every entry point refuses a non-local RPC.
- * Layouts were verified against the Rise SDK decoders and on a live fork (docs/DECISIONS.md D-004, D-008).
+ * Layouts were verified against the Rise SDK decoders and on a live fork (docs/DECISIONS.md D-202, D-203).
  *
  *  - PerpAssetMap: per-asset 1568-byte slot after a 16-byte symbol key. markPrice.price = (slot u64, ticks u64)
  *    at value+16; book/perp components repeat the pair. setMarks() refreshes slot/timestamp words and can move it.
@@ -89,7 +89,7 @@ export async function setMarks(rpc: Rpc, client: PhoenixClient, prices: Record<s
     const newTicks = prices[symbol];
     if (newTicks !== undefined) {
       // Phoenix recomputes the mark on every trade from its inputs (spot oracle prices, perp prices, book
-      // mid/bid/ask/last trade). Moving only markPrice.price snaps back at the next fill (D-008 amendment 2), so
+      // mid/bid/ask/last trade). Moving only markPrice.price snaps back at the next fill (D-203 amendment 2), so
       // scale every (slot, ticks) input by the same ratio. Located by exact bytes of the decoded values.
       const mp = e.value.oraclePrice.markPrice;
       const pairs: { slot: bigint; ticks: bigint }[] = [
@@ -141,7 +141,7 @@ export async function readMark(rpc: Rpc, client: PhoenixClient, symbol: string):
 export const SPLINE_HEADER = 112;
 export const SPLINE_LEN = 1336;
 // bidOffset/askOffset are the fill cursors (index of the current region). Refill must reset them too, or makers
-// keep quoting only from their deepest region and fork sells fill ~1.5% below mark (D-008 amendment).
+// keep quoting only from their deepest region and fork sells fill ~1.5% below mark (D-203 amendment).
 const S = { trader: 0, isActive: 32, midPrice: 40, userUpdateSlot: 64, bidOffset: 72, askOffset: 80, bidFilled: 88, askFilled: 96, bidRegions: 120, askRegions: 600 };
 const REGION_LEN = 48;
 const REGION_FILLED = 32;
@@ -220,7 +220,7 @@ export async function bookMid(rpc: Rpc, client: PhoenixClient, symbol: string): 
 
 /**
  * Shift the resting limit orders of the market's CLOB so its mid sits at `newTicks`. Without this, a crash leaves
- * cloned mainnet bids ~8% above the mark: sells fill there (fake EC gains) and Phoenix panics (D-013).
+ * cloned mainnet bids ~8% above the mark: sells fill there (fake EC gains) and Phoenix panics (D-204).
  * Each order is found by its unique 16-byte orderId (priceInTicks u64, sequence u64), which is also the tree key.
  * Prices are shifted by a constant delta, but mapped from the lowest price up so every price stays ≥ 1 and strictly
  * increasing: the tree order is preserved exactly. Verified by decoding after the patch.

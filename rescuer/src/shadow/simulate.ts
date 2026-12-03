@@ -1,5 +1,5 @@
 /**
- * Shadow simulation (D-003): what would a reduce-only rescue do to a REAL mainnet trader, right now?
+ * Shadow simulation (D-201): what would a reduce-only rescue do to a REAL mainnet trader, right now?
  * One simulateTransaction of [ComputeBudget, Phoenix PlaceMarketOrder(ReduceOnly) as the trader, Hawkeye view_margin]
  * with sigVerify:false + replaceRecentBlockhash:true. Hawkeye's return data = margin after the order.
  * Never signs, never sends (the fetch guard in ./guard.ts blocks send methods in shadow mode anyway).

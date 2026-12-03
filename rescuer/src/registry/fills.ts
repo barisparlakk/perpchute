@@ -4,7 +4,7 @@ import type { Registry } from "./index";
 export type JsonRpc = <T>(method: string, params: unknown[]) => Promise<T>;
 
 /**
- * Shadow discovery (D-003): recent Phoenix fills → tx signers → every subaccount with an open position.
+ * Shadow discovery (D-201): recent Phoenix fills → tx signers → every subaccount with an open position.
  * Read-only: uses Phoenix REST + getTransaction. Results are cached for `ttlMs` to stay inside free rate limits.
  */
 export class FillsDiscoveryRegistry implements Registry {

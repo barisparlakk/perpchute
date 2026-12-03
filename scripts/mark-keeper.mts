@@ -3,7 +3,7 @@
  * OracleMarkPriceUnavailable (~2000 slots). Every --interval seconds: refresh every market's price slots/timestamps
  * (price unchanged) and the maker quotes' update slots of --symbols. Started by scripts/fork.sh.
  *
- * Known race (D-008): this read-modify-writes whole accounts; a write landing between read and write is lost.
+ * Known race (D-203): this read-modify-writes whole accounts; a write landing between read and write is lost.
  * So it skips a tick while the executor's pause file exists (rescuer/data/fork/keeper.pause, written around
  * every rescue send; ignored once older than 60 s in case a rescuer crashed).
  */
