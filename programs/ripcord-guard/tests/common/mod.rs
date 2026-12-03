@@ -45,7 +45,7 @@ impl Idl {
             .unwrap_or_else(|e| panic!("read {}: {e} (run `anchor build` first)", path.display()));
         let v: serde_json::Value = serde_json::from_str(&raw).expect("idl json");
         let mut disc = HashMap::new();
-        for section in ["instructions", "accounts"] {
+        for section in ["instructions", "accounts", "events"] {
             for item in v[section].as_array().expect("idl section") {
                 let d: Vec<u8> = item["discriminator"]
                     .as_array()

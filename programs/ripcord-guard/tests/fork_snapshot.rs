@@ -70,6 +70,8 @@ struct Fork {
     rescuer: Keypair,
     rescuer_usdc: Pubkey,
     slot: u64,
+    /// Logs of the last transaction `send` landed.
+    logs: Vec<String>,
 }
 
 struct View {
@@ -141,7 +143,7 @@ impl Fork {
         let rescuer_usdc = ata(&rescuer.pubkey(), &USDC_MINT);
         env.set_token_account(rescuer_usdc, &rescuer.pubkey(), 0);
         let slot = m["slot"].as_u64().unwrap();
-        Some(Self { env, roles, market, rescuer, rescuer_usdc, slot })
+        Some(Self { env, roles, market, rescuer, rescuer_usdc, slot, logs: vec![] })
     }
 
     fn protection(&self) -> Pubkey {
@@ -210,11 +212,25 @@ impl Fork {
         self.env.svm.expire_blockhash();
         let payer = self.rescuer.insecure_clone();
         let tx = Transaction::new_signed_with_payer(&all, Some(&payer.pubkey()), &[&payer], self.env.svm.latest_blockhash());
-        self.env
-            .svm
-            .send_transaction(tx)
-            .map(|m| m.compute_units_consumed)
-            .map_err(|f| format!("{:?} | logs: {:?}", f.err, f.meta.logs))
+        let m = self.env.svm.send_transaction(tx).map_err(|f| format!("{:?} | logs: {:?}", f.err, f.meta.logs))?;
+        self.logs = m.logs;
+        Ok(m.compute_units_consumed)
+    }
+
+    /// (bounty, protocol_fee) from the `RescueExecuted` event of the last landed transaction.
+    fn rescue_event(&self) -> (u64, u64) {
+        let disc = self.env.idl.disc("RescueExecuted");
+        let ev = self
+            .logs
+            .iter()
+            .filter_map(|l| l.strip_prefix("Program data: "))
+            .map(b64)
+            .find(|d| d[..8] == disc)
+            .expect("RescueExecuted in logs");
+        // disc 8, three keys 96, kind 1, symbol 16, size 8, scores 8, tiers 2 → bounty , slot, fee.
+        let rd = |o: usize| u64::from_le_bytes(ev[o..o + 8].try_into().unwrap());
+        assert_eq!(ev.len(), 163, "RescueExecuted ends with protocol_fee");
+        (rd(139), rd(155))
     }
 
     fn rescue_ix(&self, size_lots: u64, limit_price: u64) -> Instruction {
@@ -642,6 +658,8 @@ fn reduce_with_fee(fee_bps: u16) -> Option<(u64, u64, u64, u64)> {
     let (escrow1, paid, ..) = f.ledger();
     let fee = treasury.map_or(0, |t| token_amount(&f.env.svm, &t).unwrap());
     let total = f.env.protection(&f.protection()).unwrap().total_bounty_paid;
+    // The event reports the escrow debit as `bounty` and the treasury share as `protocol_fee`.
+    assert_eq!(f.rescue_event(), (escrow0 - escrow1, fee), "RescueExecuted (bounty, protocol_fee)");
     Some((escrow0 - escrow1, paid, fee, total))
 }
 
