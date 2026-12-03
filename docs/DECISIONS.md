@@ -195,3 +195,18 @@ Decision:
 (6) Two SECURITY.md limitations found while writing it: `initialize_config` is first-caller-wins (it sets admin and `usdc_mint`), and no admin instruction toggles `Config.paused`.
 Evidence: `cargo test -p ripcord-guard -- --test-threads=1`, all green, snapshot at fork slot 477032394. The snapshot is local-only (gitignored); in a clean clone `fork_snapshot` prints SKIP. No program code changed, so the .so is unchanged (sha256 2f37e4c3…).
 Impact: none on the IDL or shared. B: the README's rescue account order is unchanged. Humans: decide whether limitations 3 and 4 in SECURITY.md need fixing before the demo; both are one-instruction changes.
+
+## D-110 · 2026-12-03 · Agent A · `initialize_config` gated on the upgrade authority; admin `set_paused` (shared IDL change)
+Context: SECURITY.md limitations 3 and 4 (D-109). Anyone calling `initialize_config` first became admin and chose `usdc_mint`, and nothing could flip `Config.paused`. Selim approved both fixes through the lead.
+Decision:
+(1) `initialize_config` takes a new `program_data` account, placed second. The accounts are now `admin, program_data, config, usdc_mint, system_program`. `program_data` is seeds-pinned to the Guard's ProgramData (`[program_id]` under BPFLoaderUpgradeable) and must be owned by that loader. Its upgrade authority, parsed by hand (u32 tag 3 · u64 slot · Option<Pubkey>; no bincode, which kept the .so at +11 KB instead of +69 KB), must equal the signer. Otherwise it fails with `NotUpgradeAuthority` (6020). An immutable program can't be initialised.
+(2) New `set_paused(paused: bool)`: accounts `admin` (signer), `config` (writable), `has_one = admin`, otherwise `NotAdmin` (6021). It emits `GuardPausedChanged { paused, slot }`. It only gates `rescue`; owner instructions ignore it (I6).
+(3) Error codes 6000–6019 are unchanged; the new ones are appended. The Config layout is unchanged, so an existing fork Config keeps working with the new binary (fork_snapshot rescue tests green on it).
+Evidence: `tests/admin.rs`, 3 tests, negatives first:
+- a front-runner fails (6020); another program's ProgramData fails (seeds, 2006); an immutable program fails (6020); the upgrade authority succeeds, once;
+- a stranger or a protection owner calling `set_paused` fails (6021); admin pause leads to `GuardPaused` on rescue, and unpause lets the rescue past the switch.
+All 44 tests green. The `.so` is 371,576 bytes, sha256 1047020465dbc1ea1d58c94f3c89d5f91569a12e866a4c1b3d7603f0a9b87587. Rescue cost is unchanged (276,616 CU on the snapshot).
+Impact:
+- **Shared:** `packages/shared/idl/ripcord_guard.json` is regenerated (new instruction, new account, 2 errors, 1 event).
+- **B (`fork:guard` / `initializeConfigIx`):** add `program_data` as the 2nd account and sign with the keypair that is the program's upgrade authority on the fork. To upgrade the deployed fork binary in place, extend the program account by at least 11,456 bytes first (`solana program extend`), or redeploy.
+- **D (web):** add an admin-only "pause Guard" action if wanted. No change to protect/exit.

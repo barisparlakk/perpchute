@@ -16,7 +16,8 @@ Spec: SPEC §5. Threat model and invariant tests: [SECURITY.md](SECURITY.md). De
 
 | Instruction | Signer | Does |
 |---|---|---|
-| `initialize_config(min_cooldown_slots, protocol_fee_bps)` | admin (first caller) | Singleton `["config"]`: admin, pause flag, cooldown floor, USDC mint |
+| `initialize_config(min_cooldown_slots, protocol_fee_bps)` | the program's **upgrade authority** | Singleton `["config"]`: admin (= that signer), pause flag, cooldown floor, USDC mint. Accounts: `admin, program_data (the Guard's ProgramData), config, usdc_mint, system_program` (D-110) |
+| `set_paused(bool)` | admin | Global kill switch: stops `rescue` only; owner instructions keep working (D-110) |
 | `create_protection(policy, pda_index, subaccount_index)` | owner | Derives the Phoenix trader PDA from the owner and indices, validates the policy against `POLICY_BOUNDS`, creates `["protection", owner, trader]` and its USDC escrow ATA (`init_if_needed`) |
 | `fund_escrow(amount)` / `withdraw_escrow(amount)` | owner | Moves USDC between the owner and the escrow |
 | `update_policy(policy)` | owner | Replaces the policy (validated) |
@@ -81,6 +82,7 @@ cargo test -p ripcord-guard -- --test-threads=1
 | `tests/invariants.rs` | I2 (wrong trader), I5 (foreign bounty account, non-ATA escrow), I6 (owner exit in 8 states), I8 (cooldown, config floor, no zero cooldown, checked slot math); no Phoenix needed |
 | `tests/orderbook_header.rs` | header parse against real mainnet SOL orderbook bytes |
 | `tests/fork_snapshot.rs` | **full `rescue` with the real Phoenix and Hawkeye binaries**: a landed rescue (I1/I5), I3, I4, I7, and same-slot and same-tx duplicates (I8). **Needs a local snapshot; prints SKIP and passes without one** |
+| `tests/admin.rs` | `initialize_config` only by the upgrade authority (not a front-runner, not via another program's ProgramData, never on an immutable program); `set_paused` admin-only and gating `rescue` |
 | `tests/cu_report.rs` | compute units per owner instruction (`-- --nocapture` prints the table) |
 
 `fork_snapshot.rs` needs a snapshot. Without one, it prints `SKIP` and passes. To take one, read-only, from a running local fork (it sends no transactions and copies no keys):
@@ -100,7 +102,7 @@ Use the local fork (Surfpool on `:8899`) only. Never devnet or mainnet. Rescuer-
 
 ```bash
 pnpm --filter @ripcord/rescuer fork:up       # start the fork
-pnpm --filter @ripcord/rescuer fork:guard    # deploy target/deploy/ripcord_guard.so + initialize_config
+pnpm --filter @ripcord/rescuer fork:guard    # deploy target/deploy/ripcord_guard.so + initialize_config (signed by the upgrade authority)
 pnpm --filter @ripcord/rescuer fork:seed     # open a position on a fork trader
 pnpm --filter @ripcord/rescuer fork:protect  # create_protection + DelegateTrader + fund_escrow
 pnpm --filter @ripcord/rescuer fork:crash    # push the account into risk
@@ -113,15 +115,16 @@ Owner instructions are measured on LiteSVM by `tests/cu_report.rs`. `rescue` is 
 
 | Instruction | CU |
 |---|---:|
-| `initialize_config` | 8,857 |
-| `create_protection` (creates the escrow ATA) | 56,257 |
-| `fund_escrow` | 14,946 |
-| `withdraw_escrow` | 14,977 |
-| `update_policy` | 6,474 |
-| `set_active` | 5,936 |
-| `close_protection` (closes the escrow) | 17,498 |
+| `initialize_config` | 10,895 |
+| `set_paused` | 4,275 |
+| `create_protection` (creates the escrow ATA) | 38,260 |
+| `fund_escrow` | 10,449 |
+| `withdraw_escrow` | 10,480 |
+| `update_policy` | 6,477 |
+| `set_active` | 5,939 |
+| `close_protection` (closes the escrow) | 12,970 |
 | `rescue` (fork, D-108 #2) | 274,261 tx / 274,111 Guard |
-| `rescue` (LiteSVM fork snapshot, 300 lots SOL) | 276,613 tx |
+| `rescue` (LiteSVM fork snapshot, 300 lots SOL) | 276,616 tx |
 
 Breakdown of a `rescue` (fork, D-108 #2):
 
