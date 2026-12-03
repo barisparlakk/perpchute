@@ -1,4 +1,5 @@
 use anchor_lang::prelude::*;
+use anchor_spl::associated_token::get_associated_token_address;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
 
 use crate::constants::{
@@ -96,14 +97,29 @@ pub fn handle_rescue<'info>(
     let gti_n = usize::from(params.global_trader_index_count);
     let atb_n = usize::from(params.active_trader_buffer_count);
     require!(gti_n > 0 && atb_n > 0, RipcordError::InvalidRemainingAccounts);
+    let phoenix_n = gti_n.checked_add(atb_n).ok_or(RipcordError::MathOverflow)?;
+    // D-112: with a protocol fee the treasury follows the Phoenix accounts; without one, nothing
+    // does. A trailing account keeps the named account order (B's contract) unchanged.
+    let fee_bps = config.protocol_fee_bps;
+    let treasury_n = usize::from(fee_bps > 0);
+    let remaining = ctx.remaining_accounts.len();
     require!(
-        ctx.remaining_accounts.len() == gti_n.checked_add(atb_n).ok_or(RipcordError::MathOverflow)?,
+        !(fee_bps > 0 && remaining == phoenix_n),
+        RipcordError::InvalidTreasury
+    );
+    require!(
+        remaining == phoenix_n.checked_add(treasury_n).ok_or(RipcordError::MathOverflow)?,
         RipcordError::InvalidRemainingAccounts
     );
-    for a in ctx.remaining_accounts.iter() {
+    let (phoenix_accounts, treasury) = ctx.remaining_accounts.split_at(phoenix_n);
+    for a in phoenix_accounts.iter() {
         require_keys_eq!(*a.owner, PHOENIX_PROGRAM_ID, RipcordError::InvalidRemainingAccounts);
     }
-    let (gti, atb) = ctx.remaining_accounts.split_at(gti_n);
+    let treasury = treasury.first();
+    if let Some(t) = treasury {
+        check_treasury(t, config)?;
+    }
+    let (gti, atb) = phoenix_accounts.split_at(gti_n);
 
     // The market is the orderbook Phoenix will trade on; its symbol must match the request.
     let orderbook = ctx.accounts.orderbook.to_account_info();
@@ -176,19 +192,27 @@ pub fn handle_rescue<'info>(
         notional_reduced,
         ctx.accounts.escrow.amount,
     );
-    if bounty > 0 {
+    // D-112: the protocol fee is a share of the bounty, not an extra charge to the owner.
+    let fee = rules::protocol_fee(bounty, fee_bps).ok_or(RipcordError::MathOverflow)?;
+    let to_rescuer = bounty.checked_sub(fee).ok_or(RipcordError::MathOverflow)?;
+    let escrow_info = ctx.accounts.escrow.to_account_info();
+    let pay = |to: AccountInfo<'info>, amount: u64| -> Result<()> {
+        if amount == 0 {
+            return Ok(());
+        }
         token::transfer(
             CpiContext::new_with_signer(
                 ctx.accounts.token_program.key(),
-                Transfer {
-                    from: ctx.accounts.escrow.to_account_info(),
-                    to: ctx.accounts.rescuer_usdc.to_account_info(),
-                    authority: protection_info.clone(),
-                },
+                Transfer { from: escrow_info.clone(), to, authority: protection_info.clone() },
                 &[seeds],
             ),
-            bounty,
-        )?;
+            amount,
+        )
+    };
+    pay(ctx.accounts.rescuer_usdc.to_account_info(), to_rescuer)?;
+    if fee > 0 {
+        let t = treasury.ok_or(RipcordError::InvalidTreasury)?;
+        pay(t.clone(), fee)?;
     }
 
     // 10. Counters + event. A cancel starts the cooldown (I8) but uses no window budget.
@@ -219,7 +243,20 @@ pub fn handle_rescue<'info>(
         post_tier: post.risk_tier,
         bounty,
         slot: now,
+        protocol_fee: fee,
     });
+    Ok(())
+}
+
+/// D-112: the treasury is the admin's USDC associated token account, nothing else. Pinning it by
+/// derivation keeps the Config layout unchanged and stops a rescuer routing the fee to itself.
+fn check_treasury<'a>(treasury: &'a AccountInfo<'a>, config: &Config) -> Result<()> {
+    let expected = get_associated_token_address(&config.admin, &config.usdc_mint);
+    require_keys_eq!(treasury.key(), expected, RipcordError::InvalidTreasury);
+    require!(treasury.is_writable, RipcordError::InvalidTreasury);
+    let account = Account::<TokenAccount>::try_from(treasury).map_err(|_| error!(RipcordError::InvalidTreasury))?;
+    require_keys_eq!(account.mint, config.usdc_mint, RipcordError::InvalidTreasury);
+    require_keys_eq!(account.owner, config.admin, RipcordError::InvalidTreasury);
     Ok(())
 }
 

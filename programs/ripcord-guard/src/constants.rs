@@ -37,3 +37,7 @@ pub mod bounds {
     pub const MAX_SLIPPAGE_BPS: (u16, u16) = (10, 500);
     pub const BOUNTY_BPS: (u16, u16) = (0, 100);
 }
+
+/// Protocol fee ceiling: at most 20% of each bounty goes to the treasury (D-112). Not a policy bound:
+/// it bounds the admin, not the owner, so it does not live in `POLICY_BOUNDS`.
+pub const MAX_PROTOCOL_FEE_BPS: u16 = 2_000;
