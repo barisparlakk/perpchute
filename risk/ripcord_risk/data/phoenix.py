@@ -44,9 +44,16 @@ def _cache_path(path: str, params: dict[str, Any] | None) -> Path:
 
 
 class PhoenixClient:
-    def __init__(self, base_url: str | None = None, timeout: float = 10.0, cache: bool = True):
+    def __init__(
+        self,
+        base_url: str | None = None,
+        timeout: float = 10.0,
+        cache: bool = True,
+        retries: int = 5,
+    ):
         self.base_url = (base_url or api_url()).rstrip("/")
         self.cache = cache
+        self.retries = retries
         self._http = httpx.Client(
             base_url=self.base_url,
             timeout=timeout,
@@ -59,12 +66,20 @@ class PhoenixClient:
     def get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         params = {k: v for k, v in (params or {}).items() if v is not None}
         last_exc: Exception | None = None
-        for attempt in range(3):
+        for attempt in range(self.retries):
             try:
                 r = self._http.get(path, params=params)
-                if r.status_code == 429:
-                    time.sleep(1.0 + attempt)
+                if r.status_code == 429 or r.status_code >= 500:
+                    last_exc = httpx.HTTPStatusError(
+                        f"HTTP {r.status_code}", request=r.request, response=r
+                    )
+                    time.sleep(min(1.0 * 2**attempt, 8.0))
                     continue
+                if r.status_code >= 400:
+                    # 4xx is a request problem, retrying will not help.
+                    raise PhoenixUnavailable(
+                        f"GET {self.base_url}{path} → HTTP {r.status_code}: {r.text[:200]}"
+                    )
                 r.raise_for_status()
                 data = r.json()
                 if self.cache:
@@ -78,8 +93,9 @@ class PhoenixClient:
                     )
                 return data
             except (httpx.HTTPError, ValueError) as e:
+                # Connection resets / DNS hiccups were common from the dev network: back off.
                 last_exc = e
-                time.sleep(0.3 * (attempt + 1))
+                time.sleep(min(0.5 * 2**attempt, 8.0))
         raise PhoenixUnavailable(f"GET {self.base_url}{path} failed: {last_exc}")
 
     # --- exchange / markets -------------------------------------------------------------------
