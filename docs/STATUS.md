@@ -50,6 +50,7 @@ _Last human sync: —_
   - Fixed: a 1–3 lot position no longer gets an impossible "close 100%" plan.
   - Public RPC rate-limits a few simulations per pass.
 - **Done (D-214):** short positions verified on the fork (`pnpm demo -- --side short`). Cancel took the ask (762 → 498, position untouched). Without orders: NothingToCancel, then 3 reduce-only buys, ending AtRisk 582 / −768 lots vs unprotected Liquidatable 1258.
+- **Done:** `rescuer/README.md`: how to run shadow/fork/replay/demo, endpoints, per-mode RescueEvent, rescue logic, the 1.4M CU note, env names (no values), safety.
 - **Next:** run replay on C's real 30-day file once I have it. Open: the D-207 `HealthDidNotImprove` flake (A).
 - **Handoff (3 Dec, after M6):** All committed. Surfpool + keeper are up on :8899 (started by `pnpm demo`, detached), with A's latest Guard build (the demo prints its sha256). `pnpm demo` reuses it; `--fresh` restarts it (a cold start takes ~2–3 min on the public RPC). If something is stuck: `pnpm demo -- --stop-fork`, or kill `surfpool.exe` / `mark-keeper.mts` / `cli.ts --mode fork` via `Get-CimInstance Win32_Process`. Logs: `rescuer/data/fork/{demo-fork,keeper,demo-rescuer,surfpool}.log`.
 - **Blocked:** —
