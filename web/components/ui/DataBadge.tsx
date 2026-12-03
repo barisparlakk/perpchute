@@ -8,12 +8,12 @@ const STYLE: Record<DataSource, { label: string; cls: string; title: string }> =
 };
 
 /** Always shown next to numbers so fixture data can never pass for real data. */
-export function DataBadge({ source }: { source: DataSource }) {
+export function DataBadge({ source, label, title }: { source: DataSource; label?: string; title?: string }) {
   const s = STYLE[source];
   return (
-    <span title={s.title} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${s.cls}`}>
+    <span title={title ?? s.title} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${s.cls}`}>
       <span className="h-1.5 w-1.5 rounded-full bg-current" />
-      {s.label}
+      {label ?? s.label}
     </span>
   );
 }

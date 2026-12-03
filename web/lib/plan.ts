@@ -7,7 +7,7 @@ import type { PlanView, SubaccountRisk } from "./types";
  * by a reduce (uPnL is already counted), so closing fraction f of position p lowers the score by
  * f × MM_p / EC × 1000. Slippage and fees are not modelled; the UI labels this "estimate".
  */
-export function localPlan(sub: SubaccountRisk, policy: Policy): PlanView {
+export function localPlan(sub: SubaccountRisk, policy: Policy): Extract<PlanView, { source: "local-estimate" }> {
   const ec = sub.effectiveCollateralUsd;
   const base = {
     trader: sub.trader,

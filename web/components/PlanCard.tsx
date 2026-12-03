@@ -1,11 +1,17 @@
-import type { PlanView } from "@/lib/types";
+import type { PlanFallback, PlanView } from "@/lib/types";
 import { DataBadge } from "./ui/DataBadge";
 
-const SOURCE_LABEL = {
-  "risk-api": "Ripcord planner",
-  fixture: "Demo plan",
-  "local-estimate": "Estimate (planner offline; slippage not modelled)",
-} as const;
+function sourceLabel(plan: PlanView): string {
+  if (plan.source !== "local-estimate") return plan.source === "risk-api" ? "Ripcord planner" : "Demo plan";
+  return `Estimate (${fallbackText(plan.fallback)}; slippage not modelled)`;
+}
+
+function fallbackText(f: PlanFallback | undefined): string {
+  if (!f || f.why === "offline") return "planner offline";
+  if (f.why === "timeout") return "planner too slow to answer";
+  if (f.why === "upstream") return "planner can't reach Phoenix right now";
+  return `planner error ${f.status}`;
+}
 
 export function PlanCard({ plan }: { plan: PlanView | null }) {
   if (!plan) return null;
@@ -14,7 +20,7 @@ export function PlanCard({ plan }: { plan: PlanView | null }) {
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-medium">What Ripcord would do now</h3>
-        {plan.source === "fixture" ? <DataBadge source="fixture" /> : <span className="text-mute text-xs">{SOURCE_LABEL[plan.source]}</span>}
+        {plan.source === "fixture" ? <DataBadge source="fixture" /> : <span className="text-mute text-xs">{sourceLabel(plan)}</span>}
       </div>
       <p className={`mt-3 text-sm ${p.needed ? "text-text" : "text-mute"}`}>{p.reason}</p>
       {p.steps.length > 0 && (
