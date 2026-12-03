@@ -57,7 +57,7 @@ Each flow is one transaction, signed by the trader's wallet. This is the order `
 2. Guard `fund_escrow(amount)`: optional, for the bounty budget in USDC atoms.
 3. Phoenix `DelegateTrader(newPositionAuthority = Protection PDA)`. TS: `buildDelegateTraderIx({ traderWallet: owner, traderAccount: trader, newPositionAuthority: protection })`.
 
-The three are independent, so the order is free. `create_protection` doesn't read the delegation, and Phoenix doesn't need the PDA to exist. Bundling them means the trader is never delegated without a Protection, or the reverse. The order this repo has run on the fork is `create_protection` + `DelegateTrader`, then `fund_escrow` (B's `fork:protect`).
+No instruction reads another's result: `create_protection` doesn't check the delegation, and Phoenix doesn't need the PDA to exist. So `DelegateTrader → create_protection → fund_escrow` should be equivalent, but **only create-before-delegate has run**: B's `scripts/protect.mts` sends `create_protection` + `DelegateTrader` in one tx, then `fund_escrow`. Bundling them means the trader is never delegated without a Protection, or the reverse.
 
 **Exit:**
 1. Phoenix `DelegateTrader(newPositionAuthority = owner)`.
@@ -78,9 +78,9 @@ cargo test -p ripcord-guard -- --test-threads=1
 |---|---|
 | `src/rules.rs` (unit) | score/trigger, exact improvement, step/window, slippage band, bounty |
 | `tests/m1_owner.rs` | every owner instruction, every `POLICY_BOUNDS` edge on-chain, bounds = `policy.ts`, strangers rejected |
-| `tests/invariants.rs` | I6 (owner exit in 8 states), I8 (cooldown, config floor, no zero cooldown, checked slot math) |
+| `tests/invariants.rs` | I2 (wrong trader), I5 (foreign bounty account, non-ATA escrow), I6 (owner exit in 8 states), I8 (cooldown, config floor, no zero cooldown, checked slot math); no Phoenix needed |
 | `tests/orderbook_header.rs` | header parse against real mainnet SOL orderbook bytes |
-| `tests/fork_snapshot.rs` | **full `rescue` with the real Phoenix and Hawkeye binaries**: I3, I4, I7, a landed rescue (I1/I5), and same-slot and same-tx duplicates (I8) |
+| `tests/fork_snapshot.rs` | **full `rescue` with the real Phoenix and Hawkeye binaries**: a landed rescue (I1/I5), I3, I4, I7, and same-slot and same-tx duplicates (I8). **Needs a local snapshot; prints SKIP and passes without one** |
 | `tests/cu_report.rs` | compute units per owner instruction (`-- --nocapture` prints the table) |
 
 `fork_snapshot.rs` needs a snapshot. Without one, it prints `SKIP` and passes. To take one, read-only, from a running local fork (it sends no transactions and copies no keys):

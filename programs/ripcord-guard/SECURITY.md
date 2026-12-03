@@ -34,16 +34,18 @@ So the worst case for a Guard bug is an unnecessary partial close of a position.
 
 All run with `cargo test -p ripcord-guard` (see README). `fork_snapshot.rs` runs the **real Phoenix and Hawkeye binaries** on LiteSVM, using account state copied read-only from the local fork (D-109).
 
+**The `fork_snapshot` rows need that local snapshot.** It is gitignored (8 MB of third-party binaries and mainnet data). In a clean clone those tests print `SKIP` and pass without running anything. Take a snapshot first (README). The rows from `rules`, `m1_owner` and `invariants` run anywhere. Recorded run: fork slot 477032394, all green (D-109).
+
 | | Invariant | Enforced in | Tests |
 |---|---|---|---|
-| I1 | Never increases exposure: the `ReduceOnly` flag on every order, side opposite the position, position must shrink without flipping (`NotReduceOnly`) | `health.rs::place_reduce_only`, `rescue.rs` step 7 | `fork_snapshot::i7_rescue_at_band_edge_lands…` (1500 → 1200 lots, same side); fork rescues D-108 |
-| I2 | Only the stored trader; seeds bind owner and trader | account constraints | `m1_owner::stranger_cannot_touch_someone_elses_protection`, `create_protection_rejects_wrong_trader` |
+| I1 | Never increases exposure: the `ReduceOnly` flag on every order, side opposite the position, position must shrink without flipping (`NotReduceOnly`) | `health.rs::place_reduce_only`, `rescue.rs` step 7 | `fork_snapshot::i1_landed_rescue_reduces_only_pays_bounty_and_blocks_duplicate` (1500 → 1200 lots, same side); fork rescues D-108 |
+| I2 | Only the stored trader; seeds bind owner and trader | account constraints | `invariants::i2_rescue_cannot_target_another_trader`; `m1_owner::stranger_cannot_touch_someone_elses_protection`, `create_protection_rejects_wrong_trader` |
 | I3 | No rescue of a healthy account | `rules::at_risk` (exact cross-multiplication) | `rules::score_and_trigger`; `fork_snapshot::i3_healthy_account_cannot_be_rescued` |
 | I4 | Step ≤ `max_step_bps`, window ≤ `max_total_bps`, cooldown | `rules::{max_step_lots, apply_window}`, `rescue.rs` step 2 | `rules::step_and_window`; `fork_snapshot::i4_step_and_window_caps`; `invariants::i8_*` |
-| I5 | Bounty ≤ cap and ≤ escrow; escrow goes only to the rescuer's own token account (rescue) or the owner (withdraw/close) | `rules::bounty`, `token::authority = rescuer` | `rules::bounty_caps`; landed-rescue test checks escrow Δ = rescuer Δ = `total_bounty_paid`; `m1_owner` escrow tests |
+| I5 | Bounty ≤ cap and ≤ escrow; escrow goes only to the rescuer's own token account (rescue) or the owner (withdraw/close) | `rules::bounty`, `token::authority = rescuer` | `invariants::i5_bounty_only_to_the_rescuers_own_token_account` (a foreign `rescuer_usdc`, a non-ATA escrow); `rules::bounty_caps`; `fork_snapshot::i1_…` checks escrow Δ = rescuer Δ = `total_bounty_paid`; `m1_owner` escrow tests |
 | I6 | Owner can always exit | `set_active`, `update_policy`, `withdraw_escrow`, `close_protection` have no state preconditions | `invariants::i6_owner_can_always_exit` and `i6_close_returns_…` across 8 states (fresh, mid-cooldown, window exhausted, mode Paused, inactive, Guard paused, empty escrow, all at once); `i6_owner_stop_switches_actually_stop_rescues` |
-| I7 | Limit price within `max_slippage_bps` of mark | `rules::limit_within_band` against Hawkeye `mark_price_ticks` | `rules::slippage_band`; `fork_snapshot::i7_slippage_band_against_live_mark` (one tick past the edge fails, the exact edge lands) |
-| I8 | No duplicate rescue in one slot | cooldown and counter, checked `sub` | `invariants::i8_*` (5 tests); `fork_snapshot::i8_two_rescues_in_one_transaction` (atomic rollback), and the same-slot retry after a landed rescue |
+| I7 | Limit price within `max_slippage_bps` of mark | `rules::limit_within_band` against Hawkeye `mark_price_ticks` | `rules::slippage_band`; `fork_snapshot::i7_slippage_band_against_live_mark` (one tick past the edge fails); the exact edge lands in `i1_…` |
+| I8 | No duplicate rescue in one slot | cooldown and counter, checked `sub` | `invariants::i8_*` (5 tests); `fork_snapshot::i8_two_rescues_in_one_transaction` (atomic rollback), and the same-slot retry in `i1_…` |
 
 Rules are in `rules.rs` as pure functions with checked or u128 math and no `unwrap()`. Overflow fails closed: `improved()` returns `None`, which becomes `MathOverflow` and never a pass.
 
