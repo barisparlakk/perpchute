@@ -85,3 +85,33 @@ def test_fixtures_mode_all_routes(monkeypatch):
     ev = c.get("/replay/events?preset=balanced&limit=5").json()
     assert ev and "liquidatedAt" in ev[0]
     assert len(c.get("/markets/at-risk").json()) == 1
+
+
+MAINNET = SAMPLE.parent / "trader_view_mainnet_anon.json"
+
+
+def test_snapshot_from_real_mainnet_trader_view_shape():
+    """Real TraderView (identity removed): long BTC 0.0011, positionValue 57.8985, liq 44874."""
+    tv = json.loads(MAINNET.read_text())
+    ref = TraderRef(authority="11111111111111111111111111111111", pda_index=0, subaccount_index=0)
+    s = engine.snapshot_from_trader_view(tv, {"BTC": 0.01}, ref, ts=1)
+    assert s.tier == "Safe"
+    assert s.effective_collateral_usd == pytest.approx(9.153415)
+    assert s.maintenance_margin_usd == pytest.approx(0.723731)
+    (btc,) = s.positions
+    assert btc.symbol == "BTC" and btc.side == "long"
+    assert btc.mark_price == pytest.approx(57.8985 / 0.0011, rel=1e-9)
+    assert btc.liq_price == pytest.approx(44874.0)
+    assert btc.entry_price == pytest.approx(86023.0)
+    # uPnL consistent with a long marked at positionValue/size
+    assert btc.unrealized_pnl_usd == pytest.approx(0.0011 * (btc.mark_price - 86023.0), abs=1e-6)
+
+
+def test_wallet_without_trader_account_is_404(client, monkeypatch):
+    from ripcord_risk.data.phoenix import PhoenixNotFound
+
+    def nf(*a, **k):
+        raise PhoenixNotFound("HTTP 404")
+
+    monkeypatch.setattr(api_mod, "live_snapshot", nf)
+    assert client.get("/risk/11111111111111111111111111111112").status_code == 404

@@ -20,7 +20,7 @@ from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import __version__, fixtures
-from .data.phoenix import PhoenixUnavailable
+from .data.phoenix import PhoenixNotFound, PhoenixUnavailable
 from .engine import live_snapshot
 from .schemas import (
     Health,
@@ -73,6 +73,8 @@ def risk(
         return fixtures.risk_snapshot()
     try:
         snap = live_snapshot(authority, pda_index, sub)
+    except PhoenixNotFound as e:
+        raise HTTPException(404, f"no Phoenix trader account for this wallet/subaccount: {e}") from e
     except PhoenixUnavailable as e:
         raise HTTPException(503, f"Phoenix API unavailable: {e}") from e
     except ValueError as e:  # bad base58 etc.

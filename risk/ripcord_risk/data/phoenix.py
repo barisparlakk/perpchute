@@ -1,9 +1,9 @@
 """Phoenix REST client (read-only, public endpoints, no key).
 
 Routes are copied from the Rise TS SDK source (`@ellipsis-labs/rise` 0.12.1, `src/api/**/client.ts`).
-None of them had been run successfully from the dev machine when this was written (the agent
-sandbox could not reach perp-api.phoenix.trade) — see risk/DATA.md. Field names come from the SDK
-zod schemas; anything we *infer* rather than read is marked [VERIFY].
+Verified against mainnet on 2026-12-03 (D-005, D-006): markets, market, market_stats, orderbook,
+candles, trader_view, liquidation_history, market_fills. The others are SDK-source only.
+See risk/DATA.md.
 
 Every raw response is cached under risk/data/raw/ so a replay/report can be re-run offline and
 reproduced byte-for-byte.
@@ -30,6 +30,10 @@ PHOENIX_PROGRAM_ID = "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
 
 class PhoenixUnavailable(RuntimeError):
     """Upstream unreachable or returned an error; callers decide how to degrade."""
+
+
+class PhoenixNotFound(PhoenixUnavailable):
+    """HTTP 404: e.g. the wallet has no Phoenix trader account."""
 
 
 def api_url() -> str:
@@ -77,7 +81,8 @@ class PhoenixClient:
                     continue
                 if r.status_code >= 400:
                     # 4xx is a request problem, retrying will not help.
-                    raise PhoenixUnavailable(
+                    exc = PhoenixNotFound if r.status_code == 404 else PhoenixUnavailable
+                    raise exc(
                         f"GET {self.base_url}{path} → HTTP {r.status_code}: {r.text[:200]}"
                     )
                 r.raise_for_status()
@@ -122,7 +127,8 @@ class PhoenixClient:
     ) -> list[dict]:
         """GET /v1/candles/{symbol}. Server max limit 2500 (SDK docstring).
 
-        start/end time unit (ms vs s) is [VERIFY]; candle `time` is documented as ms in candles_v2.
+        startTime/endTime and candle `time` are unix ms (verified). More than 2500 bars in the
+        range returns HTTP 400, so callers chunk long ranges.
         """
         return self.get(
             f"/v1/candles/{symbol}",
@@ -174,7 +180,8 @@ class PhoenixClient:
         """GET /v1/trades/{symbol}/fills → {data: [MarketFillRecord], nextCursor, hasMore}.
 
         Each record has `instructionType` and `transactionSignature` — our candidate global feed of
-        liquidations (filter instructionType ~ LiquidateViaMarketOrder) [VERIFY].
+        liquidations: filter instructionType == "LiquidateViaMarketOrder" (verified, D-005).
+        No server-side instruction filter; limit is capped at 1000.
         """
         return self.get(
             f"/v1/trades/{symbol}/fills",
