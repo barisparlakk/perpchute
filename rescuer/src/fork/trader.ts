@@ -60,6 +60,7 @@ export async function send(rpc: Rpc, ixs: Instruction[], w: ForkWallet, label: s
   const sim = await rpc<any>("simulateTransaction", [wire, { encoding: "base64", commitment: "confirmed" }]);
   if (sim.value.err) {
     const logs: string[] = sim.value.logs ?? [];
+    if (process.env.FORK_SEND_LOGS) console.error(`--- ${label} simulation logs ---\n${logs.join("\n")}\n---`); // debug aid, fork only
     const panic = logs.findIndex((l) => l.includes("PANICKED"));
     const reason =
       panic >= 0

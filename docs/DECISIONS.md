@@ -231,3 +231,15 @@ Decision: `rescuer/src/notifier/telegram.ts` calls the Bot API over `fetch`:
 - Shadow messages are labelled "shadow simulation, nothing sent" and go only to that trader's own subscribers, never to the broadcast chat, since shadow watches strangers' mainnet accounts.
 - Env: `TELEGRAM_BOT_TOKEN` (secret; it appears only in the request URL and is redacted from every error and log) and optional `TELEGRAM_CHAT_ID` (demo broadcast chat). An empty or placeholder token turns the notifier off with a warning instead of failing startup.
 Evidence: 5 tests against a mocked Bot API (subscribe/persist/offset, receipt text, dedupe rules, shadow routing, token redaction, config tolerance); 24/24 pass. The fork run with no token is unchanged. **Not yet tested against the real Telegram API: it needs a bot token from a human.**
+
+## D-207 · 2026-12-03 · Agent B · First end-to-end rescue on the fork: GO
+Context: Guard `rescue` body from A (agent/a-guard 605c273, .so sha256 `2f37e4c3…1a99`), deployed with `fork:guard`; protected twin `3C9crEjg…` under protection `4LEM96…` (conservative: trigger 700, step 20%, bounty base $0.05 + 10 bps, escrow 5 USDC).
+Evidence (`pnpm --filter @ripcord/rescuer fork:rescue`, which uses the real ForkExecutor):
+| # | tx | position | score (RescueExecuted) | tier | bounty (atoms) | positionValue (quote lots) | CU |
+|---|---|---|---|---|---|---|---|
+| 1 | `47tFKAGJ…7exMU` | 1125 → 900 | 1334 → 1080 | Liquidatable → Liquidatable | 178,047 | 640,237,500 → 512,190,000 | 274,483 |
+| 2 | `7FnW5Eo8…5TBxW` | 900 → 720 | 1080 → 872 | Liquidatable → Cancellable | 152,438 | 512,190,000 → 409,752,000 | 274,261 |
+- Escrow 5,000,000 → 4,821,953 → 4,669,515 atoms; the rescuer's USDC rose by exactly the same amounts.
+- **[VERIFY] closed: 1 quote lot = 1 USDC atom (1e-6 USD).** In both runs, bounty = 50,000 + 10 bps × Δ positionValue exactly: 50,000 + 128,047 = 178,047, and 50,000 + 102,438 = 152,438.
+- Before these two, the first attempt simulated `HealthDidNotImprove` (6011, rescue.rs:172) right after the redeploy, with the same state and plan (225 lots). The next run, about 40 slots later, landed. The cause is not yet known; A should check the post-health read. This is not reproduced.
+- `send` prints the full simulation logs on failure when `FORK_SEND_LOGS=1` (fork debugging aid).
