@@ -1,0 +1,190 @@
+{
+ "flags": 62,
+ "state": "cold",
+ "capabilities": {
+  "placeLimitOrder": {
+   "immediate": false,
+   "viaColdActivation": true
+  },
+  "placeMarketOrder": {
+   "immediate": true
+  },
+  "riskIncreasingTrade": {
+   "immediate": true
+  },
+  "riskReducingTrade": {
+   "immediate": true
+  },
+  "depositCollateral": {
+   "immediate": true
+  },
+  "withdrawCollateral": {
+   "immediate": true
+  }
+ },
+ "slot": 476961785,
+ "slotIndex": 240,
+ "traderKey": "11111111111111111111111111111111",
+ "traderPdaIndex": 0,
+ "traderSubaccountIndex": 0,
+ "authority": "11111111111111111111111111111111",
+ "collateralBalance": {
+  "value": 45880215,
+  "decimals": 6,
+  "ui": "45.880215"
+ },
+ "effectiveCollateral": {
+  "value": 9153415,
+  "decimals": 6,
+  "ui": "9.153415"
+ },
+ "effectiveCollateralForWithdrawals": {
+  "value": 9153415,
+  "decimals": 6,
+  "ui": "9.153415"
+ },
+ "withdrawableQuoteCollateral": {
+  "value": 7705952,
+  "decimals": 6,
+  "ui": "7.705952"
+ },
+ "lockedDepositRemaining": {
+  "value": 0,
+  "decimals": 6,
+  "ui": "0.000000"
+ },
+ "unrealizedPnl": {
+  "value": -36726800,
+  "decimals": 6,
+  "ui": "-36.726800"
+ },
+ "discountedUnrealizedPnl": {
+  "value": -36726800,
+  "decimals": 6,
+  "ui": "-36.726800"
+ },
+ "unsettledFundingOwed": {
+  "value": 0,
+  "decimals": 6,
+  "ui": "0.000000"
+ },
+ "accumulatedFunding": {
+  "value": -1791427,
+  "decimals": 6,
+  "ui": "-1.791427"
+ },
+ "portfolioValue": {
+  "value": 9153415,
+  "decimals": 6,
+  "ui": "9.153415"
+ },
+ "maintenanceMargin": {
+  "value": 723731,
+  "decimals": 6,
+  "ui": "0.723731"
+ },
+ "cancelMargin": {
+  "value": 1013224,
+  "decimals": 6,
+  "ui": "1.013224"
+ },
+ "initialMargin": {
+  "value": 1447463,
+  "decimals": 6,
+  "ui": "1.447463"
+ },
+ "initialMarginForWithdrawals": {
+  "value": 1447463,
+  "decimals": 6,
+  "ui": "1.447463"
+ },
+ "riskState": "healthy",
+ "riskTier": "safe",
+ "positions": [
+  {
+   "symbol": "BTC",
+   "positionSize": {
+    "value": 11,
+    "decimals": 4,
+    "ui": "0.0011"
+   },
+   "virtualQuotePosition": {
+    "value": -94625300,
+    "decimals": 6,
+    "ui": "-94.625300"
+   },
+   "entryPrice": {
+    "value": 86023000000,
+    "decimals": 6,
+    "ui": "86023.000000"
+   },
+   "unrealizedPnl": {
+    "value": -36726800,
+    "decimals": 6,
+    "ui": "-36.726800"
+   },
+   "discountedUnrealizedPnl": {
+    "value": -36726800,
+    "decimals": 6,
+    "ui": "-36.726800"
+   },
+   "positionInitialMargin": {
+    "value": 1447463,
+    "decimals": 6,
+    "ui": "1.447463"
+   },
+   "initialMargin": {
+    "value": 1447463,
+    "decimals": 6,
+    "ui": "1.447463"
+   },
+   "maintenanceMargin": {
+    "value": 723731,
+    "decimals": 6,
+    "ui": "0.723731"
+   },
+   "backstopMargin": {
+    "value": 289492,
+    "decimals": 6,
+    "ui": "0.289492"
+   },
+   "limitOrderMargin": {
+    "value": 0,
+    "decimals": 6,
+    "ui": "0.000000"
+   },
+   "positionValue": {
+    "value": 57898500,
+    "decimals": 6,
+    "ui": "57.898500"
+   },
+   "unsettledFunding": {
+    "value": 0,
+    "decimals": 6,
+    "ui": "0.000000"
+   },
+   "accumulatedFunding": {
+    "value": -1791427,
+    "decimals": 6,
+    "ui": "-1.791427"
+   },
+   "liquidationPrice": {
+    "value": 4487400,
+    "decimals": 2,
+    "ui": "44874.00"
+   },
+   "takeProfitPrice": null,
+   "stopLossPrice": null
+  }
+ ],
+ "limitOrders": {
+  "BTC": []
+ },
+ "makerFeeOverrideMultiplier": 0.9,
+ "takerFeeOverrideMultiplier": 0.9,
+ "maxPositions": 128,
+ "lastDepositSlot": 468104026,
+ "isInActiveTraders": false,
+ "numMarketsWithSplines": 0,
+ "_note": "Real mainnet TraderView shape (2026-12-03, slot 476961785) with authority/traderKey replaced by placeholders. Numbers are real; identity removed."
+}

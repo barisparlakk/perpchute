@@ -1,54 +1,63 @@
-# risk/ data sources: spike S5
+# risk/ data sources: spike S5 (GO, D-005 / D-006)
 
-Status: **2026-12-03, routes mapped from SDK source; nothing has been run yet.** The agent sandbox
-on the dev machine could not reach `perp-api.phoenix.trade` (TLS reset). WebFetch and the browser
-pane failed the same way. Public mainnet RPC was blocked too. Each item below was read from the
-Rise TS SDK source (`@ellipsis-labs/rise@0.12.1`, `src/api/**`), and none of them counts as
-verified until `uv run python -m ripcord_risk.probe` runs green (rule 6).
-
-To verify, run from a normal terminal:
-
-```bash
-cd risk && uv run python -m ripcord_risk.probe --authority <any Phoenix trader wallet> --scan-days 30
-```
+Status: **verified against mainnet on 2026-12-03.** Every route marked ✅ was called from the dev Mac
+and its response shape checked. The others are read from the Rise TS SDK source
+(`@ellipsis-labs/rise@0.12.1`) and stay unverified. The connection to `perp-api.phoenix.trade` from
+the dev network drops in bursts (TLS reset, refused, DNS failure for minutes at a time; see D-004),
+so every client retries with backoff and the scans resume from a checkpoint.
 
 ## What we need → where it comes from
 
-| Need | Route (base `https://perp-api.phoenix.trade`) | Notes |
+| Need | Route (base `https://perp-api.phoenix.trade`) | Verified facts |
 |---|---|---|
-| Account health: tier, MM, effective collateral, per-position liq price | `GET /v1/view/trader/{traderPda}` → `TraderView` | Fields: `riskTier` (`safe/atRisk/cancellable/liquidatable/backstopLiquidatable/highRisk`), `riskState`, `maintenanceMargin`, `cancelMargin`, `initialMargin`, `effectiveCollateral`, `positions[].{positionSize, positionValue, entryPrice, liquidationPrice, unrealizedPnl, maintenanceMargin}`, `limitOrders`. Amounts are `TokenAmount {value, decimals, ui}`. |
-| Trader PDA | derived locally | seeds `["trader", authority, [pdaIndex u8], [subaccountIndex u8]]`, program `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih` (SDK `src/pdas.ts`, `src/core/constants.ts`). |
-| Raw lots / ticks, open orders | `GET /v1/trader/state/{authority}?traderPdaIndex=` | `basePositionLots`, `entryPriceTicks`, limit orders with `reduceOnly`. Needed for `sizeLots` and the planner. |
-| Prices / realized vol | `GET /v1/candles/{symbol}?timeframe=&startTime=&endTime=&limit=` (max 2500); `GET /v1/candles_v2/{symbol}` (cursor paging, `isFinal`) | Candles carry trade OHLC and `markOpen/High/Low/Close`. Unknowns: is `symbol` `SOL` or `SOL-PERP`, and are the time params in ms? |
-| L2 book (slippage) | `GET /v1/view/orderbook/{symbol}` | |
-| Funding | `GET /v1/funding/{symbol}/rates`, `/v1/funding/overview` | ML feature. |
-| **Liquidation history, per user** | `GET /v1/users/{authority}/liquidation-history?pdaIndex&subaccountIndex&symbol&limit(≤100)&cursor` | Returns `kind` `market_order` / `backstop` / `adl`, plus `role`, `slot`, `timestamp`, `signature`, `symbol`, `side`, `size`, `price`, `positionClosed`, collateral changes. **Per user only: no global list.** |
-| **Liquidation discovery, global** | `GET /v1/trades/{symbol}/fills?startTime&endTime&limit&cursor` → `{instructionType, transactionSignature, price, baseQty, quoteQty, timestamp}` | Our best candidate for a global feed: filter `instructionType` for the liquidation ix (`LiquidateViaMarketOrder` in program metadata). Rows carry no trader key, so resolving the liquidatee takes `getTransaction(signature)` over RPC, or matching against the per-user route. |
-| Live liquidations / risk events | WebSocket channels `liquidations {symbol}`, `riskEvents {}`, `activeTraderState` (SDK `src/ws/subscriptionIdentity.ts`) | Forward-only. Useful for `/markets/at-risk` and for building our own history from now on. |
-| Collateral / order history | `/v1/trader/{authority}/collateral-history-v2`, `/v1/trader/{authority}/order-history` | Replay context. |
-| Trader enumeration for `/markets/at-risk` | none over REST | Options: liquidatees from the fills scan, the `activeTraderState` WS, or `getProgramAccounts` over RPC (Helius). For now a watchlist file at `risk/data/watchlist.json`. |
+| Account health | ✅ `GET /v1/view/trader/{traderPda}` → `TraderView` | `riskTier` (seen: `safe`), `riskState` (`healthy`), `maintenanceMargin`, `effectiveCollateral`, `initialMargin`, `cancelMargin`, `authority`, `traderPdaIndex`, `traderSubaccountIndex`, `positions[]`. `TokenAmount.value` is integer atoms, `ui = value / 10^decimals`. A long has `positionSize > 0`. `positionValue = \|size\| × mark`. Position `symbol` is bare (`BTC`). Anonymised sample: `data/sample/trader_view_mainnet_anon.json`. |
+| Trader PDA | ✅ derived locally | seeds `["trader", authority, [pdaIndex u8], [subaccountIndex u8]]`, program `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih`. A mainnet authority → PDA pair matches the trader view's own `authority` field. |
+| Prices / realized vol | ✅ `GET /v1/candles/{symbol}?timeframe=&startTime=&endTime=&limit=` | Bare symbols (`SOL`). Times in unix ms. `1m`, `5m`, `1h` work. Max 2500 bars per call: a range with more bars returns HTTP 400, so chunk. Fields: `time, open, high, low, close, markOpen, markHigh, markLow, markClose, volume, volumeQuote, tradeCount`. 1h history ≥ 90 days. |
+| L2 book | ✅ `GET /v1/view/orderbook/{symbol}` | `bids, asks, mid, slot, symbol`. |
+| Markets | ✅ `GET /v1/view/exchange/markets`, `/v1/view/exchange/market/{symbol}`, `/v1/market/{symbol}/stats` | 115 markets (crypto, equities, FX, commodities). |
+| **Liquidation events, global** | ✅ `GET /v1/trades/{symbol}/fills?startTime&endTime&limit&cursor` | Rows `{marketSymbol, baseQty, quoteQty, price, timestamp (ISO), transactionSignature, instructionType}`. Liquidations are `instructionType == "LiquidateViaMarketOrder"`. Newest-first, ≤1000 per page, cursor, history back to at least 2026-08-15. **No server-side instruction filter**, so we page through every fill (≈7–9 pages per market-day for SOL/BTC). `baseQty < 0` means the liquidated position was **long**. |
+| **Who was liquidated** | ✅ Helius `getTransaction(signature)` → program log `Position side for trader [32 bytes] on asset N: Long\|Short` | The 32 bytes are the liquidated **trader PDA**. Then `GET /v1/view/trader/{pda}` gives `authority`. Checked on 1 event end-to-end. The resolve stage reports how often the log side agrees with the fill-sign side. |
+| Liquidation history, per user | ✅ `GET /v1/users/{authority}/liquidation-history` | Joins to the fill by `signature`. `timestamp` is unix **seconds**. `side` `LONG/SHORT`, `size`, `price`, `positionClosed`, `liquidatee` (= trader PDA), `liquidator`. ≤100 per page. |
+| Raw lots / ticks | `GET /v1/trader/state/{authority}` (SDK only) | Needed for exact `sizeLots` (M3). |
+| Funding | `GET /v1/funding/{symbol}/rates` (SDK only) | ML feature (M5). |
+| Live events | WS `liquidations {symbol}`, `riskEvents`, `activeTraderState` (SDK only) | Forward-only. |
 
-## Planned window and coverage
+## Window and coverage
 
-* Target window: 30 days back from the probe run. Coverage depends on how far back
-  `/trades/{symbol}/fills` paginates. The probe reports `oldestFillTs` per market.
-* Replay pipeline: fills scan → liquidation signatures → liquidatee (RPC `getTransaction` or
-  per-user route) → per-user liquidation-history for exact size and price → mark candles around
-  the event to replay the path with Ripcord on.
-* Gap: we cannot see the full account (other positions, collateral) at each historical minute.
-  The replay will reconstruct single-position margin from the liquidation price and candles, and
-  DATA.md / `ReplaySummary` will say so.
+* **Fixed window: 2026-11-03 00:00 UTC → 2026-12-03 00:00 UTC (30 days)**, markets SOL, BTC, ETH
+  (more later if time allows). The window is fixed so every number can be rebuilt exactly.
+* Reproduce:
+
+```bash
+cd risk
+uv run python -m ripcord_risk.data.liquidations scan      # fills → liquidation fills (resumable)
+uv run python -m ripcord_risk.data.liquidations resolve   # needs RPC_URL_MAINNET in .env (Helius)
+uv run python -m ripcord_risk.data.liquidations summary   # counts per market
+uv run python -m ripcord_risk.at_risk build                # watchlist of real traders
+```
+
+* Counts for the window: see the D-006 entry in `docs/DECISIONS.md` (filled in from `summary`).
+
+## Known gaps (said out loud in the pitch)
+
+* We see the liquidation (time, market, side, size, fill price, trader) but **not the full account
+  state before it**: other positions, collateral at each past minute. The replay uses the
+  liquidation fill price as the stand-in for the liquidation price, replays the real mark-price
+  path before it, and labels account-level numbers as reconstructed.
+* Only `LiquidateViaMarketOrder` events. Backstop and ADL liquidations do not show up as market
+  fills and are not counted.
+* Trader views are current state, not historical. The watchlist uses them for "at risk now" only.
 
 ## Fallback (SPEC §9 S5)
 
-If liquidation history cannot be reached, we generate synthetic liquidations from **real** Phoenix
-candles plus leverage tiers, labelled `dataSource: "synthetic"`. That fallback still needs candles
-from the same host. If the host stays unreachable, no numbers get produced. We never fall back to
-invented prices.
+Not needed for events. If the host becomes unreachable for good, the synthetic fallback (real
+candles + leverage tiers, `dataSource: "synthetic"`) still needs candles from the same host. We
+never fall back to invented prices.
 
-## Cache layout
+## Cache layout (all gitignored except `sample/`)
 
-* `risk/data/raw/*.json`: every raw response with path, params and `fetchedAt` (gitignored).
-* `risk/data/probe_report.json`: the S5 probe output (gitignored).
-* `risk/data/sample/`: small committed samples for offline tests. `trader_view_handmade.json` is
-  **hand-made** in the SDK schema shape, not real data.
+* `risk/data/liq/{SYM}_{from}_{to}.fills.jsonl` holds the liquidation fills, and `.state.json` holds the scan checkpoint and instruction counts.
+* `risk/data/liq/resolved_sigs.jsonl` maps signature → trader PDA, authority and log side; `trader_pdas.json` caches PDA → authority.
+* `risk/data/watchlist.json` is the `/markets/at-risk` watchlist.
+* `risk/data/raw/*.json` caches raw REST responses (probe), and `risk/data/probe_report.json` holds the S5 probe output.
+* `risk/data/sample/` holds the committed test samples. `trader_view_handmade.json` is **hand-made**. `trader_view_mainnet_anon.json` is **real** data with the identity removed.

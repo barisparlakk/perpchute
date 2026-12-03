@@ -85,3 +85,73 @@ def test_fixtures_mode_all_routes(monkeypatch):
     ev = c.get("/replay/events?preset=balanced&limit=5").json()
     assert ev and "liquidatedAt" in ev[0]
     assert len(c.get("/markets/at-risk").json()) == 1
+
+
+MAINNET = SAMPLE.parent / "trader_view_mainnet_anon.json"
+
+
+def test_snapshot_from_real_mainnet_trader_view_shape():
+    """Real TraderView (identity removed): long BTC 0.0011, positionValue 57.8985, liq 44874."""
+    tv = json.loads(MAINNET.read_text())
+    ref = TraderRef(authority="11111111111111111111111111111111", pda_index=0, subaccount_index=0)
+    s = engine.snapshot_from_trader_view(tv, {"BTC": 0.01}, ref, ts=1)
+    assert s.tier == "Safe"
+    assert s.effective_collateral_usd == pytest.approx(9.153415)
+    assert s.maintenance_margin_usd == pytest.approx(0.723731)
+    (btc,) = s.positions
+    assert btc.symbol == "BTC" and btc.side == "long"
+    assert btc.mark_price == pytest.approx(57.8985 / 0.0011, rel=1e-9)
+    assert btc.liq_price == pytest.approx(44874.0)
+    assert btc.entry_price == pytest.approx(86023.0)
+    # uPnL consistent with a long marked at positionValue/size
+    assert btc.unrealized_pnl_usd == pytest.approx(0.0011 * (btc.mark_price - 86023.0), abs=1e-6)
+
+
+def test_wallet_without_trader_account_is_404(client, monkeypatch):
+    from ripcord_risk.data.phoenix import PhoenixNotFound
+
+    def nf(*a, **k):
+        raise PhoenixNotFound("HTTP 404")
+
+    monkeypatch.setattr(api_mod, "live_snapshot", nf)
+    assert client.get("/risk/11111111111111111111111111111112").status_code == 404
+
+
+def test_at_risk_live_ranks_real_snapshots_and_never_fixtures(client, monkeypatch, tmp_path):
+    from ripcord_risk import at_risk
+
+    wl = tmp_path / "watchlist.json"
+    wl.write_text(json.dumps([{"authority": "11111111111111111111111111111112"}]))
+    monkeypatch.setenv("RIPCORD_WATCHLIST", str(wl))
+    tv = json.loads(MAINNET.read_text())
+
+    class FakeClient:
+        def trader_view(self, pda):
+            return tv
+
+        def candles(self, *a, **k):
+            return []
+
+    monkeypatch.setattr(at_risk, "_scanner", at_risk.AtRiskScanner(FakeClient()))
+    r = client.get("/markets/at-risk?limit=5")
+    assert r.status_code == 200 and r.headers["x-ripcord-source"] == "live"
+    (s,) = r.json()
+    assert s["positions"][0]["symbol"] == "BTC" and s["tier"] == "Safe"
+
+    monkeypatch.setenv("RIPCORD_WATCHLIST", str(tmp_path / "missing.json"))
+    monkeypatch.setattr(at_risk, "_scanner", at_risk.AtRiskScanner(FakeClient()))
+    assert client.get("/markets/at-risk").json() == []
+
+
+def test_tier_from_margins_matches_sdk_ladder():
+    t = engine.tier_from_margins
+    # IM 2, cancel 1.4, MM 1, backstop 0.4 (ratios seen on mainnet)
+    assert t(2.5, 2, 1.4, 1, 0.4) == "Safe"
+    assert t(1.5, 2, 1.4, 1, 0.4) == "AtRisk"
+    assert t(1.2, 2, 1.4, 1, 0.4) == "Cancellable"
+    assert t(0.9, 2, 1.4, 1, 0.4) == "Liquidatable"
+    assert t(0.3, 2, 1.4, 1, 0.4) == "BackstopLiquidatable"
+    assert t(-1, 2, 1.4, 1, 0.4) == "HighRisk"
+    tv = json.loads(MAINNET.read_text())
+    tv.pop("riskTier")
+    assert engine.map_tier(None, 79.0, tv) == "Safe"  # EC 9.15 ≥ IM 1.45

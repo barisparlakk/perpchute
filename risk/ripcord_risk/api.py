@@ -19,8 +19,8 @@ import time
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import __version__, fixtures
-from .data.phoenix import PhoenixUnavailable
+from . import __version__, at_risk, fixtures, planner
+from .data.phoenix import PhoenixNotFound, PhoenixUnavailable
 from .engine import live_snapshot
 from .schemas import (
     Health,
@@ -73,6 +73,8 @@ def risk(
         return fixtures.risk_snapshot()
     try:
         snap = live_snapshot(authority, pda_index, sub)
+    except PhoenixNotFound as e:
+        raise HTTPException(404, f"no Phoenix trader account for this wallet/subaccount: {e}") from e
     except PhoenixUnavailable as e:
         raise HTTPException(503, f"Phoenix API unavailable: {e}") from e
     except ValueError as e:  # bad base58 etc.
@@ -87,8 +89,17 @@ def plan(req: PlanRequest, response: Response) -> RescuePlan:
         response.headers[SOURCE_HEADER] = "fixture"
         p = fixtures.rescue_plan()
         return p.model_copy(update={"ts": int(time.time() * 1000)})
-    # INTEGRATION: real planner lands in M3 (ripcord_risk/planner.py).
-    raise HTTPException(501, "planner not implemented yet (M3); use the fixture authority")
+    policy = req.policy or planner.PRESETS[req.preset or "balanced"]
+    try:
+        p = planner.live_plan(req.authority, req.pda_index, req.sub, policy)
+    except PhoenixNotFound as e:
+        raise HTTPException(404, f"no Phoenix trader account for this wallet/subaccount: {e}") from e
+    except PhoenixUnavailable as e:
+        raise HTTPException(503, f"Phoenix API unavailable: {e}") from e
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    response.headers[SOURCE_HEADER] = "live"
+    return p
 
 
 @app.get("/replay/summary", response_model=ReplaySummary, response_model_by_alias=True)
@@ -114,6 +125,7 @@ def markets_at_risk(response: Response, limit: int = Query(20, ge=1, le=100)) ->
     if mode() == "fixtures":
         response.headers[SOURCE_HEADER] = "fixture"
         return [fixtures.risk_snapshot()][:limit]
-    # INTEGRATION: live scan of a watchlist (risk/data/watchlist.json) lands in M2.
+    # Watchlist of real traders (risk/data/watchlist.json, built from real liquidatees).
+    # Empty list if no watchlist is deployed; never fixture numbers in live mode.
     response.headers[SOURCE_HEADER] = "live"
-    return []
+    return at_risk.scanner().get(limit)

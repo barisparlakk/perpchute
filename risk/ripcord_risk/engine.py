@@ -31,9 +31,9 @@ CANDLE_LOOKBACK_BARS = 288  # 24h of 5m bars
 
 
 def tok(x: Any) -> float:
-    """Phoenix TokenAmount {value, decimals, ui} → float in human units (uses `ui`).
+    """Phoenix TokenAmount {value, decimals, ui} → float in human units.
 
-    [VERIFY] whether `value` is raw atoms or already human units; `ui` is unambiguous.
+    Verified on mainnet (D-006): `value` is integer atoms and ui == value / 10**decimals.
     """
     if x is None:
         return 0.0
@@ -46,13 +46,47 @@ def tok(x: Any) -> float:
     return float(x.get("value", 0)) / (10 ** int(x.get("decimals", 0)))
 
 
-def map_tier(phoenix_tier: str | None, score: float) -> RiskTier:
+def tier_from_margins(
+    ec: float,
+    initial: float,
+    cancel: float,
+    maintenance: float,
+    backstop: float = 0.0,
+    high_risk: float = 0.0,
+) -> RiskTier:
+    """Phoenix tier ladder, copied from Rise SDK src/margin/compute.ts `computeRiskTier`:
+    EC < highRisk → HighRisk; < backstop → BackstopLiquidatable; < MM → Liquidatable;
+    < cancel → Cancellable; < IM → AtRisk; else Safe."""
+    if ec < 0 or ec < high_risk:
+        return "HighRisk"
+    if ec < backstop:
+        return "BackstopLiquidatable"
+    if ec < maintenance:
+        return "Liquidatable"
+    if ec < cancel:
+        return "Cancellable"
+    if ec < initial:
+        return "AtRisk"
+    return "Safe"
+
+
+def map_tier(phoenix_tier: str | None, score: float, tv: Mapping[str, Any] | None = None) -> RiskTier:
     if phoenix_tier and phoenix_tier in _TIER_MAP:
         return _TIER_MAP[phoenix_tier]
-    # Fallback when Phoenix does not report a tier (synthetic data): score-only approximation.
+    # Phoenix did not report a tier (e.g. replay/synthetic input): recompute from margins if we
+    # have them, else a score-only approximation (score 1000 == the MM boundary exactly).
+    if tv is not None and tv.get("initialMargin") is not None:
+        backstop = sum(tok(p.get("backstopMargin")) for p in tv.get("positions", []))
+        return tier_from_margins(
+            tok(tv.get("effectiveCollateral")),
+            tok(tv.get("initialMargin")),
+            tok(tv.get("cancelMargin")),
+            tok(tv.get("maintenanceMargin")),
+            backstop,
+        )
     if score >= 1000:
         return "Liquidatable"
-    if score >= 800:
+    if score >= 500:  # IM ≈ 2×MM on observed markets → AtRisk from ~500
         return "AtRisk"
     return "Safe"
 
@@ -90,9 +124,12 @@ def snapshot_from_trader_view(
         size = tok(p.get("positionSize"))
         if size == 0:
             continue
-        side = "long" if size > 0 else "short"  # [VERIFY] sign convention
+        # Verified on mainnet (D-006): a long has positionSize > 0 and virtualQuotePosition < 0.
+        side = "long" if size > 0 else "short"
         value = abs(tok(p.get("positionValue")))
-        mark = value / abs(size) if size else 0.0  # [VERIFY] positionValue is valued at mark
+        # Verified (D-006): positionValue = |size| × mark (BTC long: 57.8985 / 0.0011 = 52635,
+        # consistent with entry 86023 and uPnL −36.73).
+        mark = value / abs(size) if size else 0.0
         liq = tok(p.get("liquidationPrice")) or None
         sym = str(p.get("symbol"))
         sigma = sigma_by_symbol.get(sym, float("nan"))
@@ -117,7 +154,7 @@ def snapshot_from_trader_view(
     return RiskSnapshot(
         trader=trader,
         ts=ts if ts is not None else int(time.time() * 1000),
-        tier=map_tier(tv.get("riskTier"), score),
+        tier=map_tier(tv.get("riskTier"), score, tv),
         score=round(score, 2),
         effective_collateral_usd=ec,
         maintenance_margin_usd=mm,
@@ -135,7 +172,9 @@ def _fmt_num(x: float) -> str:
 def fetch_sigma(client: PhoenixClient, symbol: str, now_ms: int | None = None) -> float:
     now_ms = now_ms or int(time.time() * 1000)
     start = now_ms - CANDLE_LOOKBACK_BARS * CANDLE_BAR_SECONDS * 1000
-    for sym in (symbol, base_symbol(symbol)):  # [VERIFY] candles keyed by "SOL" or "SOL-PERP"
+    # Verified (D-005): positions and candles both use bare symbols ("SOL"); the base_symbol try is
+    # only a fallback for "SOL-PERP"-style input.
+    for sym in dict.fromkeys((symbol, base_symbol(symbol))):
         try:
             c = client.candles(sym, CANDLE_TIMEFRAME, start, now_ms, CANDLE_LOOKBACK_BARS)
         except Exception:  # noqa: BLE001, S112 — try the next symbol form
@@ -153,7 +192,8 @@ def live_snapshot(
     sigma_fn: Callable[[PhoenixClient, str], float] = fetch_sigma,
 ) -> RiskSnapshot:
     own = client is None
-    client = client or PhoenixClient()
+    # Few retries on the request path: a user waiting on /risk should get a fast 503, not 30 s.
+    client = client or PhoenixClient(retries=2)
     try:
         tv = client.trader_view(trader_pda(authority, pda_index, sub))
         syms = {str(p.get("symbol")) for p in tv.get("positions", [])}

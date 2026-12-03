@@ -16,11 +16,14 @@ _Last human sync: —_
 - **Needs from others:** Helius RPC URL (Barış)
 
 ## C — Risk + replay lab (risk/) · owner Barış
-- **Done (df3030d):** M1. The FastAPI app serves every §7.3 route (`risk/ripcord_risk/api.py`). `RIPCORD_RISK_MODE=fixtures` serves fixtures. Live mode serves the fixture authority from fixtures and real accounts from Phoenix, or returns a 503, never fake numbers. Every response has an `X-Ripcord-Source` header. The pydantic mirror (`schemas.py`) round-trips all shared fixtures. The baseline first-passage model (`models/baseline.py`) and the engine (`engine.py`) are tested offline. The pure-Python trader PDA derivation matches the Rise SDK fixture vectors. Dockerfile for HF Spaces. 22 tests pass (`cd risk && uv run pytest`). S5 routes are mapped from the SDK source in `risk/DATA.md` and D-003.
-- **In progress:** none. Everything is committed. S5 is still PENDING: no route has run successfully yet.
-- **Next:** run `cd risk && uv run python -m ripcord_risk.probe --authority <wallet> --scan-days 30` from a normal terminal, record GO/NO-GO in DECISIONS, then M2: confirm the [VERIFY] fields in `engine.py` (TokenAmount `ui`, position sign, mark = positionValue/size, candle symbol form and time units) and add the watchlist for `/markets/at-risk`.
-- **Blocked:** the agent sandbox cannot reach `perp-api.phoenix.trade` or public RPC (TLS reset; WebFetch and the browser pane fail too). Running unsandboxed was refused.
-- **Needs from others:** Barış: run the probe above, or allow the Phoenix host for agent C. Known Phoenix trader wallets for the watchlist.
+- **Done:**
+  - M1: every §7.3 route works on fixtures (df3030d).
+  - S5: **GO** on real liquidations (D-005). The `/v1/trades/{sym}/fills` feed carries `LiquidateViaMarketOrder` rows, and Helius program logs give the liquidated trader PDA, which `/v1/view/trader` turns into an authority. Checked end-to-end on mainnet; see `risk/DATA.md`.
+  - M2 (partly): the engine's [VERIFY] fields are confirmed on a real TraderView (atoms, long sign, mark = value/size, bare symbols). A wallet with no Phoenix account now returns 404. `/markets/at-risk` scans a watchlist of real traders. Liquidation pipeline: `ripcord_risk/data/liquidations.py`, with `scan`, `resolve` and `summary` commands. 27 tests pass.
+- **In progress:** a 30-day scan of fills on SOL, BTC and ETH (window 2026-11-03 → 12-03). Then `resolve` through Helius, then D-006 with the counts, then `at_risk build`.
+- **Next:** M2 finish: live `/risk` and `/markets/at-risk` smoke-tested on real accounts. Then M3 planner, then M4 replay lab on the real events (liquidation price stand-in = fill price; account state reconstructed, labelled).
+- **Blocked:** none. The dev network drops Phoenix for minutes at a time (resets and DNS failures); the scans retry and resume from a checkpoint.
+- **Needs from others:** D/B: `/risk/{authority}` returns 404 when a wallet has no Phoenix account. Position symbols are bare (`SOL`, not `SOL-PERP`).
 - **API URL:** — (local: `cd risk && uv run uvicorn ripcord_risk.api:app --port 8000`)
 
 ## D — Web (web/) · owner Barış
