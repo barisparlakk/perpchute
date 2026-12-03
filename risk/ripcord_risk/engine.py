@@ -33,7 +33,7 @@ CANDLE_LOOKBACK_BARS = 288  # 24h of 5m bars
 def tok(x: Any) -> float:
     """Phoenix TokenAmount {value, decimals, ui} → float in human units.
 
-    Verified on mainnet (D-006): `value` is integer atoms and ui == value / 10**decimals.
+    Verified on mainnet (D-008): `value` is integer atoms and ui == value / 10**decimals.
     """
     if x is None:
         return 0.0
@@ -91,6 +91,36 @@ def map_tier(phoenix_tier: str | None, score: float, tv: Mapping[str, Any] | Non
     return "Safe"
 
 
+_MARKET_META: dict[str, dict] = {}
+_MARKET_META_TS = 0.0
+MARKET_META_TTL_S = 3600.0
+
+
+def market_meta(client: PhoenixClient) -> dict[str, dict]:
+    """symbol → {baseLotsDecimals, takerFee, ...} from /v1/view/exchange/markets (cached 1h)."""
+    global _MARKET_META_TS
+    if not _MARKET_META or time.time() - _MARKET_META_TS > MARKET_META_TTL_S:
+        rows = client.markets()
+        rows = rows if isinstance(rows, list) else rows.get("markets", [])
+        _MARKET_META.clear()
+        _MARKET_META.update({str(m["symbol"]): m for m in rows if "symbol" in m})
+        _MARKET_META_TS = time.time()
+    return _MARKET_META
+
+
+def lot_decimals(client: PhoenixClient) -> dict[str, int]:
+    return {s: int(m["baseLotsDecimals"]) for s, m in market_meta(client).items()
+            if m.get("baseLotsDecimals") is not None}
+
+
+def to_lots(base_units: float, decimals: int | None) -> str:
+    """Base units → integer base lots (string), e.g. SOL (2 decimals): 6.54 → "654".
+    Without decimals we return base units and the caller must not send it on-chain."""
+    if decimals is None:
+        return _fmt_num(base_units)
+    return str(round(base_units * 10**decimals))
+
+
 def base_symbol(symbol: str) -> str:
     return symbol.split("-")[0]
 
@@ -113,6 +143,7 @@ def snapshot_from_trader_view(
     sigma_by_symbol: Mapping[str, float],
     trader: TraderRef,
     ts: int | None = None,
+    lot_dec: Mapping[str, int] | None = None,
 ) -> RiskSnapshot:
     ec = tok(tv.get("effectiveCollateral"))
     mm = tok(tv.get("maintenanceMargin"))
@@ -124,10 +155,10 @@ def snapshot_from_trader_view(
         size = tok(p.get("positionSize"))
         if size == 0:
             continue
-        # Verified on mainnet (D-006): a long has positionSize > 0 and virtualQuotePosition < 0.
+        # Verified on mainnet (D-008): a long has positionSize > 0 and virtualQuotePosition < 0.
         side = "long" if size > 0 else "short"
         value = abs(tok(p.get("positionValue")))
-        # Verified (D-006): positionValue = |size| × mark (BTC long: 57.8985 / 0.0011 = 52635,
+        # Verified (D-008): positionValue = |size| × mark (BTC long: 57.8985 / 0.0011 = 52635,
         # consistent with entry 86023 and uPnL −36.73).
         mark = value / abs(size) if size else 0.0
         liq = tok(p.get("liquidationPrice")) or None
@@ -139,8 +170,8 @@ def snapshot_from_trader_view(
             PositionSnapshot(
                 symbol=sym,
                 side=side,
-                # INTEGRATION: lots come from /v1/trader/state basePositionLots; until then base units
-                size_lots=_fmt_num(abs(size)),
+                # Lots = base × 10^baseLotsDecimals (market config, verified D-008).
+                size_lots=to_lots(abs(size), (lot_dec or {}).get(sym)),
                 notional_usd=round(value, 6),
                 entry_price=tok(p.get("entryPrice")),
                 mark_price=round(mark, 8),
@@ -199,7 +230,8 @@ def live_snapshot(
         syms = {str(p.get("symbol")) for p in tv.get("positions", [])}
         sigma = {s: sigma_fn(client, s) for s in syms}
         return snapshot_from_trader_view(
-            tv, sigma, TraderRef(authority=authority, pda_index=pda_index, subaccount_index=sub)
+            tv, sigma, TraderRef(authority=authority, pda_index=pda_index, subaccount_index=sub),
+            lot_dec=lot_decimals(client),
         )
     finally:
         if own:

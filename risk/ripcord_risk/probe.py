@@ -101,8 +101,9 @@ def main() -> None:
 
     for sym in syms[: args.max_symbols]:
         r: dict[str, Any] = {}
-        for tf in ("1h", "5m"):
-            ok, cd = _try(c.candles, sym, tf, now - 60 * DAY_MS, now, 2500)
+        # ≤2500 bars per call (more → HTTP 400 "Requested time range"): 60d of 1h, 8d of 5m.
+        for tf, days in (("1h", 60), ("5m", 8)):
+            ok, cd = _try(c.candles, sym, tf, now - days * DAY_MS, now, 2500)
             if ok and isinstance(cd, list) and cd:
                 r[f"candles_{tf}"] = {"ok": True, "n": len(cd), "first": cd[0].get("time"),
                                       "last": cd[-1].get("time"), "keys": sorted(cd[0])}

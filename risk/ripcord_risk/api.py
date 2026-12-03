@@ -40,6 +40,13 @@ app.add_middleware(
 SOURCE_HEADER = "X-Ripcord-Source"
 
 
+@app.on_event("startup")
+def _warm_at_risk() -> None:
+    # Start the first /markets/at-risk scan in the background so the landing page is warm.
+    if os.environ.get("RIPCORD_RISK_MODE", "live").lower() == "live":
+        at_risk.scanner().warm_up()
+
+
 def mode() -> str:
     return os.environ.get("RIPCORD_RISK_MODE", "live").lower()
 

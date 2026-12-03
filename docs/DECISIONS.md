@@ -73,3 +73,29 @@ Evidence (2026-12-03, trader `stnkwFt5Ao6Kq9QqfuLchMHJDxBSD6sqeJfiqM3aAKr`):
 - Invite: this trader has `whitelisted:false` yet all capabilities active (flags 63), so the whitelist is not a gate for existing activated traders. Activation of new traders still goes through Phoenix's onboarder (D-004).
 Still open: our score formula vs Phoenix's (REST exposes tier, not a numeric score), and the US geo-block for API reads from Vercel.
 Impact: web (position rows from REST in M2), risk C (REST `margin` block has `ui` strings, decimals 6).
+
+## D-008 · 2026-12-03 17:30 · Agent C · Liquidatee resolution, tier/margin ladder, no liquidation fee
+Context: Follow-up to D-005. To replay a liquidation we need to know who was liquidated, how Phoenix tiers work, and what a liquidation costs the trader.
+Decision / facts (all run against mainnet on 2026-12-03):
+- **Who was liquidated:** Helius `getTransaction(sig)` has a program log line `Position side for trader [32 bytes] on asset N: Long|Short`. The bytes are the liquidated **trader PDA**, and `GET /v1/view/trader/{pda}` returns its `authority`. Cross-checks: our PDA derivation from that authority gives the same PDA; `/v1/users/{authority}/liquidation-history` has the same `signature` with `side: LONG`, and the fill's `baseQty` is −6.54. On the first 55 SOL events: one target per tx, the log side matches the fill-sign side 55/55, and an authority was found 55/55. Pipeline: `risk/ripcord_risk/data/liquidations.py` (`scan`, `resolve`, `summary`).
+- **Tier ladder** (Rise SDK `src/margin/compute.ts` `computeRiskTier`), comparing EC to margins:
+  - EC < highRisk → HighRisk
+  - EC < backstop → BackstopLiquidatable
+  - EC < MM → Liquidatable
+  - EC < cancel → Cancellable
+  - EC < IM → AtRisk
+  - otherwise Safe
+
+  Our score MM/EC×1000 therefore hits 1000 exactly at Liquidatable.
+- **Margin ladder** (from `/v1/view/exchange/market/{sym}`): IM = notional / maxLeverage of the tier. `riskFactors` in bps of IM:
+  - maintenance 5000 (MM = ½ IM)
+  - cancelOrder 7500
+  - backstop 2000
+  - highRisk 1000
+
+  For SOL, max leverage is 25×, so MM = 2% of notional. The real BTC position matches: MM/notional = 1.25%, half of a 40× IM. On the score scale, AtRisk starts at 500 and Cancellable around 667–714. `baseLotsDecimals` (SOL: 2) converts base units to lots.
+- **No liquidation fee:** Decoded with the SDK's own decoders on account bytes fetched through Helius. `GlobalConfiguration` (PDA seeds `["global"]` = `2zskx2iy…`) has `globalLiquidationFeeBps = 0`. `PerpAssetMap` has 115 assets, none with `hasLiquidationFeeOverride`, and `liquidationFeeBps = 0` and `liquidationMarginToleranceBps = 0` everywhere. Data check: fill `quoteQty` 419.3269 × (1 − 0.035% taker × 0.9 fee multiplier) = 419.1948, which equals `quoteLotsFilled` 419194812 in the liquidation history. The liquidated trader paid only the normal taker fee.
+- **Liquidation price stand-in:** our liq-price formula (solve EC(p) = MM(p)) reproduces Phoenix's `liquidationPrice` on a real account: 44875 vs 44874.
+Impact:
+- **Pitch (Barış):** "$ saved" can't be "avoided penalty", because there is none. It has to be the counterfactual on the real price path: rescued (partial close earlier, keep the rest) vs liquidated (whole position closed at the liquidation fill). It's reported per horizon (1h/4h/24h), can be negative, and its parts are shown separately. Backstop liquidations (`haircutRateBps`) may carry a real penalty; still to measure.
+- **A/B:** score 1000 = MM boundary is now verified, and the tier thresholds in score terms depend on the IM/MM ratio (2× on observed markets). `sizeLots` must be in lots (base × 10^`baseLotsDecimals`).

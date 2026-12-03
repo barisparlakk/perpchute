@@ -22,14 +22,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .data.phoenix import RISK_DIR, PhoenixClient, PhoenixUnavailable, trader_pda
-from .engine import fetch_sigma, snapshot_from_trader_view
+from .engine import fetch_sigma, lot_decimals, snapshot_from_trader_view
 from .schemas import RiskSnapshot, TraderRef
 
 DEFAULT_WATCHLIST = RISK_DIR / "data" / "watchlist.json"
 TTL_S = 60.0
 SIGMA_TTL_S = 300.0
 MAX_WATCH = 300
-WORKERS = 6
+WORKERS = 3  # Phoenix answers 429 above a few req/s
 
 
 def watchlist_path() -> Path:
@@ -52,18 +52,35 @@ def load_watchlist() -> list[TraderRef]:
     return out
 
 
-def build_watchlist(pdas_file: Path = RISK_DIR / "data" / "liq" / "trader_pdas.json") -> int:
-    pdas = json.loads(pdas_file.read_text()) if pdas_file.exists() else {}
-    seen = set()
-    rows = []
-    for v in pdas.values():
-        if not v.get("authority"):
+def build_watchlist(
+    liq_dir: Path = RISK_DIR / "data" / "liq",
+    symbols: tuple[str, ...] | None = None,
+) -> int:
+    """Unique liquidated traders, most recently liquidated first (most likely still active)."""
+    from .data import liquidations as L
+
+    resolved = {}
+    sig_p = liq_dir / "resolved_sigs.jsonl"
+    if sig_p.exists():
+        for line in sig_p.read_text().splitlines():
+            r = json.loads(line)
+            resolved[r["signature"]] = r
+    start, end = L.day_ms(L.WINDOW_FROM), L.day_ms(L.WINDOW_TO)
+    events = []
+    for sym in symbols or L.DEFAULT_SYMBOLS:
+        events += L.group_events(L.load_fills(sym, start, end, liq_dir))
+    events.sort(key=lambda e: e.ts, reverse=True)
+    seen, rows = set(), []
+    for e in events:
+        r = resolved.get(e.signature) or {}
+        if not r.get("authority"):
             continue
-        k = (v["authority"], v.get("pdaIndex", 0), v.get("subaccountIndex", 0))
+        k = (r["authority"], r.get("pdaIndex", 0), r.get("subaccountIndex", 0))
         if k in seen:
             continue
         seen.add(k)
-        rows.append({"authority": k[0], "pdaIndex": k[1], "subaccountIndex": k[2]})
+        rows.append({"authority": k[0], "pdaIndex": k[1], "subaccountIndex": k[2],
+                     "lastLiquidatedAt": e.ts, "lastLiquidatedSymbol": e.symbol})
     p = watchlist_path()
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(rows, indent=1))
@@ -82,6 +99,7 @@ class AtRiskScanner:
         self._result: list[RiskSnapshot] = []
         self._ts = 0.0
         self._sigma: dict[str, tuple[float, float]] = {}
+        self._running = False
 
     def _sigma_for(self, sym: str) -> float:
         hit = self._sigma.get(sym)
@@ -101,7 +119,11 @@ class AtRiskScanner:
             return None
         syms = {str(p.get("symbol")) for p in tv.get("positions", [])}
         sigma = {s: self._sigma_for(s) for s in syms}
-        return snapshot_from_trader_view(tv, sigma, ref)
+        try:
+            dec = lot_decimals(self.client)
+        except (PhoenixUnavailable, AttributeError):
+            dec = None
+        return snapshot_from_trader_view(tv, sigma, ref, lot_dec=dec)
 
     def scan(self, watch: list[TraderRef]) -> list[RiskSnapshot]:
         with ThreadPoolExecutor(WORKERS) as ex:
@@ -109,12 +131,38 @@ class AtRiskScanner:
         snaps.sort(key=rank_key)
         return snaps
 
-    def get(self, limit: int) -> list[RiskSnapshot]:
+    def refresh(self) -> None:
+        res = self.scan(load_watchlist())
         with self._lock:
-            if time.time() - self._ts > TTL_S:
-                self._result = self.scan(load_watchlist())
-                self._ts = time.time()
+            self._result, self._ts = res, time.time()
+
+    def _refresh_bg(self) -> None:
+        try:
+            self.refresh()
+        finally:
+            self._running = False
+
+    def get(self, limit: int) -> list[RiskSnapshot]:
+        """First call scans synchronously; afterwards serve the last result and refresh in the
+        background when it is older than TTL_S, so a page load never waits on 300 lookups."""
+        if self._ts == 0.0 and not self._running:
+            self.refresh()
+        elif self._ts == 0.0:
+            return []  # warm-up scan still running (started at API startup)
+        elif time.time() - self._ts > TTL_S and not self._running:
+            self._running = True
+            threading.Thread(target=self._refresh_bg, daemon=True).start()
+        with self._lock:
             return self._result[:limit]
+
+    def warm_up(self) -> None:
+        if not self._running and load_watchlist():
+            self._running = True
+            threading.Thread(target=self._refresh_bg, daemon=True).start()
+
+    @property
+    def age_s(self) -> float | None:
+        return None if self._ts == 0.0 else time.time() - self._ts
 
 
 def _nonzero(p: dict) -> bool:
