@@ -1,0 +1,92 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { AccountRole, address, getAddressDecoder, getAddressEncoder } from "@solana/kit";
+import { PRESETS } from "@ripcord/shared";
+import idl from "../src/executor/ripcord_guard.idl.json";
+import { GUARD_WINDOW_SLOTS, configPda, guardProgramDataPda, initializeConfigIx, decodeProtection, encodePolicy, fitWindow, guardErrorName, parseRescueExecuted, protectionPda, rescueIx, windowUsedBps } from "../src/executor/guard";
+
+/** Deterministic test keys: 32 bytes of n. */
+const A = (n: number) => address(getAddressDecoder().decode(new Uint8Array(32).fill(n)));
+const disc = (kind: string, name: string) => Buffer.from((idl as any)[kind].find((x: any) => x.name === name).discriminator);
+
+test("guard: rescue ix follows the IDL account order and RescueParams layout (D-105)", async () => {
+  const [rescuer, owner, trader, mint, pam, ob, sp, gti, atb] = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(A);
+  const { ix, protection } = await rescueIx(rescuer, owner, trader, mint, { perpAssetMap: pam, orderbook: ob, splineCollection: sp, globalTraderIndex: [gti], activeTraderBuffer: [atb] }, { kind: "ReduceOnly", symbol: "SOL", sizeLots: 225n, limitPriceTicks: 5635n });
+  const idlNames = (idl as any).instructions.find((i: any) => i.name === "rescue").accounts.map((a: any) => a.name);
+  assert.equal(ix.accounts!.length, idlNames.length + 2, "IDL accounts + 1 GTI + 1 ATB");
+  assert.equal(ix.accounts![0].address, rescuer);
+  assert.equal(ix.accounts![0].role, AccountRole.WRITABLE_SIGNER);
+  assert.equal(ix.accounts![2].address, protection);
+  assert.equal(ix.accounts![2].role, AccountRole.WRITABLE, "protection must be writable (D-101)");
+  assert.equal(ix.accounts![3].address, trader);
+  assert.deepEqual(ix.accounts!.slice(-2).map((a) => [a.address, a.role]), [[gti, AccountRole.WRITABLE], [atb, AccountRole.WRITABLE]]);
+  const d = Buffer.from(ix.data!);
+  assert.equal(d.length, 8 + 1 + 16 + 8 + 8 + 1 + 1);
+  assert.deepEqual(d.subarray(0, 8), disc("instructions", "rescue"));
+  assert.equal(d[8], 1, "RescueKind::ReduceOnly");
+  assert.equal(d.subarray(9, 25).toString("ascii").replace(/\0+$/, ""), "SOL");
+  assert.equal(d.readBigUInt64LE(25), 225n);
+  assert.equal(d.readBigUInt64LE(33), 5635n);
+  assert.deepEqual([d[41], d[42]], [1, 1]);
+});
+
+test("guard: RescueExecuted log decodes into tiers/scores/bounty", () => {
+  const enc = getAddressEncoder();
+  const b = Buffer.concat([
+    disc("events", "RescueExecuted"),
+    Buffer.from(enc.encode(A(1))), Buffer.from(enc.encode(A(2))), Buffer.from(enc.encode(A(3))),
+    Buffer.from([1]), Buffer.from("SOL".padEnd(16, "\0")),
+    u64(225n), u32(1335), u32(1068), Buffer.from([3, 2]), u64(275_000n), u64(476_980_000n),
+  ]);
+  const ev = parseRescueExecuted(["Program log: x", `Program data: ${b.toString("base64")}`])!;
+  assert.equal(ev.kind, "ReduceOnly");
+  assert.equal(ev.symbol, "SOL");
+  assert.equal(ev.sizeLots, 225n);
+  assert.deepEqual([ev.preScore, ev.postScore, ev.preTier, ev.postTier], [1335, 1068, "Liquidatable", "Cancellable"]);
+  assert.equal(ev.bounty, 275_000n);
+  assert.equal(parseRescueExecuted(["Program data: AAAA"]), null);
+});
+
+test("guard: policy round-trips through a Protection account; error codes map to IDL names", async () => {
+  const p = PRESETS.conservative;
+  const enc = getAddressEncoder();
+  const acct = Buffer.concat([
+    disc("accounts", "Protection"), Buffer.from(enc.encode(A(2))), Buffer.from(enc.encode(A(3))), Buffer.from([0, 0]),
+    encodePolicy(p), Buffer.from([1]), u64(10n), u64(5n), Buffer.from([0x10, 0x27]), u32(2), u64(1n), u64(2n), Buffer.from([254]),
+  ]);
+  const d = decodeProtection(acct);
+  assert.deepEqual({ ...d.policy, ladder: [] }, { ...p, ladder: [] });
+  assert.equal(d.active, true);
+  assert.equal(d.lastRescueSlot, 10n);
+  assert.equal(d.rescues, 2);
+  assert.equal(d.owner, A(2));
+  assert.notEqual(await protectionPda(A(2), A(3)), await protectionPda(A(3), A(2)));
+  assert.equal(guardErrorName('{"InstructionError":[1,{"Custom":6017}]}'), "NotImplemented");
+  assert.equal(guardErrorName("Error Number: 6006."), "CooldownActive");
+  assert.equal(guardErrorName("no code here"), null);
+});
+
+function u64(v: bigint) { const b = Buffer.alloc(8); b.writeBigUInt64LE(v); return b; }
+function u32(v: number) { const b = Buffer.alloc(4); b.writeUInt32LE(v); return b; }
+
+test("window cap: steps are fitted into max_total_bps like rules::apply_window (D-208)", () => {
+  // conservative: max_total 7500; three 20% steps used 6000 → a 20% step (192 of 960) is cut to 15% (144)
+  assert.equal(fitWindow(192n, 960n, 6000, 7500), 144n);
+  assert.equal(fitWindow(192n, 960n, 0, 7500), 192n);
+  assert.equal(fitWindow(10n, 960n, 7500, 7500), 0n);
+  // the fitted size never rounds up past the cap (step_bps rounds up)
+  const s = fitWindow(300n, 1001n, 6000, 7500);
+  assert.ok((s * 10_000n + 1001n - 1n) / 1001n <= 1500n);
+  assert.equal(windowUsedBps(1000n, { windowStartSlot: 900n, windowReducedBps: 6000 }), 6000);
+  assert.equal(windowUsedBps(900n + GUARD_WINDOW_SLOTS, { windowStartSlot: 900n, windowReducedBps: 6000 }), 0);
+});
+
+test("initialize_config accounts follow the IDL (D-110: program_data 2nd, upgrade-authority admin)", async () => {
+  const def = (idl as any).instructions.find((i: any) => i.name === "initialize_config");
+  assert.deepEqual(def.accounts.map((a: any) => a.name), ["admin", "program_data", "config", "usdc_mint", "system_program"]);
+  const admin = address("Ckb3wJ6V9YjHgsVHyJw1zjL8QFmN3PUmkYF9wNj5Fm9E");
+  const ixn: any = await initializeConfigIx(admin, address("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"), 5);
+  assert.equal(ixn.accounts.length, def.accounts.length);
+  assert.equal(ixn.accounts[1].address, await guardProgramDataPda());
+  assert.equal(ixn.accounts[2].address, await configPda());
+});

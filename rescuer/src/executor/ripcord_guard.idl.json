@@ -1,0 +1,1865 @@
+{
+  "address": "B2MAoFHCwkEp2jDWYENfZzYZQ8pD15aqyr3GMNp33vx8",
+  "metadata": {
+    "name": "ripcord_guard",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Ripcord Guard: verified liquidation rescue for Phoenix perps"
+  },
+  "instructions": [
+    {
+      "name": "close_protection",
+      "discriminator": [
+        53,
+        50,
+        161,
+        224,
+        19,
+        251,
+        16,
+        63
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "protection"
+          ]
+        },
+        {
+          "name": "protection",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  101,
+                  99,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              },
+              {
+                "kind": "account",
+                "path": "protection.trader",
+                "account": "Protection"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "owner_usdc",
+          "writable": true
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "protection"
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  221,
+                  246,
+                  225,
+                  215,
+                  101,
+                  161,
+                  147,
+                  217,
+                  203,
+                  225,
+                  70,
+                  206,
+                  235,
+                  121,
+                  172,
+                  28,
+                  180,
+                  133,
+                  237,
+                  95,
+                  91,
+                  55,
+                  145,
+                  58,
+                  140,
+                  245,
+                  133,
+                  126,
+                  255,
+                  0,
+                  169
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "create_protection",
+      "discriminator": [
+        251,
+        229,
+        159,
+        168,
+        63,
+        220,
+        242,
+        27
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "trader"
+        },
+        {
+          "name": "protection",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  101,
+                  99,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              },
+              {
+                "kind": "account",
+                "path": "trader"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "escrow",
+          "docs": [
+            "Bounty budget: USDC ATA owned by the Protection PDA. `init_if_needed`: ATA creation is",
+            "permissionless, so a pre-created (or leftover) ATA must not block `create_protection`."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "protection"
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  221,
+                  246,
+                  225,
+                  215,
+                  101,
+                  161,
+                  147,
+                  217,
+                  203,
+                  225,
+                  70,
+                  206,
+                  235,
+                  121,
+                  172,
+                  28,
+                  180,
+                  133,
+                  237,
+                  95,
+                  91,
+                  55,
+                  145,
+                  58,
+                  140,
+                  245,
+                  133,
+                  126,
+                  255,
+                  0,
+                  169
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "policy",
+          "type": {
+            "defined": {
+              "name": "Policy"
+            }
+          }
+        },
+        {
+          "name": "pda_index",
+          "type": "u8"
+        },
+        {
+          "name": "subaccount_index",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "fund_escrow",
+      "discriminator": [
+        155,
+        18,
+        218,
+        141,
+        182,
+        213,
+        69,
+        201
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "protection"
+          ]
+        },
+        {
+          "name": "protection",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  101,
+                  99,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              },
+              {
+                "kind": "account",
+                "path": "protection.trader",
+                "account": "Protection"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "owner_usdc",
+          "writable": true
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "protection"
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  221,
+                  246,
+                  225,
+                  215,
+                  101,
+                  161,
+                  147,
+                  217,
+                  203,
+                  225,
+                  70,
+                  206,
+                  235,
+                  121,
+                  172,
+                  28,
+                  180,
+                  133,
+                  237,
+                  95,
+                  91,
+                  55,
+                  145,
+                  58,
+                  140,
+                  245,
+                  133,
+                  126,
+                  255,
+                  0,
+                  169
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "initialize_config",
+      "discriminator": [
+        208,
+        127,
+        21,
+        1,
+        194,
+        190,
+        196,
+        70
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "program_data",
+          "docs": [
+            "upgrade authority must be `admin`. Parsed by hand in `upgrade_authority` (no bincode)."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  148,
+                  237,
+                  65,
+                  81,
+                  11,
+                  211,
+                  237,
+                  40,
+                  116,
+                  150,
+                  238,
+                  88,
+                  243,
+                  233,
+                  4,
+                  17,
+                  0,
+                  42,
+                  34,
+                  80,
+                  113,
+                  255,
+                  57,
+                  5,
+                  159,
+                  13,
+                  206,
+                  83,
+                  169,
+                  30,
+                  136,
+                  1
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                2,
+                168,
+                246,
+                145,
+                78,
+                136,
+                161,
+                176,
+                226,
+                16,
+                21,
+                62,
+                247,
+                99,
+                174,
+                43,
+                0,
+                194,
+                185,
+                61,
+                22,
+                193,
+                36,
+                210,
+                192,
+                83,
+                122,
+                16,
+                4,
+                128,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint",
+          "docs": [
+            "Bounty token (USDC on the fork)."
+          ]
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "min_cooldown_slots",
+          "type": "u32"
+        },
+        {
+          "name": "protocol_fee_bps",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "rescue",
+      "discriminator": [
+        42,
+        111,
+        16,
+        88,
+        147,
+        101,
+        209,
+        62
+      ],
+      "accounts": [
+        {
+          "name": "rescuer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "protection",
+          "docs": [
+            "Phoenix position authority and CPI signer. Writable: Phoenix marks it writable (D-101)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  101,
+                  99,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "protection.owner",
+                "account": "Protection"
+              },
+              {
+                "kind": "account",
+                "path": "protection.trader",
+                "account": "Protection"
+              }
+            ]
+          }
+        },
+        {
+          "name": "trader",
+          "writable": true
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "protection"
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  221,
+                  246,
+                  225,
+                  215,
+                  101,
+                  161,
+                  147,
+                  217,
+                  203,
+                  225,
+                  70,
+                  206,
+                  235,
+                  121,
+                  172,
+                  28,
+                  180,
+                  133,
+                  237,
+                  95,
+                  91,
+                  55,
+                  145,
+                  58,
+                  140,
+                  245,
+                  133,
+                  126,
+                  255,
+                  0,
+                  169
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "rescuer_usdc",
+          "docs": [
+            "Bounty destination: must belong to the rescuer (I5)."
+          ],
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "phoenix_program",
+          "address": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih"
+        },
+        {
+          "name": "hawkeye_program",
+          "address": "RiSeVw3ZjNfsaXPRb4mgaqYaEEt41pNNJoDvVh7pgQj"
+        },
+        {
+          "name": "phoenix_log_authority",
+          "address": "GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS"
+        },
+        {
+          "name": "phoenix_global_config",
+          "writable": true,
+          "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ"
+        },
+        {
+          "name": "perp_asset_map",
+          "writable": true
+        },
+        {
+          "name": "orderbook",
+          "writable": true
+        },
+        {
+          "name": "spline_collection",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "RescueParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_active",
+      "discriminator": [
+        29,
+        16,
+        225,
+        132,
+        38,
+        216,
+        206,
+        33
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "protection"
+          ]
+        },
+        {
+          "name": "protection",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  101,
+                  99,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              },
+              {
+                "kind": "account",
+                "path": "protection.trader",
+                "account": "Protection"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "active",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "set_paused",
+      "discriminator": [
+        91,
+        60,
+        125,
+        192,
+        176,
+        225,
+        166,
+        218
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "paused",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "update_policy",
+      "discriminator": [
+        212,
+        245,
+        246,
+        7,
+        163,
+        151,
+        18,
+        57
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "protection"
+          ]
+        },
+        {
+          "name": "protection",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  101,
+                  99,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              },
+              {
+                "kind": "account",
+                "path": "protection.trader",
+                "account": "Protection"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "policy",
+          "type": {
+            "defined": {
+              "name": "Policy"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "withdraw_escrow",
+      "discriminator": [
+        81,
+        84,
+        226,
+        128,
+        245,
+        47,
+        96,
+        104
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true,
+          "relations": [
+            "protection"
+          ]
+        },
+        {
+          "name": "protection",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  101,
+                  99,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              },
+              {
+                "kind": "account",
+                "path": "protection.trader",
+                "account": "Protection"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "owner_usdc",
+          "writable": true
+        },
+        {
+          "name": "escrow",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "protection"
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  221,
+                  246,
+                  225,
+                  215,
+                  101,
+                  161,
+                  147,
+                  217,
+                  203,
+                  225,
+                  70,
+                  206,
+                  235,
+                  121,
+                  172,
+                  28,
+                  180,
+                  133,
+                  237,
+                  95,
+                  91,
+                  55,
+                  145,
+                  58,
+                  140,
+                  245,
+                  133,
+                  126,
+                  255,
+                  0,
+                  169
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Config",
+      "discriminator": [
+        155,
+        12,
+        170,
+        224,
+        30,
+        250,
+        204,
+        130
+      ]
+    },
+    {
+      "name": "Protection",
+      "discriminator": [
+        41,
+        63,
+        154,
+        141,
+        26,
+        157,
+        118,
+        214
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "GuardPausedChanged",
+      "discriminator": [
+        139,
+        11,
+        231,
+        192,
+        137,
+        135,
+        197,
+        174
+      ]
+    },
+    {
+      "name": "ProtectionCreated",
+      "discriminator": [
+        198,
+        43,
+        125,
+        164,
+        217,
+        91,
+        154,
+        248
+      ]
+    },
+    {
+      "name": "RescueExecuted",
+      "discriminator": [
+        186,
+        168,
+        12,
+        32,
+        76,
+        134,
+        86,
+        7
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "GuardPaused",
+      "msg": "Guard is paused by the admin"
+    },
+    {
+      "code": 6001,
+      "name": "ProtectionInactive",
+      "msg": "Protection is not active"
+    },
+    {
+      "code": 6002,
+      "name": "PolicyOutOfBounds",
+      "msg": "Policy is out of bounds"
+    },
+    {
+      "code": 6003,
+      "name": "TargetNotBelowTrigger",
+      "msg": "Target score must be below trigger score"
+    },
+    {
+      "code": 6004,
+      "name": "TraderMismatch",
+      "msg": "Trader account is not the Phoenix PDA for this owner and indices"
+    },
+    {
+      "code": 6005,
+      "name": "NotAtRisk",
+      "msg": "Account is not at risk"
+    },
+    {
+      "code": 6006,
+      "name": "CooldownActive",
+      "msg": "Cooldown is still active"
+    },
+    {
+      "code": 6007,
+      "name": "StepTooLarge",
+      "msg": "Rescue size exceeds max_step_bps"
+    },
+    {
+      "code": 6008,
+      "name": "WindowCapExceeded",
+      "msg": "Rescue would exceed max_total_bps for the window"
+    },
+    {
+      "code": 6009,
+      "name": "NotReduceOnly",
+      "msg": "Order must be reduce-only and opposite to the position"
+    },
+    {
+      "code": 6010,
+      "name": "SlippageTooHigh",
+      "msg": "Limit price outside max_slippage_bps band"
+    },
+    {
+      "code": 6011,
+      "name": "HealthDidNotImprove",
+      "msg": "Health did not improve enough"
+    },
+    {
+      "code": 6012,
+      "name": "InvalidHealthData",
+      "msg": "Hawkeye return data missing or invalid"
+    },
+    {
+      "code": 6013,
+      "name": "InsufficientEscrow",
+      "msg": "Escrow balance too low"
+    },
+    {
+      "code": 6014,
+      "name": "MathOverflow",
+      "msg": "Arithmetic overflow"
+    },
+    {
+      "code": 6015,
+      "name": "InvalidAmount",
+      "msg": "Invalid amount"
+    },
+    {
+      "code": 6016,
+      "name": "InvalidRemainingAccounts",
+      "msg": "Remaining accounts do not match the counts in params"
+    },
+    {
+      "code": 6017,
+      "name": "NotImplemented",
+      "msg": "Not implemented yet"
+    },
+    {
+      "code": 6018,
+      "name": "MarketMismatch",
+      "msg": "Orderbook is not a Phoenix orderbook for the requested symbol"
+    },
+    {
+      "code": 6019,
+      "name": "UnsupportedKind",
+      "msg": "Rescue kind or policy mode not supported yet"
+    },
+    {
+      "code": 6020,
+      "name": "NotUpgradeAuthority",
+      "msg": "Signer is not the program's upgrade authority"
+    },
+    {
+      "code": 6021,
+      "name": "NotAdmin",
+      "msg": "Signer is not the Guard admin"
+    }
+  ],
+  "types": [
+    {
+      "name": "Config",
+      "docs": [
+        "PDA `[\"config\"]`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "paused",
+            "docs": [
+              "Global kill switch (admin)."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "min_cooldown_slots",
+            "docs": [
+              "Floor for every policy's cooldown."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "protocol_fee_bps",
+            "docs": [
+              "0 for the hackathon; exists for the business model."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GuardPausedChanged",
+      "docs": [
+        "Admin flipped the global kill switch (D-110)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "paused",
+            "type": "bool"
+          },
+          {
+            "name": "slot",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LadderRung",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "symbol",
+            "type": {
+              "array": [
+                "u8",
+                16
+              ]
+            }
+          },
+          {
+            "name": "trigger_price",
+            "type": "u64"
+          },
+          {
+            "name": "reduce_bps",
+            "type": "u16"
+          },
+          {
+            "name": "is_long",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Mode",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Auto"
+          },
+          {
+            "name": "Ladder"
+          },
+          {
+            "name": "Paused"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Policy",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mode",
+            "type": {
+              "defined": {
+                "name": "Mode"
+              }
+            }
+          },
+          {
+            "name": "trigger_score",
+            "docs": [
+              "e.g. 800 (1000 ≈ liquidatable)."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "target_score",
+            "docs": [
+              "e.g. 600. Rescue aims below this."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "min_improvement",
+            "docs": [
+              "post_score must be <= pre_score - this."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "max_step_bps",
+            "docs": [
+              "Max fraction of a position closed per rescue (2500 = 25%)."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "max_total_bps",
+            "docs": [
+              "Max fraction closed per window."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "cooldown_slots",
+            "type": "u32"
+          },
+          {
+            "name": "max_slippage_bps",
+            "docs": [
+              "Limit price band vs mark (100 = 1%)."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "bounty_base",
+            "docs": [
+              "USDC atoms."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "bounty_bps",
+            "docs": [
+              "Of notional reduced."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "bounty_cap",
+            "docs": [
+              "USDC atoms per rescue."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "ladder",
+            "docs": [
+              "Only for `Mode::Ladder` (SPEC §5.4 Plan C)."
+            ],
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "LadderRung"
+                  }
+                },
+                4
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Protection",
+      "docs": [
+        "PDA `[\"protection\", owner, trader]`. Also the trader's Phoenix `position_authority`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "docs": [
+              "Phoenix authority (the trader's wallet)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "trader",
+            "docs": [
+              "Phoenix trader PDA being protected."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "pda_index",
+            "type": "u8"
+          },
+          {
+            "name": "subaccount_index",
+            "type": "u8"
+          },
+          {
+            "name": "policy",
+            "type": {
+              "defined": {
+                "name": "Policy"
+              }
+            }
+          },
+          {
+            "name": "active",
+            "type": "bool"
+          },
+          {
+            "name": "last_rescue_slot",
+            "type": "u64"
+          },
+          {
+            "name": "window_start_slot",
+            "docs": [
+              "Start of the rolling window for `max_total_bps`."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "window_reduced_bps",
+            "type": "u16"
+          },
+          {
+            "name": "rescues",
+            "type": "u32"
+          },
+          {
+            "name": "total_reduced_notional",
+            "docs": [
+              "Quote atoms."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "total_bounty_paid",
+            "docs": [
+              "USDC atoms."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ProtectionCreated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "protection",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "trader",
+            "type": "pubkey"
+          },
+          {
+            "name": "slot",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RescueExecuted",
+      "docs": [
+        "Maps 1:1 to `RescueEvent` in `packages/shared/src/types.ts`",
+        "(protection, trader, rescuer, kind, symbol, sizeLots, preScore, postScore, preTier, postTier,",
+        "bountyUsdcAtoms, slot)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "protection",
+            "type": "pubkey"
+          },
+          {
+            "name": "trader",
+            "type": "pubkey"
+          },
+          {
+            "name": "rescuer",
+            "type": "pubkey"
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "RescueKind"
+              }
+            }
+          },
+          {
+            "name": "symbol",
+            "type": {
+              "array": [
+                "u8",
+                16
+              ]
+            }
+          },
+          {
+            "name": "size_lots",
+            "type": "u64"
+          },
+          {
+            "name": "pre_score",
+            "docs": [
+              "maintenance_margin × 1000 / effective_collateral (D-104)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "post_score",
+            "type": "u32"
+          },
+          {
+            "name": "pre_tier",
+            "docs": [
+              "Phoenix risk tier index (0 = Safe … 5 = HighRisk)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "post_tier",
+            "type": "u8"
+          },
+          {
+            "name": "bounty",
+            "docs": [
+              "USDC atoms."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "slot",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RescueKind",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "CancelRiskIncreasing"
+          },
+          {
+            "name": "ReduceOnly"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RescueParams",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "RescueKind"
+              }
+            }
+          },
+          {
+            "name": "symbol",
+            "type": {
+              "array": [
+                "u8",
+                16
+              ]
+            }
+          },
+          {
+            "name": "size_lots",
+            "docs": [
+              "For `ReduceOnly`."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "limit_price",
+            "docs": [
+              "Worst acceptable price (ticks)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "global_trader_index_count",
+            "docs": [
+              "Phoenix `global_trader_index` accounts at the start of `remaining_accounts`."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "active_trader_buffer_count",
+            "docs": [
+              "Phoenix `active_trader_buffer` accounts after them."
+            ],
+            "type": "u8"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -4,6 +4,7 @@
   "packageManager": "pnpm@9.15.0",
   "engines": { "node": ">=20" },
   "scripts": {
-    "setup": "bash scripts/setup.sh"
+    "setup": "bash scripts/setup.sh",
+    "demo": "node rescuer/node_modules/tsx/dist/cli.mjs scripts/demo.mts"
   }
 }

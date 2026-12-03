@@ -1,0 +1,40 @@
+{
+  "name": "@ripcord/rescuer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/cli.ts",
+    "shadow": "tsx src/cli.ts --mode shadow",
+    "fork": "tsx src/cli.ts --mode fork",
+    "test": "tsx --test test/*.test.ts",
+    "spike:s4": "tsx spikes/s4-shadow-simulate.ts",
+    "spike:s3:seed": "tsx spikes/s3-fork-seed.ts",
+    "spike:s3:crash": "tsx spikes/s3-fork-crash.ts",
+    "typecheck": "tsc --noEmit",
+    "fork:up": "bash ../scripts/fork.sh",
+    "fork:seed": "tsx ../scripts/seed-position.mts",
+    "fork:crash": "tsx ../scripts/crash.mts",
+    "fork:keeper": "tsx ../scripts/mark-keeper.mts",
+    "fork:reduce": "tsx ../scripts/reduce.mts",
+    "fork:guard": "tsx ../scripts/deploy-guard.mts",
+    "fork:protect": "tsx ../scripts/protect.mts",
+    "fork:rescue": "tsx ../scripts/rescue-e2e.mts",
+    "demo": "tsx ../scripts/demo.mts"
+  },
+  "dependencies": {
+    "@ellipsis-labs/rise": "0.12.1",
+    "@ripcord/shared": "workspace:*",
+    "@solana/kit": "^8.4.0",
+    "pino": "10.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  },
+  "bin": {
+    "ripcord-rescuer": "src/cli.ts"
+  }
+}
