@@ -188,11 +188,14 @@ class PhoenixClient:
             {"startTime": start_time, "endTime": end_time, "limit": limit, "cursor": cursor},
         )
 
-    def collateral_history(self, authority: str) -> Any:
-        return self.get(f"/v1/trader/{authority}/collateral-history-v2")
+    def collateral_history(self, authority: str, limit: int = 100, cursor: str | None = None
+                           ) -> Any:
+        # `limit` is required (HTTP 400 "missing field `limit`" without it, verified).
+        return self.get(f"/v1/trader/{authority}/collateral-history-v2",
+                        {"limit": limit, "cursor": cursor})
 
-    def order_history(self, authority: str) -> Any:
-        return self.get(f"/v1/trader/{authority}/order-history")
+    def order_history(self, authority: str, limit: int = 100, cursor: str | None = None) -> Any:
+        return self.get(f"/v1/trader/{authority}/order-history", {"limit": limit, "cursor": cursor})
 
 
 def trader_pda(authority: str, pda_index: int = 0, subaccount_index: int = 0) -> str:

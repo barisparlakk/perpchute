@@ -1,6 +1,6 @@
 # risk/ data sources: spike S5 (GO, D-005 / D-008)
 
-Status: **verified against mainnet on 2026-12-03.** Every route marked ✅ was called from the dev Mac
+Status: **verified against mainnet on 2026-12-03.** The probe (`uv run python -m ripcord_risk.probe --authority <wallet>`) is green on all 10 routes it calls. Every route marked ✅ was called from the dev Mac
 and its response shape checked. The others are read from the Rise TS SDK source
 (`@ellipsis-labs/rise@0.12.1`) and stay unverified. The connection to `perp-api.phoenix.trade` from
 the dev network drops in bursts (TLS reset, refused, DNS failure for minutes at a time; see D-004),
@@ -18,8 +18,9 @@ so every client retries with backoff and the scans resume from a checkpoint.
 | **Liquidation events, global** | ✅ `GET /v1/trades/{symbol}/fills?startTime&endTime&limit&cursor` | Rows `{marketSymbol, baseQty, quoteQty, price, timestamp (ISO), transactionSignature, instructionType}`. Liquidations are `instructionType == "LiquidateViaMarketOrder"`. Newest-first, ≤1000 per page, cursor, history back to at least 2026-08-15. **No server-side instruction filter**, so we page through every fill (≈7–9 pages per market-day for SOL/BTC). `baseQty < 0` means the liquidated position was **long**. |
 | **Who was liquidated** | ✅ Helius `getTransaction(signature)` → program log `Position side for trader [32 bytes] on asset N: Long\|Short` | The 32 bytes are the liquidated **trader PDA**. Then `GET /v1/view/trader/{pda}` gives `authority`. Checked on 1 event end-to-end. The resolve stage reports how often the log side agrees with the fill-sign side. |
 | Liquidation history, per user | ✅ `GET /v1/users/{authority}/liquidation-history` | Joins to the fill by `signature`. `timestamp` is unix **seconds**. `side` `LONG/SHORT`, `size`, `price`, `positionClosed`, `liquidatee` (= trader PDA), `liquidator`. ≤100 per page. |
-| Raw lots / ticks | `GET /v1/trader/state/{authority}` (SDK only) | Needed for exact `sizeLots` (M3). |
+| Raw lots / ticks | ✅ `GET /v1/trader/state/{authority}` | Keys `authority, slot, slotIndex, snapshot, traderPdaIndex`. Not needed for `sizeLots` any more: lots = base × 10^`baseLotsDecimals` from the market config. |
 | Funding | `GET /v1/funding/{symbol}/rates` (SDK only) | ML feature (M5). |
+| Collateral / order history | ✅ `GET /v1/trader/{authority}/collateral-history-v2?limit=`, `/v1/trader/{authority}/order-history?limit=` | `limit` is **required** (HTTP 400 `missing field limit` without it). |
 | Live events | WS `liquidations {symbol}`, `riskEvents`, `activeTraderState` (SDK only) | Forward-only. |
 
 ## Window and coverage
