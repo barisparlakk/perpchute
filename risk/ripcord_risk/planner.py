@@ -223,7 +223,7 @@ def plan_from_trader_view(
     limit = mark * (1 + sgn * policy.max_slippage_bps / 10_000)
     steps.append(RescueStep(
         kind="ReduceOnly", symbol=sym,
-        # Lots = base × 10^baseLotsDecimals (D-006); base units only if decimals are unknown.
+        # Lots = base × 10^baseLotsDecimals (D-008); base units only if decimals are unknown.
         size_lots=to_lots(f * size, (lot_dec or {}).get(sym)),
         reduce_fraction=f, limit_price=round(limit, 6),
         expected_score_after=round(s_after, 2), expected_slippage_bps=round(slip_bps, 2),

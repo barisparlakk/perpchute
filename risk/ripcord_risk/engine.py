@@ -33,7 +33,7 @@ CANDLE_LOOKBACK_BARS = 288  # 24h of 5m bars
 def tok(x: Any) -> float:
     """Phoenix TokenAmount {value, decimals, ui} → float in human units.
 
-    Verified on mainnet (D-006): `value` is integer atoms and ui == value / 10**decimals.
+    Verified on mainnet (D-008): `value` is integer atoms and ui == value / 10**decimals.
     """
     if x is None:
         return 0.0
@@ -155,10 +155,10 @@ def snapshot_from_trader_view(
         size = tok(p.get("positionSize"))
         if size == 0:
             continue
-        # Verified on mainnet (D-006): a long has positionSize > 0 and virtualQuotePosition < 0.
+        # Verified on mainnet (D-008): a long has positionSize > 0 and virtualQuotePosition < 0.
         side = "long" if size > 0 else "short"
         value = abs(tok(p.get("positionValue")))
-        # Verified (D-006): positionValue = |size| × mark (BTC long: 57.8985 / 0.0011 = 52635,
+        # Verified (D-008): positionValue = |size| × mark (BTC long: 57.8985 / 0.0011 = 52635,
         # consistent with entry 86023 and uPnL −36.73).
         mark = value / abs(size) if size else 0.0
         liq = tok(p.get("liquidationPrice")) or None
@@ -170,7 +170,7 @@ def snapshot_from_trader_view(
             PositionSnapshot(
                 symbol=sym,
                 side=side,
-                # Lots = base × 10^baseLotsDecimals (market config, verified D-006).
+                # Lots = base × 10^baseLotsDecimals (market config, verified D-008).
                 size_lots=to_lots(abs(size), (lot_dec or {}).get(sym)),
                 notional_usd=round(value, 6),
                 entry_price=tok(p.get("entryPrice")),

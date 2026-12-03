@@ -1,4 +1,4 @@
-# risk/ data sources: spike S5 (GO, D-005 / D-006)
+# risk/ data sources: spike S5 (GO, D-005 / D-008)
 
 Status: **verified against mainnet on 2026-12-03.** Every route marked ✅ was called from the dev Mac
 and its response shape checked. The others are read from the Rise TS SDK source
@@ -36,7 +36,7 @@ uv run python -m ripcord_risk.data.liquidations summary   # counts per market
 uv run python -m ripcord_risk.at_risk build                # watchlist of real traders
 ```
 
-* Counts for the window: see the D-006 entry in `docs/DECISIONS.md` (filled in from `summary`).
+* Counts for the window: see the D-008 entry in `docs/DECISIONS.md` (filled in from `summary`).
 
 ## Known gaps (said out loud in the pitch)
 

@@ -19,7 +19,7 @@ _Last human sync: —_
 - **Done:**
   - M1: every §7.3 route works (df3030d).
   - S5 **GO** (D-005). Real liquidation events come from `/v1/trades/{sym}/fills` (`LiquidateViaMarketOrder`).
-  - Liquidatee resolution through Helius program logs → trader PDA → authority (D-006).
+  - Liquidatee resolution through Helius program logs → trader PDA → authority (D-008).
   - M2: live `/risk` works on a real account. 404 if the wallet has no Phoenix account. `sizeLots` is real lots (base × 10^`baseLotsDecimals`). `/markets/at-risk` scans a watchlist of recently liquidated real traders, with a background refresh.
   - M3: planner `/plan` (cancel-first, smallest 5% step to `targetScore` and P(liq 1h) ≤ 5%, L2-book slippage + taker fee, liquidation price after). Unit-tested with hand cases. The liq-price formula reproduces Phoenix's own value on a real account. Live `/plan` works.
   - Forward snapshot logger (`ripcord_risk/snapshot_logger.py`). 36 tests pass.
@@ -29,7 +29,7 @@ _Last human sync: —_
   - Then: `at_risk build`, start the snapshot logger, the 1m candle cache (`ripcord_risk/data/candles.py`) and the pre-replay checks (one-bar trigger→liq jumps, multi-market traders, episodes).
 - **Next:** M4 replay lab on the real events. "$ saved" will be the counterfactual on the real price path (rescued vs liquidated), per horizon 1h/4h/24h, with each component shown separately.
 - **Blocked:** none. Phoenix drops or rate-limits the dev network in bursts.
-- **Flag for Barış (pitch):** Phoenix charges **no liquidation fee** (on-chain `globalLiquidationFeeBps = 0`, no per-asset overrides; data check: the liquidatee paid only the 3.5 bps taker fee, D-006). So "$ saved" can't be "avoided penalty". It's the value of closing part of the position early and keeping the rest, can be negative, and depends on the horizon. Phrase the pitch line accordingly.
+- **Flag for Barış (pitch):** Phoenix charges **no liquidation fee** (on-chain `globalLiquidationFeeBps = 0`, no per-asset overrides; data check: the liquidatee paid only the 3.5 bps taker fee, D-008). So "$ saved" can't be "avoided penalty". It's the value of closing part of the position early and keeping the rest, can be negative, and depends on the horizon. Phrase the pitch line accordingly.
 - **Needs from others:**
   - B/D: `/risk` returns 404 when a wallet has no Phoenix account.
   - Position symbols are bare (`SOL`, not `SOL-PERP`; the `types.ts` comment says "SOL-PERP").

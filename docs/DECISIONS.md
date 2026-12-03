@@ -50,7 +50,7 @@ Evidence (run 2026-12-03, `risk/data/probe_report.json`, `uv run python -m ripco
 Not yet proven: who the liquidatee is, through Helius `getTransaction` plus the per-user liquidation history. Spike in progress; result goes in the next entry. If it fails, the replay uses real liquidation events and real mark-price paths, with the liquidation fill price as a stand-in for the liquidation price. The account state is then assumed and labelled as assumed, and pitch numbers say so.
 Impact: C (replay data path). The synthetic fallback is not needed for events.
 
-## D-006 · 2026-12-03 17:30 · Agent C · Liquidatee resolution, tier/margin ladder, no liquidation fee
+## D-008 · 2026-12-03 17:30 · Agent C · Liquidatee resolution, tier/margin ladder, no liquidation fee
 Context: Follow-up to D-005. To replay a liquidation we need to know who was liquidated, how Phoenix tiers work, and what a liquidation costs the trader.
 Decision / facts (all run against mainnet on 2026-12-03):
 - **Who was liquidated:** Helius `getTransaction(sig)` has a program log line `Position side for trader [32 bytes] on asset N: Long|Short`. The bytes are the liquidated **trader PDA**, and `GET /v1/view/trader/{pda}` returns its `authority`. Cross-checks: our PDA derivation from that authority gives the same PDA; `/v1/users/{authority}/liquidation-history` has the same `signature` with `side: LONG`, and the fill's `baseQty` is −6.54. On the first 55 SOL events: one target per tx, the log side matches the fill-sign side 55/55, and an authority was found 55/55. Pipeline: `risk/ripcord_risk/data/liquidations.py` (`scan`, `resolve`, `summary`).
