@@ -1,0 +1,21 @@
+{
+  "name": "@ripcord/rescuer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "spike:s4": "tsx spikes/s4-shadow-simulate.ts",
+    "spike:s3": "tsx spikes/s3-litesvm-fork.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ellipsis-labs/rise": "0.12.1",
+    "@ripcord/shared": "workspace:*",
+    "@solana/kit": "^8.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
