@@ -209,3 +209,16 @@ Evidence (fresh fork):
 - Reduce-only of 375 lots on the protected twin fills at −0.07% vs mark. EC $23.62 → $23.43, score 738 → 558. The local planner's slippage-free estimate (~554) is now close.
 - The mark stays at 5814 after the trade and 25 s later. Split screen: protected AtRisk 558 vs unprotected Cancellable 738.
 Supersedes the open item in D-008 amendment 2. The keeper/crash PerpAssetMap race (D-008) remains: pause the keeper around sends.
+
+## D-014 · 2026-12-03 · Agent B · M4 fork executor: Guard deploy without a keypair, on-chain policy wins
+Decision:
+- **Deploy.** `scripts/deploy-guard.mts` (and `fork.sh` when `GUARD_SO` is set) loads A's `ripcord_guard.so` into Surfpool as an executable account owned by BPF Loader 2 at the fixed ID `B2MAoFHC…vx8`, via `surfnet_setAccount`. No program keypair is needed. The `.so` path is read from env and never copied into git.
+- **Protection setup** (`scripts/protect.mts`, standing in for the web app on the fork): `initialize_config` (fork admin key), then `create_protection(policy)` and Phoenix `DelegateTrader(newPositionAuthority = Protection PDA)` in one tx, then `fund_escrow`. The fork demo uses the `conservative` preset (trigger 700), because −8% reaches ~740.
+- **Executor** (`rescuer/src/executor/`): it reads the Protection account and enforces the **on-chain** policy before sending (active, cooldown, trigger). It caps size at `max_step_bps`, sets the limit price to mark ∓ `max_slippage_bps`, and allows one in-flight rescue per trader. The `rescue` accounts follow the IDL order (D-010), with GTI then ATB accounts as writable remaining accounts. `RescueExecuted` is decoded into the shared `RescueEvent`. Guard error codes map to their IDL names.
+- **Keeper race (D-008).** The executor writes `rescuer/data/fork/keeper.pause` around each send and waits 1.5 s for a running tick to finish. The keeper skips ticks while the file exists; it ignores the file once it is older than 60 s.
+- The IDL is a copy in `rescuer/src/executor/` (`// INTEGRATION`: switch to `packages/shared/idl` after A's branch merges).
+Evidence (fork, A's build of 55aa93d):
+- `fork:guard`, then `fork:protect`: config, protection `4LEM96…` and a 5 USDC escrow are created. Create + delegate landed in one tx.
+- `fork --once --preset conservative` on a twin at Liquidatable 1335: local plan 20% (225 lots), limit 5635 vs mark 5691 (1% band). The Guard returns `NotImplemented` (6017) after its pause, active, cooldown and account-count checks.
+- 19/19 tests pass, including the IDL account order, the RescueParams byte layout, event decode and the Protection/policy round trip.
+Note for the demo: the score ladder is steep near liquidation (574 → 1335 for a −2% move at 1125 lots). Crash in ≤1% steps and keep `POLL_MS` short, so the rescuer acts between 700 and 1000.
