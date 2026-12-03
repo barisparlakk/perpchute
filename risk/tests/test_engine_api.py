@@ -141,3 +141,17 @@ def test_at_risk_live_ranks_real_snapshots_and_never_fixtures(client, monkeypatc
     monkeypatch.setenv("RIPCORD_WATCHLIST", str(tmp_path / "missing.json"))
     monkeypatch.setattr(at_risk, "_scanner", at_risk.AtRiskScanner(FakeClient()))
     assert client.get("/markets/at-risk").json() == []
+
+
+def test_tier_from_margins_matches_sdk_ladder():
+    t = engine.tier_from_margins
+    # IM 2, cancel 1.4, MM 1, backstop 0.4 (ratios seen on mainnet)
+    assert t(2.5, 2, 1.4, 1, 0.4) == "Safe"
+    assert t(1.5, 2, 1.4, 1, 0.4) == "AtRisk"
+    assert t(1.2, 2, 1.4, 1, 0.4) == "Cancellable"
+    assert t(0.9, 2, 1.4, 1, 0.4) == "Liquidatable"
+    assert t(0.3, 2, 1.4, 1, 0.4) == "BackstopLiquidatable"
+    assert t(-1, 2, 1.4, 1, 0.4) == "HighRisk"
+    tv = json.loads(MAINNET.read_text())
+    tv.pop("riskTier")
+    assert engine.map_tier(None, 79.0, tv) == "Safe"  # EC 9.15 ≥ IM 1.45

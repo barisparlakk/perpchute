@@ -103,9 +103,11 @@ def sigma_distance(d: float | None, sigma: float) -> float | None:
 
 
 def risk_score(maintenance_margin: float, effective_collateral: float) -> float:
-    """Phoenix-style score ≈ MM / effective collateral × 1000 (SPEC §4, exact formula [VERIFY]).
+    """Score = MM / effective collateral × 1000 (SPEC §4; our definition, not a Phoenix field).
 
-    ≥ 1000 means effective collateral no longer covers maintenance margin (liquidatable).
+    Phoenix tiers compare EC to margins (Rise SDK computeRiskTier), so ≥ 1000 is exactly the
+    Liquidatable boundary (EC < MM). Observed IM ≈ 2×MM and cancel ≈ 1.4×MM, so AtRisk starts
+    near 500 and Cancellable near 714.
     With non-positive collateral and open margin we return 9999 (underwater sentinel).
     """
     if maintenance_margin <= 0:
