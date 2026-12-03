@@ -35,9 +35,10 @@ pub struct CreateProtection<'info> {
     pub protection: Account<'info, Protection>,
     #[account(address = config.usdc_mint)]
     pub usdc_mint: Account<'info, Mint>,
-    /// Bounty budget: USDC ATA owned by the Protection PDA.
+    /// Bounty budget: USDC ATA owned by the Protection PDA. `init_if_needed`: ATA creation is
+    /// permissionless, so a pre-created (or leftover) ATA must not block `create_protection`.
     #[account(
-        init,
+        init_if_needed,
         payer = owner,
         associated_token::mint = usdc_mint,
         associated_token::authority = protection,
