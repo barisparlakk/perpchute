@@ -116,3 +116,26 @@ test("D-211: steps to try = plan cancels (or a probe cancel), minus the NothingT
   assert.deepEqual(kinds(stepsToTry(plan([cancel, reduce]), true, () => false)), ["CancelRiskIncreasing:BTC", "ReduceOnly:SOL"], "Risk API plan cancels win, no extra probe");
   assert.deepEqual(kinds(stepsToTry(plan([cancel]), true, () => true)), []);
 });
+
+test("D-211 am. 1: a cancel that does not land never blocks the reduce; only deterministic refusals are memoed", async () => {
+  const { runSteps, memoCancel } = await import("../src/executor/index");
+  const cancel = { kind: "CancelRiskIncreasing" as const, symbol: "SOL", sizeLots: "0", reduceFraction: 0, limitPrice: 0, expectedScoreAfter: 0, expectedSlippageBps: 0 };
+  const reduce = { ...cancel, kind: "ReduceOnly" as const, sizeLots: "300" };
+  const landed = { status: "rescued" as const, event: {} as any, signature: "sig" };
+  const fail = (guardError: string | null) => ({ status: "failed" as const, reason: "x", guardError });
+  const cases: [any, string[], boolean][] = [
+    [fail("NothingToCancel"), ["CancelRiskIncreasing", "ReduceOnly"], true],
+    [fail("UnsupportedKind"), ["CancelRiskIncreasing", "ReduceOnly"], true], // a Guard without D-111
+    [fail(null), ["CancelRiskIncreasing", "ReduceOnly"], false], // transport / unknown: try again next tick
+    [{ status: "skipped", reason: "no BTC position" }, ["CancelRiskIncreasing", "ReduceOnly"], false],
+    [landed, ["CancelRiskIncreasing"], false], // a landed cancel is the answer (cooldown runs)
+  ];
+  for (const [cancelOut, tried, memo] of cases) {
+    const seen: string[] = [];
+    const missed: boolean[] = [];
+    const out = await runSteps([cancel, reduce], async (s) => (seen.push(s.kind), s.kind === "ReduceOnly" ? landed : cancelOut), (_, o) => missed.push(memoCancel(o)));
+    assert.deepEqual(seen, tried);
+    assert.equal(out.status, "rescued");
+    assert.deepEqual(missed, cancelOut === landed ? [] : [memo]);
+  }
+});

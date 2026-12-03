@@ -416,3 +416,9 @@ Evidence (fresh fork, then reuse runs; conservative preset; 100 USDC, long 1500 
   - **Cancel.** At −5.5% the protected twin was Cancellable 710. The probe cancel **landed**: `RescueExecuted` with kind CancelRiskIncreasing, score 710 → 457, Cancellable → Safe, bounty 50,000 atoms, position untouched (1500 lots), 358,077 CU.
   - **Reduce after the cooldown.** At −7% the protected twin was back at Cancellable 708. The probe got `NothingToCancel` in simulation: nothing landed, and the log says "nothing to cancel; trying reduce-only". In the same call the reduce-only landed: 300 lots, 708 → 574, bounty 240,740 atoms, 277,050 CU.
   - **End state.** Protected AtRisk 574 with 1200 lots; unprotected Liquidatable 1214 with 1500 lots. Signatures are in `rescuer/data/demo-last.json`.
+- **D-211 amendment 1 (after review):**
+  - **Fall-through.** A cancel that does not land never blocks the reduce: any outcome other than `rescued` (refused, skipped, transport error) goes straight on to the reduce-only step (`runSteps`). Without this, a Guard without D-111 (main today, or a reused fork with an older `.so`) or a plan cancel on a market where the trader has no position would block every reduce.
+  - **Memo.** Only deterministic refusals are memoed for 30 s: `NothingToCancel` (6022) and `UnsupportedKind` (6019). A transport failure probes again next tick.
+  - **Wording.** "Never retried" means within the same call. The probe repeats after the 30 s memo, because new orders may have arrived.
+  - **Tests.** Unit test of the loop and memo: 35/35.
+  - **Not verified on chain:** the error an older `.so` really returns for kind 0. The fall-through doesn't depend on it.

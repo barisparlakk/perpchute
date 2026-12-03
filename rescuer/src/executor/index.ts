@@ -54,6 +54,29 @@ export function stepsToTry(plan: RescuePlan, probeCancel: boolean, memo: (symbol
   return [...cancels.filter((c) => !memo(c.symbol)), ...(reduce ? [reduce] : [])];
 }
 
+/** Deterministic cancel refusals: probing again within the memo window would only fail the same way. */
+export function memoCancel(out: ExecOutcome): boolean {
+  return out.status === "failed" && (out.guardError === "NothingToCancel" || out.guardError === "UnsupportedKind");
+}
+
+/**
+ * Try steps in order (D-211 am. 1). A cancel that did not land (refused, skipped, or failed for any reason) never
+ * blocks the reduce-only that follows: a Guard without D-111 (UnsupportedKind) or a cancel on a market without a
+ * position must still let the reduce through. The first non-cancel outcome, or a landed cancel, is the answer.
+ */
+export async function runSteps(steps: Step[], exec: (s: Step) => Promise<ExecOutcome>, onCancelMiss?: (s: Step, out: ExecOutcome) => void): Promise<ExecOutcome> {
+  let out: ExecOutcome = { status: "skipped", reason: "no step tried" };
+  for (const step of steps) {
+    out = await exec(step);
+    if (step.kind === "CancelRiskIncreasing" && out.status !== "rescued") {
+      onCancelMiss?.(step, out);
+      continue;
+    }
+    return out;
+  }
+  return out;
+}
+
 export class ForkExecutor {
   private inFlight = new Set<string>();
   private nothingToCancel = new Map<string, number>(); // `${trader}/${symbol}` → until (ms)
@@ -70,18 +93,10 @@ export class ForkExecutor {
       const now = Date.now();
       const steps = stepsToTry(plan, this.d.probeCancel ?? true, (sym) => (this.nothingToCancel.get(`${trader}/${sym}`) ?? 0) > now);
       if (!steps.length) return { status: "skipped", reason: "no step to try (nothing to cancel, no reduce step)" };
-      let out: ExecOutcome = { status: "skipped", reason: "no step tried" };
-      for (const step of steps) {
-        out = await this.rescueOnce(health, step, owner, trader);
-        // A cancel the Guard refuses with NothingToCancel changed nothing (no cooldown, no bounty): go on to the reduce.
-        if (step.kind === "CancelRiskIncreasing" && out.status === "failed" && out.guardError === "NothingToCancel") {
-          this.nothingToCancel.set(`${trader}/${step.symbol}`, now + NOTHING_TO_CANCEL_MEMO_MS);
-          this.d.log?.("nothing to cancel; trying reduce-only", { trader, symbol: step.symbol });
-          continue;
-        }
-        return out;
-      }
-      return out;
+      return await runSteps(steps, (step) => this.rescueOnce(health, step, owner, trader), (step, out) => {
+        if (memoCancel(out)) this.nothingToCancel.set(`${trader}/${step.symbol}`, now + NOTHING_TO_CANCEL_MEMO_MS);
+        this.d.log?.("cancel did not land; trying reduce-only", { trader, symbol: step.symbol, outcome: out.status, why: out.status === "rescued" ? "" : ("guardError" in out && out.guardError) || out.reason.slice(0, 120) });
+      });
     } finally {
       this.inFlight.delete(key);
     }
