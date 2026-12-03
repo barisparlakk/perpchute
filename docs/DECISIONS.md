@@ -486,7 +486,7 @@ Amendment (same day, after review):
 - **Refusals.** Rescues refused for the treasury reasons above leave the position, escrow, rescuer balance and counters untouched.
 - **Setter.** A stranger or a protection owner gets `NotAdmin`; 2001 gets `ProtocolFeeTooHigh`; 2000 and 0 succeed. Init at 2001 is refused.
 
-**CU.** ReduceOnly: 277,002 at fee 0, 281,148 at 10% (+4k for the ATA derivation and second transfer). 1.4M stays the guidance.
+**CU.** ReduceOnly: 277,002 at fee 0, 281,148 at 10% (+4k for the ATA derivation and second transfer). 1.4M stays the guidance. With a fee set, every rescue write-locks the single treasury account, which serialises rescues across traders within a slot; acceptable for the hackathon, and a per-trader fee vault would lift it.
 
 **Impact.**
 - **IDL (shared contract):** new `set_protocol_fee`, `ProtocolFeeChanged`, `RescueExecuted.protocol_fee`, and errors 6023–6024. Copied to `packages/shared/idl/`.
