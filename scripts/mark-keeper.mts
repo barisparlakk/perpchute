@@ -10,7 +10,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { forkClient, keepFresh, localRpc } from "../rescuer/src/fork/index";
+import { readyForkClient, keepFresh, localRpc } from "../rescuer/src/fork/index";
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== "--"), // pnpm forwards a literal "--"
@@ -21,7 +21,7 @@ const { values } = parseArgs({
   },
 });
 const rpc = localRpc(values.rpc!);
-const client = forkClient(values.rpc!);
+const client = await readyForkClient(values.rpc!, { log: (m) => console.error(m) }); // D-208
 const symbols = values.symbols!.split(",").map((s) => s.trim()).filter(Boolean);
 const ms = Number(values.interval) * 1000;
 const PAUSE = process.env.KEEPER_PAUSE_FILE ?? join(resolve(import.meta.dirname, ".."), "rescuer", "data", "fork", "keeper.pause");

@@ -57,12 +57,12 @@ echo "✓ fork up: http://127.0.0.1:$PORT (logs: rescuer/data/fork/surfpool.log)
 RPC_URL_FORK="http://127.0.0.1:$PORT" "$TSX" scripts/mark-keeper.mts --interval "${KEEPER_INTERVAL:-10}" --symbols "${KEEPER_SYMBOLS:-SOL}" \
   > rescuer/data/fork/keeper.log 2>&1 &
 KEEP_PID=$!
-for i in $(seq 1 45); do
+for i in $(seq 1 150); do  # a cold fork loads every Phoenix market from mainnet first (D-208)
   grep -q refreshed rescuer/data/fork/keeper.log 2>/dev/null && break
   kill -0 "$KEEP_PID" 2>/dev/null || { echo "mark keeper died, see rescuer/data/fork/keeper.log" >&2; head -8 rescuer/data/fork/keeper.log >&2; exit 1; }
   sleep 1
 done
-grep -q refreshed rescuer/data/fork/keeper.log || { echo "mark keeper did not refresh within 45 s" >&2; exit 1; }
+grep -q refreshed rescuer/data/fork/keeper.log || { echo "mark keeper did not refresh within 150 s" >&2; exit 1; }
 echo "✓ mark keeper running (logs: rescuer/data/fork/keeper.log)"
 
 # Guard (Agent A): GUARD_SO = path to A's latest build (it changes with every rebuild, never copied into git).

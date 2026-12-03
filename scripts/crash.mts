@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { HawkeyeHealthSource, forkClient, localRpc, movePrice, readMark, setMarks } from "../rescuer/src/fork/index";
+import { HawkeyeHealthSource, readyForkClient, localRpc, movePrice, readMark, setMarks } from "../rescuer/src/fork/index";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const { values } = parseArgs({
@@ -31,7 +31,7 @@ const steps = Math.max(1, Number(values.steps));
 const intervalMs = Number(values.interval) * 1000;
 
 const rpc = localRpc(values.rpc!);
-const client = forkClient(values.rpc!);
+const client = await readyForkClient(values.rpc!, { log: (m) => console.error(m) }); // D-208
 const health = new HawkeyeHealthSource(client, [market]);
 const twinsPath = join(ROOT, "rescuer", "data", "fork-twins.json");
 const twins: { label: string; authority: string; pdaIndex: number; subaccountIndex: number }[] = existsSync(twinsPath) ? JSON.parse(await readFile(twinsPath, "utf8")) : [];

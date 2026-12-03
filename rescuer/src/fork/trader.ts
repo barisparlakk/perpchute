@@ -57,7 +57,14 @@ export async function send(rpc: Rpc, ixs: Instruction[], w: ForkWallet, label: s
     )
   );
   const wire = getBase64EncodedWireTransaction(await signTransaction([w.keyPair], compileTransaction(msg)));
-  const sim = await rpc<any>("simulateTransaction", [wire, { encoding: "base64", commitment: "confirmed" }]);
+  // Surfpool loads accounts from mainnet lazily; a rate-limited fetch can fail a simulation once ("Internal error", or a
+  // half-loaded account such as Ember's "Input mint mismatch"). Retry once before treating the failure as real (D-208).
+  const simulate = () => rpc<any>("simulateTransaction", [wire, { encoding: "base64", commitment: "confirmed" }]);
+  let sim = await simulate().catch(() => null);
+  if (!sim || sim.value.err) {
+    await new Promise((r) => setTimeout(r, 1500));
+    sim = await simulate();
+  }
   if (sim.value.err) {
     const logs: string[] = sim.value.logs ?? [];
     if (process.env.FORK_SEND_LOGS) console.error(`--- ${label} simulation logs ---\n${logs.join("\n")}\n---`); // debug aid, fork only
@@ -106,6 +113,7 @@ export async function seedTrader(rpc: Rpc, client: PhoenixClient, w: ForkWallet,
   }
   const { before } = await activateTrader(rpc, trader);
   if (before !== 0x3e) log(`activated trader (flags 0x${before.toString(16)} → 0x3e, fork cheat)`);
+  // Needs a client from readyForkClient(): it corrects Rise's RPC-snapshot usdcMint (D-208), else Ember fails 6010.
   const dep: any = await client.ixs.buildDepositIxs({ authority: w.address as any, amount: o.usdc * 1_000_000n });
   await send(rpc, Array.isArray(dep) ? dep : dep.instructions ?? Object.values(dep), w, "Deposit");
   log(`deposited ${o.usdc} USDC`);

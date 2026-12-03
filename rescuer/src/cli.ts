@@ -22,7 +22,7 @@ import { runLoop, tick, type WatcherDeps } from "./watcher";
 import { ShadowRescuer, TopNRegistry } from "./shadow";
 import { ForkExecutor } from "./executor";
 import { TelegramNotifier } from "./notifier/telegram";
-import { USDC_MINT, loadOrCreateWallet, localRpc } from "./fork/index";
+import { USDC_MINT, loadOrCreateWallet, localRpc, readyForkClient } from "./fork/index";
 
 // Load the repo-root .env if present (values never logged).
 for (const p of [resolve(process.cwd(), ".env"), resolve(process.cwd(), "../.env")]) {
@@ -92,7 +92,8 @@ async function main() {
   }
   log.info({ rpc: redactUrl(cfg.rpcUrl), riskApi: cfg.riskApiUrl ?? "local fallback", preset: cfg.preset }, "starting rescuer");
 
-  const client = createPhoenixClient({ rpcUrl: cfg.rpcUrl, ws: false });
+  // Fork: Surfpool can fail the first snapshot load, which would leave the client rejected for good (D-208).
+  const client = cfg.mode === "fork" ? await readyForkClient(cfg.rpcUrl, { log: (m) => log.warn(m) }) : createPhoenixClient({ rpcUrl: cfg.rpcUrl, ws: false });
   const source: HealthSource = cfg.mode === "fork" ? new HawkeyeHealthSource(client, cfg.forkSymbols) : new RestHealthSource(client);
   const registry = buildRegistry(cfg, source);
   const preset = PRESETS[cfg.preset];

@@ -8,7 +8,7 @@
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { HawkeyeHealthSource, Side, forkClient, isLocal, loadOrCreateWallet, localRpc, marketOrder } from "../rescuer/src/fork/index";
+import { HawkeyeHealthSource, Side, readyForkClient, isLocal, loadOrCreateWallet, localRpc, marketOrder } from "../rescuer/src/fork/index";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const { values } = parseArgs({
@@ -23,7 +23,7 @@ const { values } = parseArgs({
 if (!isLocal(values.rpc!)) throw new Error("reduce.mts runs on a local fork only");
 
 const rpc = localRpc(values.rpc!);
-const client = forkClient(values.rpc!);
+const client = await readyForkClient(values.rpc!, { log: (m) => console.error(m) }); // D-208
 const health = new HawkeyeHealthSource(client, [values.symbol!]);
 const w = await loadOrCreateWallet(join(ROOT, ".keys", `fork-${values.twin}.json`));
 const ref = { authority: w.address, pdaIndex: 0, subaccountIndex: 0 };
