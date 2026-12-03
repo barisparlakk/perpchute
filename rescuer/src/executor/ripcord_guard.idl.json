@@ -542,6 +542,90 @@
           "signer": true
         },
         {
+          "name": "program_data",
+          "docs": [
+            "upgrade authority must be `admin`. Parsed by hand in `upgrade_authority` (no bincode)."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  148,
+                  237,
+                  65,
+                  81,
+                  11,
+                  211,
+                  237,
+                  40,
+                  116,
+                  150,
+                  238,
+                  88,
+                  243,
+                  233,
+                  4,
+                  17,
+                  0,
+                  42,
+                  34,
+                  80,
+                  113,
+                  255,
+                  57,
+                  5,
+                  159,
+                  13,
+                  206,
+                  83,
+                  169,
+                  30,
+                  136,
+                  1
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                2,
+                168,
+                246,
+                145,
+                78,
+                136,
+                161,
+                176,
+                226,
+                16,
+                21,
+                62,
+                247,
+                99,
+                174,
+                43,
+                0,
+                194,
+                185,
+                61,
+                22,
+                193,
+                36,
+                210,
+                192,
+                83,
+                122,
+                16,
+                4,
+                128,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
           "name": "config",
           "writable": true,
           "pda": {
@@ -621,7 +705,7 @@
         {
           "name": "protection",
           "docs": [
-            "Phoenix position authority and CPI signer. Writable: Phoenix marks it writable (D-005)."
+            "Phoenix position authority and CPI signer. Writable: Phoenix marks it writable (D-101)."
           ],
           "writable": true,
           "pda": {
@@ -859,6 +943,53 @@
       "args": [
         {
           "name": "active",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "set_paused",
+      "discriminator": [
+        91,
+        60,
+        125,
+        192,
+        176,
+        225,
+        166,
+        218
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "paused",
           "type": "bool"
         }
       ]
@@ -1118,6 +1249,19 @@
   ],
   "events": [
     {
+      "name": "GuardPausedChanged",
+      "discriminator": [
+        139,
+        11,
+        231,
+        192,
+        137,
+        135,
+        197,
+        174
+      ]
+    },
+    {
       "name": "ProtectionCreated",
       "discriminator": [
         198,
@@ -1244,6 +1388,16 @@
       "code": 6019,
       "name": "UnsupportedKind",
       "msg": "Rescue kind or policy mode not supported yet"
+    },
+    {
+      "code": 6020,
+      "name": "NotUpgradeAuthority",
+      "msg": "Signer is not the program's upgrade authority"
+    },
+    {
+      "code": 6021,
+      "name": "NotAdmin",
+      "msg": "Signer is not the Guard admin"
     }
   ],
   "types": [
@@ -1287,6 +1441,25 @@
           {
             "name": "bump",
             "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GuardPausedChanged",
+      "docs": [
+        "Admin flipped the global kill switch (D-110)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "paused",
+            "type": "bool"
+          },
+          {
+            "name": "slot",
+            "type": "u64"
           }
         ]
       }
@@ -1588,7 +1761,7 @@
           {
             "name": "pre_score",
             "docs": [
-              "maintenance_margin × 1000 / effective_collateral (D-009)."
+              "maintenance_margin × 1000 / effective_collateral (D-104)."
             ],
             "type": "u32"
           },

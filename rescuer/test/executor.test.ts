@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { AccountRole, address, getAddressDecoder, getAddressEncoder } from "@solana/kit";
 import { PRESETS } from "@ripcord/shared";
 import idl from "../src/executor/ripcord_guard.idl.json";
-import { GUARD_WINDOW_SLOTS, decodeProtection, encodePolicy, fitWindow, guardErrorName, parseRescueExecuted, protectionPda, rescueIx, windowUsedBps } from "../src/executor/guard";
+import { GUARD_WINDOW_SLOTS, configPda, guardProgramDataPda, initializeConfigIx, decodeProtection, encodePolicy, fitWindow, guardErrorName, parseRescueExecuted, protectionPda, rescueIx, windowUsedBps } from "../src/executor/guard";
 
 /** Deterministic test keys: 32 bytes of n. */
 const A = (n: number) => address(getAddressDecoder().decode(new Uint8Array(32).fill(n)));
@@ -79,4 +79,14 @@ test("window cap: steps are fitted into max_total_bps like rules::apply_window (
   assert.ok((s * 10_000n + 1001n - 1n) / 1001n <= 1500n);
   assert.equal(windowUsedBps(1000n, { windowStartSlot: 900n, windowReducedBps: 6000 }), 6000);
   assert.equal(windowUsedBps(900n + GUARD_WINDOW_SLOTS, { windowStartSlot: 900n, windowReducedBps: 6000 }), 0);
+});
+
+test("initialize_config accounts follow the IDL (D-110: program_data 2nd, upgrade-authority admin)", async () => {
+  const def = (idl as any).instructions.find((i: any) => i.name === "initialize_config");
+  assert.deepEqual(def.accounts.map((a: any) => a.name), ["admin", "program_data", "config", "usdc_mint", "system_program"]);
+  const admin = address("Ckb3wJ6V9YjHgsVHyJw1zjL8QFmN3PUmkYF9wNj5Fm9E");
+  const ixn: any = await initializeConfigIx(admin, address("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"), 5);
+  assert.equal(ixn.accounts.length, def.accounts.length);
+  assert.equal(ixn.accounts[1].address, await guardProgramDataPda());
+  assert.equal(ixn.accounts[2].address, await configPda());
 });

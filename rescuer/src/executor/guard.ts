@@ -114,7 +114,8 @@ const ix = (accounts: ReturnType<typeof meta>[], data: Buffer): Instruction => (
 
 export async function initializeConfigIx(admin: Address, usdcMint: Address, minCooldownSlots: number, protocolFeeBps = 0) {
   return ix(
-    [meta(admin, AccountRole.WRITABLE_SIGNER), meta(await configPda(), AccountRole.WRITABLE), meta(usdcMint, AccountRole.READONLY), meta(SYSTEM_PROGRAM, AccountRole.READONLY)],
+    // D-110 (A 4fb2c4d): program_data is 2nd; `admin` must be the Guard's upgrade authority (deploy-guard sets the fork admin).
+    [meta(admin, AccountRole.WRITABLE_SIGNER), meta(await guardProgramDataPda(), AccountRole.READONLY), meta(await configPda(), AccountRole.WRITABLE), meta(usdcMint, AccountRole.READONLY), meta(SYSTEM_PROGRAM, AccountRole.READONLY)],
     new W().bytes(disc("instructions", "initialize_config")).u32(minCooldownSlots).u16(protocolFeeBps).done()
   );
 }
