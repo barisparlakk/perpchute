@@ -3,7 +3,7 @@
 **S1 GO · S2 GO (Plan A, Hawkeye CPI).** Throwaway code; the Guard is built separately (M1/M2).
 
 Run (WSL Ubuntu-24.04, Solana CLI 3.1.10, platform-tools v1.52), from Windows:
-`wsl -d Ubuntu-24.04 -u root -- bash -lc '. ~/.cargo/env; export PATH=$HOME/.local/share/solana/install/active_release/bin:$PATH; mkdir -p ~/ripcord-spike/src; cp /mnt/c/Users/ASUS/ripcord-a/programs/spikes/s1-s2/* ~/ripcord-spike/src/; sed -i "s/$//" ~/ripcord-spike/src/*; bash ~/ripcord-spike/src/run.sh'`
+`wsl -d Ubuntu-24.04 -u root -- bash -lc '. ~/.cargo/env; export PATH=$HOME/.local/share/solana/install/active_release/bin:$PATH; mkdir -p ~/ripcord-spike/src; cp /mnt/c/Users/ASUS/ripcord-a/programs/spikes/s1-s2/* ~/ripcord-spike/src/; sed -i "s/\r$//" ~/ripcord-spike/src/*; bash ~/ripcord-spike/src/run.sh'`
 It applies `rescue_spike.rs` + `rescue_spike_test.rs` to Phoenix's `rise-public/programs/example-program`
 (commit 84e95e5 = phoenix-rise 0.15.0) and runs the LiteSVM test with `PHOENIX_MAINNET_BPF_PROGRAMS=1`, which
 loads the **real deployed mainnet** Phoenix Eternal, Ember and Hawkeye programs (read-only fetch from public RPC,
