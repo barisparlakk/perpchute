@@ -90,3 +90,29 @@ test("initialize_config accounts follow the IDL (D-110: program_data 2nd, upgrad
   assert.equal(ixn.accounts[1].address, await guardProgramDataPda());
   assert.equal(ixn.accounts[2].address, await configPda());
 });
+
+test("D-211: cancel kind encodes as 0 with size 0 / price 0; NothingToCancel (6022) is in the IDL error map", async () => {
+  const [rescuer, owner, trader, mint, pam, ob, sp, gti, atb] = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(A);
+  const m = { perpAssetMap: pam, orderbook: ob, splineCollection: sp, globalTraderIndex: [gti], activeTraderBuffer: [atb] };
+  const { ix } = await rescueIx(rescuer, owner, trader, mint, m, { kind: "CancelRiskIncreasing", symbol: "SOL", sizeLots: 0n, limitPriceTicks: 0n });
+  const red = await rescueIx(rescuer, owner, trader, mint, m, { kind: "ReduceOnly", symbol: "SOL", sizeLots: 0n, limitPriceTicks: 0n });
+  const d = Buffer.from(ix.data!);
+  assert.equal(d[8], 0, "CancelRiskIncreasing = enum 0");
+  assert.equal(Buffer.from(red.ix.data!)[8], 1);
+  assert.deepEqual(ix.accounts, red.ix.accounts, "same accounts as ReduceOnly");
+  assert.ok(d.subarray(8 + 1 + 16, 8 + 1 + 16 + 16).equals(Buffer.alloc(16)), "size and limit price are 0");
+  assert.equal(guardErrorName('rescue failed: {"InstructionError":[1,{"Custom":6022}]}'), "NothingToCancel");
+});
+
+test("D-211: steps to try = plan cancels (or a probe cancel), minus the NothingToCancel memo, then the reduce", async () => {
+  const { stepsToTry } = await import("../src/executor/index");
+  const reduce = { kind: "ReduceOnly" as const, symbol: "SOL", sizeLots: "225", reduceFraction: 0.25, limitPrice: 0, expectedScoreAfter: 600, expectedSlippageBps: 0 };
+  const cancel = { ...reduce, kind: "CancelRiskIncreasing" as const, sizeLots: "0", reduceFraction: 0, symbol: "BTC" };
+  const plan = (steps: any[]) => ({ trader: { authority: "x", pdaIndex: 0, subaccountIndex: 0 }, ts: 0, needed: true, preScore: 850, steps, expectedScoreAfter: 600, pLiqAfter: { h1h: 0 }, reason: "" });
+  const kinds = (xs: any[]) => xs.map((s) => `${s.kind}:${s.symbol}`);
+  assert.deepEqual(kinds(stepsToTry(plan([reduce]), true, () => false)), ["CancelRiskIncreasing:SOL", "ReduceOnly:SOL"]);
+  assert.deepEqual(kinds(stepsToTry(plan([reduce]), false, () => false)), ["ReduceOnly:SOL"]);
+  assert.deepEqual(kinds(stepsToTry(plan([reduce]), true, (s) => s === "SOL")), ["ReduceOnly:SOL"]);
+  assert.deepEqual(kinds(stepsToTry(plan([cancel, reduce]), true, () => false)), ["CancelRiskIncreasing:BTC", "ReduceOnly:SOL"], "Risk API plan cancels win, no extra probe");
+  assert.deepEqual(kinds(stepsToTry(plan([cancel]), true, () => true)), []);
+});

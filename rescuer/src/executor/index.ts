@@ -13,7 +13,7 @@ import type { TraderHealth } from "../phoenix/health";
 import { fromWireSymbol, toWireSymbol } from "../phoenix/symbols";
 import { findMarket, readMark, type Rpc } from "../fork/cheats";
 import { ORDER_CU, send, traderAccountOf, type ForkWallet } from "../fork/trader";
-import { decodeProtection, fitWindow, guardErrorName, windowUsedBps, parseRescueExecuted, protectionPda, rescueIx, type PhoenixMarketAccounts, type ProtectionAccount } from "./guard";
+import { decodeProtection, fitWindow, guardErrorName, windowUsedBps, parseRescueExecuted, protectionPda, rescueIx, type PhoenixMarketAccounts, type ProtectionAccount, type RescueParams } from "./guard";
 
 export type ExecOutcome =
   | { status: "rescued"; event: RescueEvent; signature: string }
@@ -27,30 +27,67 @@ export interface ExecutorDeps {
   usdcMint: Address;
   /** While this file exists the fork mark keeper skips its ticks (D-203 PerpAssetMap race). */
   keeperPauseFile?: string;
+  /**
+   * D-211: when the plan has no CancelRiskIncreasing step (the local planner can't see resting orders on the fork),
+   * try a cancel first anyway. The Guard is the judge: it fails NothingToCancel (6022) in simulation when no
+   * same-side order adds margin, and we fall through to the reduce step. Default true.
+   */
+  probeCancel?: boolean;
   log?: (msg: string, extra?: Record<string, unknown>) => void;
+}
+
+/** After a NothingToCancel, don't probe the same trader/market again for this long (nothing to cancel is sticky). */
+export const NOTHING_TO_CANCEL_MEMO_MS = 30_000;
+
+type Step = RescuePlan["steps"][number];
+
+/**
+ * Steps to try, in order (D-211): the plan's cancels first, then its reduce. With probeCancel and no cancel in the
+ * plan, a cancel on the reduce step's market goes first. Cancels in the NothingToCancel memo are dropped.
+ */
+export function stepsToTry(plan: RescuePlan, probeCancel: boolean, memo: (symbol: string) => boolean): Step[] {
+  const cancels = plan.steps.filter((s) => s.kind === "CancelRiskIncreasing");
+  const reduce = plan.steps.find((s) => s.kind === "ReduceOnly");
+  if (!cancels.length && probeCancel && reduce) {
+    cancels.push({ kind: "CancelRiskIncreasing", symbol: reduce.symbol, sizeLots: "0", reduceFraction: 0, limitPrice: 0, expectedScoreAfter: plan.preScore, expectedSlippageBps: 0 });
+  }
+  return [...cancels.filter((c) => !memo(c.symbol)), ...(reduce ? [reduce] : [])];
 }
 
 export class ForkExecutor {
   private inFlight = new Set<string>();
+  private nothingToCancel = new Map<string, number>(); // `${trader}/${symbol}` → until (ms)
   constructor(private d: ExecutorDeps) {}
 
   async rescue(health: TraderHealth, plan: RescuePlan): Promise<ExecOutcome> {
-    const step = plan.steps[0];
-    if (!plan.needed || !step) return { status: "skipped", reason: "plan not needed" };
-    if (step.kind !== "ReduceOnly") return { status: "skipped", reason: `${step.kind} not supported yet` }; // INTEGRATION: CancelRiskIncreasing
+    if (!plan.needed || !plan.steps.length) return { status: "skipped", reason: "plan not needed" };
     const owner = health.trader.authority as Address;
     const trader = (await traderAccountOf(this.d.client, owner, health.trader.subaccountIndex)) as Address;
     const key = `${trader}`;
     if (this.inFlight.has(key)) return { status: "skipped", reason: "rescue already in flight" };
     this.inFlight.add(key);
     try {
-      return await this.rescueOnce(health, step, owner, trader);
+      const now = Date.now();
+      const steps = stepsToTry(plan, this.d.probeCancel ?? true, (sym) => (this.nothingToCancel.get(`${trader}/${sym}`) ?? 0) > now);
+      if (!steps.length) return { status: "skipped", reason: "no step to try (nothing to cancel, no reduce step)" };
+      let out: ExecOutcome = { status: "skipped", reason: "no step tried" };
+      for (const step of steps) {
+        out = await this.rescueOnce(health, step, owner, trader);
+        // A cancel the Guard refuses with NothingToCancel changed nothing (no cooldown, no bounty): go on to the reduce.
+        if (step.kind === "CancelRiskIncreasing" && out.status === "failed" && out.guardError === "NothingToCancel") {
+          this.nothingToCancel.set(`${trader}/${step.symbol}`, now + NOTHING_TO_CANCEL_MEMO_MS);
+          this.d.log?.("nothing to cancel; trying reduce-only", { trader, symbol: step.symbol });
+          continue;
+        }
+        return out;
+      }
+      return out;
     } finally {
       this.inFlight.delete(key);
     }
   }
 
-  private async rescueOnce(health: TraderHealth, step: RescuePlan["steps"][number], owner: Address, trader: Address): Promise<ExecOutcome> {
+  private async rescueOnce(health: TraderHealth, step: Step, owner: Address, trader: Address): Promise<ExecOutcome> {
     const { rpc, client } = this.d;
     const prot = await this.protection(owner, trader);
     if (!prot) return { status: "skipped", reason: "trader has no Guard protection" };
@@ -65,6 +102,9 @@ export class ForkExecutor {
     const symbol = fromWireSymbol(step.symbol);
     const pos = health.positions.find((x) => x.symbol === symbol);
     if (!pos || pos.baseLots === 0n) return { status: "skipped", reason: `no ${symbol} position` };
+    // D-111/D-211: a cancel carries no size and no price, uses no window budget; the Guard cancels the position's side.
+    if (step.kind === "CancelRiskIncreasing") return this.send(health, owner, trader, symbol, { kind: "CancelRiskIncreasing", symbol, sizeLots: 0n, limitPriceTicks: 0n });
+    if (step.kind !== "ReduceOnly") return { status: "skipped", reason: `${step.kind} not supported` };
     const abs = pos.baseLots < 0n ? -pos.baseLots : pos.baseLots;
     const cap = (abs * BigInt(p.maxStepBps)) / 10_000n; // on-chain policy wins over the planner's preset
     let size = BigInt(step.sizeLots) < cap ? BigInt(step.sizeLots) : cap;
@@ -80,9 +120,16 @@ export class ForkExecutor {
     const band = (mark * BigInt(p.maxSlippageBps)) / 10_000n;
     const limit = pos.baseLots > 0n ? mark - band : mark + band;
 
-    const market = await this.market(symbol);
-    const { ix, protection } = await rescueIx(this.d.rescuer.address, owner, trader, this.d.usdcMint, market, { kind: "ReduceOnly", symbol, sizeLots: size, limitPriceTicks: limit });
     this.d.log?.("sending rescue", { trader, symbol, size: size.toString(), mark: mark.toString(), limit: limit.toString() });
+    return this.send(health, owner, trader, symbol, { kind: "ReduceOnly", symbol, sizeLots: size, limitPriceTicks: limit });
+  }
+
+  /** One Guard `rescue` tx, 1.4M CU for every kind (D-111: Hawkeye views cost ~80k each with resting orders). */
+  private async send(health: TraderHealth, owner: Address, trader: Address, symbol: string, params: RescueParams): Promise<ExecOutcome> {
+    const { rpc } = this.d;
+    const market = await this.market(symbol);
+    const { ix, protection } = await rescueIx(this.d.rescuer.address, owner, trader, this.d.usdcMint, market, params);
+    if (params.kind === "CancelRiskIncreasing") this.d.log?.("sending rescue", { trader, symbol, kind: params.kind });
 
     let signature: string;
     await this.pauseKeeper(true);

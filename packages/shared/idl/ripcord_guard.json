@@ -1398,6 +1398,11 @@
       "code": 6021,
       "name": "NotAdmin",
       "msg": "Signer is not the Guard admin"
+    },
+    {
+      "code": 6022,
+      "name": "NothingToCancel",
+      "msg": "No risk-increasing order was cancelled: maintenance margin did not drop"
     }
   ],
   "types": [

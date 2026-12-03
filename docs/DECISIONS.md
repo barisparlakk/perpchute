@@ -398,3 +398,21 @@ Evidence (fresh fork, then reuse runs; conservative preset; 100 USDC, long 1500 
   - **API path re-run.** Notional is now computed from `sizeLots` / 10^decimals × `limitPrice`, so bounties are non-zero (400,000 atoms on the mock).
   - **Sample re-run:** 3 accepted, 1 clamped (SOL 1250 → 937 lots, post 653 approx).
   - **Not run yet:** C's real file, and the real Risk API (`uv` first install timed out here; not retried).
+
+## D-211 · 2026-12-03 · Agent B · Rescuer sends CancelRiskIncreasing first (A's D-111), 1.4M CU for every rescue
+**Pending A's PR #8.** The Guard side (kind 0, error 6022) is on `agent/a-guard`, not yet on main.
+- **Shared IDL:** `packages/shared/idl/ripcord_guard.json` is taken from `origin/agent/a-guard` (7259175). Its only change is the new error 6022 `NothingToCancel`; no account or type changes. It is the same file A's PR #8 brings, so the merge has no conflict.
+- **CU:** every `rescue` tx already carried `SetComputeUnitLimit(1_400_000)` (`ORDER_CU`, since D-205), for both kinds. D-111 measured 572k for a ReduceOnly with one resting order and 497k for a cancel.
+- **Executor:**
+  - **Encoding.** `kind: CancelRiskIncreasing` is enum 0, with `size_lots = 0`, `limit_price = 0` and the same accounts as ReduceOnly. No window fit, no price band.
+  - **Step order (`stepsToTry`):** the plan's cancel steps first (C's `/plan` emits them when it sees same-side orders), then its reduce-only step.
+  - **Probe when the plan has no cancel.** The local planner and the fork's Hawkeye health can't see resting orders. Rise 0.12.1 has no per-trader orderbook read; `HawkeyeAssetReturn` has no order fields. So the executor sends a **cancel first anyway** (`probeCancel`, default on). The Guard is the judge: `NothingToCancel` (6022) fails in simulation, so nothing lands, no cooldown starts and no bounty is paid. The executor then goes straight on to the reduce-only step in the same call.
+  - **Memo.** A trader+market that answered `NothingToCancel` is not probed again for 30 s, so there are no repeat simulations each tick. Per D-111, a cancel is never retried.
+- **After a landed cancel:** the cooldown is running, so the next tick skips. After the cooldown, a still-at-risk trader is probed again: `NothingToCancel`, then reduce-only.
+- **Display:** Telegram and the demo print "cancelled risk-increasing SOL orders (position untouched)" for kind 0. The rescuer's `RESCUED` log carries `kind`.
+- **Demo:** `seed-position --order-lots N [--order-offset 3]` rests a same-side order (a long gets a bid 3% under the mark) on **both** twins, so the twins stay identical. `pnpm demo` seeds 500 lots by default (`--order-lots 0` = none).
+- **Tests:** 34/34. New tests cover: cancel encodes as 0 with size/price 0 and the same accounts; 6022 maps to `NothingToCancel`; step order, probe and memo; the Telegram cancel text.
+- **Evidence:** `pnpm demo -- --fresh` (conservative, trigger 700) on a fresh fork, with A's `.so` checked before deploy (sha256 `0b29f803…1abe`, 387,528 bytes). Both twins: 100 USDC, long 1500 lots SOL, plus a resting bid of 500 lots 3% under the mark.
+  - **Cancel.** At −5.5% the protected twin was Cancellable 710. The probe cancel **landed**: `RescueExecuted` with kind CancelRiskIncreasing, score 710 → 457, Cancellable → Safe, bounty 50,000 atoms, position untouched (1500 lots), 358,077 CU.
+  - **Reduce after the cooldown.** At −7% the protected twin was back at Cancellable 708. The probe got `NothingToCancel` in simulation: nothing landed, and the log says "nothing to cancel; trying reduce-only". In the same call the reduce-only landed: 300 lots, 708 → 574, bounty 240,740 atoms, 277,050 CU.
+  - **End state.** Protected AtRisk 574 with 1200 lots; unprotected Liquidatable 1214 with 1500 lots. Signatures are in `rescuer/data/demo-last.json`.

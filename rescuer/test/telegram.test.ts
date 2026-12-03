@@ -62,6 +62,9 @@ test("telegram: rescue receipt has before/after + bounty; shadow is labelled and
   assert.deepEqual(api.sent.map((s) => s.body.chat_id).sort(), ["-100", "42"]);
   assert.match(api.sent[0].body.text, /🪂 Ripcord pulled: closed 225 lots SOL\nscore 870 → 540 \(Cancellable → AtRisk\)\nbounty \$0\.21/);
   api.sent.length = 0;
+  await n.rescued({ ...event("fork"), kind: "CancelRiskIncreasing", sizeLots: "0" });
+  assert.match(api.sent.at(-1)!.body.text, /cancelled risk-increasing SOL orders \(position untouched\)/);
+  api.sent.length = 0;
   await n.rescued(event("shadow"));
   assert.deepEqual(api.sent.map((s) => s.body.chat_id), ["42"]);
   assert.match(api.sent[0].body.text, /shadow simulation, nothing sent/);

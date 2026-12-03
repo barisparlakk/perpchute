@@ -157,7 +157,7 @@ async function main() {
         if (out.status === "rescued") {
           await store.append(out.event);
           await tg?.rescued(out.event);
-          log.warn({ trader: h.trader, symbol: out.event.symbol, sizeLots: out.event.sizeLots, score: `${out.event.preScore} → ${out.event.postScore}`, tier: `${out.event.preTier} → ${out.event.postTier}`, bountyAtoms: out.event.bountyUsdcAtoms, sig: out.signature }, "RESCUED");
+          log.warn({ trader: h.trader, kind: out.event.kind, symbol: out.event.symbol, sizeLots: out.event.sizeLots, score: `${out.event.preScore} → ${out.event.postScore}`, tier: `${out.event.preTier} → ${out.event.postTier}`, bountyAtoms: out.event.bountyUsdcAtoms, sig: out.signature }, "RESCUED");
         } else if (out.status === "failed") log.error({ trader: h.trader, guardError: out.guardError, err: out.reason.slice(0, 400) }, "rescue failed");
         else log.info({ trader: h.trader, reason: out.reason }, "rescue skipped");
       }

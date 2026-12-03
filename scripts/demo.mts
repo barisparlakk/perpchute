@@ -37,6 +37,7 @@ const { values } = parseArgs({
     interval: { type: "string", default: "5" },
     preset: { type: "string", default: "conservative" },
     lots: { type: "string", default: "1500" },
+    "order-lots": { type: "string", default: "500" }, // D-211: resting same-side order per twin (0 = none) → the Guard cancels it first
     usdc: { type: "string", default: "100" },
     symbol: { type: "string", default: "SOL" },
     settle: { type: "string", default: "15" }, // seconds to keep the rescuer running after the last step
@@ -140,7 +141,7 @@ if (!prog?.value?.executable) throw new Error(`Guard ${GUARD_PROGRAM_ID} not dep
 // ------------------------------------------------------------------------------------------------ 2–3. seed + protect
 const tag = `demo${Date.now().toString(36)}`; // new twins per run: earlier runs' positions never stack
 say(`seeding two identical traders (run ${tag}): ${values.usdc} USDC, long ${values.lots} lots ${symbol}`);
-await run("seed-position.mts", ["--usdc", values.usdc!, "--lots", values.lots!, "--symbol", symbol, "--tag", tag]);
+await run("seed-position.mts", ["--usdc", values.usdc!, "--lots", values.lots!, "--symbol", symbol, "--tag", tag, "--order-lots", values["order-lots"]!]);
 say(`protecting the left twin with the Guard (preset ${values.preset})`);
 await run("protect.mts", ["--preset", values.preset!, "--tag", tag]);
 
@@ -170,7 +171,7 @@ createInterface({ input: rescuer.stdout! }).on("line", (l) => {
   }
   if (j.msg === "RESCUED") {
     rescues.push(j);
-    console.log(`  ${c.grn}${c.b}🪂 RIPCORD PULLED${c.r}${c.grn} protected: closed ${j.sizeLots} lots ${j.symbol}, score ${j.score}, ${j.tier}, bounty $${(Number(j.bountyAtoms) / 1e6).toFixed(2)}  tx ${String(j.sig).slice(0, 8)}…${c.r}`);
+    console.log(`  ${c.grn}${c.b}🪂 RIPCORD PULLED${c.r}${c.grn} protected: ${j.kind === "CancelRiskIncreasing" ? `cancelled risk-increasing ${j.symbol} orders (position untouched)` : `closed ${j.sizeLots} lots ${j.symbol}`}, score ${j.score}, ${j.tier}, bounty $${(Number(j.bountyAtoms) / 1e6).toFixed(2)}  tx ${String(j.sig).slice(0, 8)}…${c.r}`);
   } else if (j.msg === "rescue failed") {
     const k = j.guardError ?? String(j.err).slice(0, 60);
     if (!failuresSeen.has(k)) console.log(`  ${c.red}rescue failed: ${j.guardError ?? ""} ${String(j.err).slice(0, 160)}${c.r}`); // once per kind
