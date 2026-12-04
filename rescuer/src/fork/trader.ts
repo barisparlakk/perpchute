@@ -108,7 +108,7 @@ export async function seedTrader(rpc: Rpc, client: PhoenixClient, w: ForkWallet,
     log(`registered trader ${trader}`);
   }
   const { before } = await activateTrader(rpc, trader);
-  if (before !== 0x3e) log(`activated trader (flags 0x${before.toString(16)} → 0x3e, fork cheat)`);
+  if (before !== 0x3e) log(`activated trader (flags 0x${before.toString(16)} → 0x3e, fork setup)`);
   // Needs a client from readyForkClient(): it corrects Rise's RPC-snapshot usdcMint (D-208), else Ember fails 6010.
   const dep: any = await client.ixs.buildDepositIxs({ authority: w.address as any, amount: o.usdc * 1_000_000n });
   await send(rpc, Array.isArray(dep) ? dep : dep.instructions ?? Object.values(dep), w, "Deposit");

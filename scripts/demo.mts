@@ -23,7 +23,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { GUARD_PROGRAM_ID, HawkeyeHealthSource, PRESETS, type PresetName, readyForkClient, localRpc, movePrice, readMark, setMarks } from "../rescuer/src/fork/index";
+import { GUARD_PROGRAM_ID, HawkeyeHealthSource, PRESETS, type PresetName, readyForkClient, localRpc, movePrice, readMark, setMarks, ticksToUsd, usd } from "../rescuer/src/fork/index";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const { values } = parseArgs({
@@ -61,7 +61,7 @@ const intervalMs = Number(values.interval) * 1000;
 const TSX_CLI = join(ROOT, "rescuer", "node_modules", "tsx", "dist", "cli.mjs"); // node + tsx cli: no shell, no .cmd shim
 const FORK_DIR = join(ROOT, "rescuer", "data", "fork");
 const PAUSE = join(FORK_DIR, "keeper.pause");
-const env = { ...process.env, RPC_URL_FORK: RPC };
+const env = { ...process.env, RPC_URL_FORK: RPC, DEMO_QUIET: "1" }; // DEMO_QUIET: sub-scripts skip their standalone "next: …" hints
 
 const c = { dim: "\x1b[2m", b: "\x1b[1m", r: "\x1b[0m", red: "\x1b[31m", grn: "\x1b[32m", yel: "\x1b[33m", mag: "\x1b[35m", cyn: "\x1b[36m" };
 const TIER_COLOR: Record<string, string> = { Safe: c.grn, AtRisk: c.yel, Cancellable: c.mag, Liquidatable: c.red, BackstopLiquidatable: c.red, HighRisk: c.red };
@@ -175,7 +175,7 @@ createInterface({ input: rescuer.stdout! }).on("line", (l) => {
   }
   if (j.msg === "RESCUED") {
     rescues.push(j);
-    console.log(`  ${c.grn}${c.b}🪂 RIPCORD PULLED${c.r}${c.grn} protected: ${j.kind === "CancelRiskIncreasing" ? `cancelled risk-increasing ${j.symbol} orders (position untouched)` : `closed ${j.sizeLots} lots ${j.symbol}`}, score ${j.score}, ${j.tier}, bounty $${(Number(j.bountyAtoms) / 1e6).toFixed(2)}  tx ${String(j.sig).slice(0, 8)}…${c.r}`);
+    console.log(`  ${c.grn}${c.b}🪂 PERPCHUTE DEPLOYED${c.r}${c.grn} protected: ${j.kind === "CancelRiskIncreasing" ? `cancelled risk-increasing ${j.symbol} orders (position untouched)` : `closed ${j.sizeLots} lots ${j.symbol}`}, score ${j.score}, ${j.tier}, bounty $${(Number(j.bountyAtoms) / 1e6).toFixed(2)}  tx ${String(j.sig).slice(0, 8)}…${c.r}`);
   } else if (j.msg === "rescue failed") {
     const k = j.guardError ?? String(j.err).slice(0, 60);
     if (!failuresSeen.has(k)) console.log(`  ${c.red}rescue failed: ${j.guardError ?? ""} ${String(j.err).slice(0, 160)}${c.r}`); // once per kind
@@ -226,7 +226,7 @@ async function waitForRescue() {
 
 await setMarks(rpc, client);
 const start = await readMark(rpc, client, symbol);
-console.log(`\n${c.b}${short ? "RALLY" : "CRASH"} ${symbol} until the unprotected twin is Liquidatable (max ${short ? "+" : "−"}${drop}%): ${step}% steps, ${fine}% once a twin's score passes ${fineFrom}, every ${values.interval}s${c.r}  (mark ${start} ticks; rescuer preset ${values.preset}: trigger at score ${PRESETS[values.preset as PresetName].triggerScore})`);
+console.log(`\n${c.b}${short ? "RALLY" : "CRASH"} ${symbol} until the unprotected twin is Liquidatable (max ${short ? "+" : "−"}${drop}%): ${step}% steps, ${fine}% once a twin's score passes ${fineFrom}, every ${values.interval}s${c.r}  (mark ${usd(ticksToUsd(client, symbol, start))}; rescuer preset ${values.preset}: trigger at score ${PRESETS[values.preset as PresetName].triggerScore})`);
 console.log(`${c.dim}score = maintenance margin / effective collateral × 1000; 1000 ≈ liquidatable${c.r}`);
 let worst = (await row(0, 0, start)).worst;
 let pct = 0;
@@ -260,7 +260,7 @@ await writeFile(join(ROOT, "rescuer", "data", "demo-last.json"), JSON.stringify(
 console.log(`  ${c.dim}timeline + tx signatures: rescuer/data/demo-last.json; rescue events: rescuer/data/events.jsonl${c.r}`);
 if (!values["keep-crash"] && !values["stop-fork"]) {
   await movePrice(rpc, client, symbol, start, await readMark(rpc, client, symbol));
-  console.log(`  ${c.dim}price restored to ${start} ticks for the next run (--keep-crash to leave it crashed)${c.r}`);
+  console.log(`  ${c.dim}price restored to ${usd(ticksToUsd(client, symbol, start))} for the next run (--keep-crash to leave it crashed)${c.r}`);
 }
 if (values["stop-fork"]) {
   stopFork();
