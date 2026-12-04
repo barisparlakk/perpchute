@@ -50,7 +50,6 @@ async function exchange(client: PhoenixClient) {
   return client.exchange.snapshot() as any;
 }
 
-/** exchange snapshot `markets` may be a Map, array or record depending on the SDK source (API vs RPC). */
 /** Ticks → USD with the market's own tickSize / baseLotsDecimals from the exchange snapshot (Rise's conversion). */
 export function ticksToUsd(client: PhoenixClient, symbol: string, ticks: bigint): number {
   const m = findMarket((client.exchange as any).snapshot(), symbol);
@@ -59,6 +58,7 @@ export function ticksToUsd(client: PhoenixClient, symbol: string, ticks: bigint)
 }
 export const usd = (x: number) => `$${x.toFixed(2)}`;
 
+/** exchange snapshot `markets` may be a Map, array or record depending on the SDK source (API vs RPC). */
 export function findMarket(snap: any, symbol: string): any {
   const m = snap.markets;
   if (!m) return null;
