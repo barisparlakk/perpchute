@@ -352,3 +352,19 @@ test("REST health (D-213): resting orders parsed from Rise TraderStateSubaccount
   assert.deepEqual(p.steps.map((s) => s.kind), ["CancelRiskIncreasing", "ReduceOnly"]);
   assert.match(p.reason, /^cancel 1 risk-increasing order/);
 });
+
+test("planText: the plan line follows the steps actually tried (cancel first → says so; none → planner reason)", async () => {
+  const { planText } = await import("../src/planner");
+  const { stepsToTry } = await import("../src/executor/index");
+  const h = health(755); // long 1500 SOL, conservative: close 20%
+  const plain = localPlan(h, PRESETS.conservative);
+  assert.equal(planText(plain), plain.reason, "no cancel anywhere: unchanged text");
+  assert.match(plain.reason, /^SOL long: close 20%/);
+  // fork: the executor probes a cancel first (the planner can't see orders) → "(if any)"
+  assert.equal(planText(plain, stepsToTry(plain, true, () => false)), "cancel risk-increasing SOL orders first (if any), then close up to 20% SOL if still at risk (score 755 → 604)");
+  // fork after a NothingToCancel (memo): reduce only → planner text again
+  assert.equal(planText(plain, stepsToTry(plain, true, () => true)), plain.reason);
+  // shadow / Risk API: the planner saw same-side orders → the cancel is certain
+  const known = localPlan({ ...h, restingOrders: [{ symbol: "SOL", side: "bid", lots: 500n, reduceOnly: false }] }, PRESETS.conservative);
+  assert.equal(planText(known), "cancel risk-increasing SOL orders first, then close up to 20% SOL if still at risk (score 755 → 604)");
+});

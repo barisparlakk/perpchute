@@ -25,6 +25,7 @@ import { ForkExecutor } from "./executor";
 import { TelegramNotifier } from "./notifier/telegram";
 import { USDC_MINT, loadOrCreateWallet, localRpc, readyForkClient } from "./fork/index";
 import { runReplay, type ReplayReport } from "./replay/index";
+import { planText } from "./planner";
 import { loadTicks } from "./replay/load";
 
 // Load the repo-root .env if present (values never logged).
@@ -145,7 +146,9 @@ async function main() {
       if (plan?.needed) log.warn({ ...h, plan: { source: plan.source, steps: plan.steps, expectedScoreAfter: plan.expectedScoreAfter, reason: plan.reason } }, "would rescue");
       else log.debug(h, "healthy");
       // Shadow watches strangers' mainnet accounts: warn only their own subscribers, never the broadcast chat.
-      await tg?.atRisk({ authority: health.trader.authority, subaccountIndex: health.trader.subaccountIndex, tier: health.tier, score: health.score, positions: h.positions, planReason: plan?.needed ? plan.reason : null, shadow: cfg.mode === "shadow" }, { broadcast: cfg.mode !== "shadow" });
+      // The plan line follows what will actually be tried first (fork: the executor's cancel probe).
+      const planLine = plan?.needed ? planText(plan, executor ? await executor.preview(health, plan) : plan.steps) : null;
+      await tg?.atRisk({ authority: health.trader.authority, subaccountIndex: health.trader.subaccountIndex, tier: health.tier, score: health.score, positions: h.positions, planReason: planLine, shadow: cfg.mode === "shadow" }, { broadcast: cfg.mode !== "shadow" });
       if (shadow) {
         const { event, sim } = await shadow.onResult({ health, plan });
         if (event) await tg?.rescued(event);

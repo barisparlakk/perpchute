@@ -82,6 +82,14 @@ export class ForkExecutor {
   private nothingToCancel = new Map<string, number>(); // `${trader}/${symbol}` → until (ms)
   constructor(private d: ExecutorDeps) {}
 
+  /** The steps rescue() would try now, in order (for the AtRisk plan line; same memo and probe rules). */
+  async preview(health: TraderHealth, plan: RescuePlan): Promise<Step[]> {
+    if (!plan.needed) return [];
+    const trader = await traderAccountOf(this.d.client, health.trader.authority as Address, health.trader.subaccountIndex);
+    const now = Date.now();
+    return stepsToTry(plan, this.d.probeCancel ?? true, (sym) => (this.nothingToCancel.get(`${trader}/${sym}`) ?? 0) > now);
+  }
+
   async rescue(health: TraderHealth, plan: RescuePlan): Promise<ExecOutcome> {
     if (!plan.needed || !plan.steps.length) return { status: "skipped", reason: "plan not needed" };
     const owner = health.trader.authority as Address;

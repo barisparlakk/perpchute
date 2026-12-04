@@ -134,3 +134,20 @@ const maxBig = (a: bigint, b: bigint) => (a > b ? a : b);
 /** JSON has no Infinity: an underwater account (EC ≤ 0) goes on the wire as SCORE_CAP. */
 export const SCORE_CAP = 99_999;
 const round = (x: number, d = 1) => (Number.isFinite(x) ? Math.min(SCORE_CAP, Math.round(x * 10 ** d) / 10 ** d) : SCORE_CAP);
+
+/**
+ * The plan line people read (Telegram AtRisk warning), built from the steps that will actually be tried, in order:
+ * `steps` = plan.steps for a planner that knows the orders, or ForkExecutor.preview() on the fork, where the first
+ * cancel is a probe the Guard may refuse with NothingToCancel (hence "if any"). No cancel → the planner's own reason.
+ */
+export function planText(plan: RescuePlan, steps: RescueStep[] = plan.steps): string {
+  const cancels = steps.filter((s) => s.kind === "CancelRiskIncreasing");
+  if (!cancels.length) return plan.reason;
+  const probe = !plan.steps.some((s) => s.kind === "CancelRiskIncreasing"); // the planner didn't see orders: executor probe
+  const syms = [...new Set(cancels.map((s) => s.symbol))].join(", ");
+  const reduce = steps.find((s) => s.kind === "ReduceOnly");
+  const head = `cancel risk-increasing ${syms} orders first${probe ? " (if any)" : ""}`;
+  if (!reduce) return head;
+  const pct = Math.round(reduce.reduceFraction * 100);
+  return `${head}, then close up to ${pct}% ${reduce.symbol} if still at risk (score ${round(plan.preScore)} → ${round(reduce.expectedScoreAfter)})`;
+}

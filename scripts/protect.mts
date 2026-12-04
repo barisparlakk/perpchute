@@ -65,4 +65,4 @@ if (!existing?.value) {
 const rescuer = await loadOrCreateWallet(join(ROOT, ".keys", "fork-rescuer.json"));
 await fundWallet(rpc, rescuer.address, USDC_MINT, 0n);
 console.log(`✓ rescuer ${rescuer.address} funded with SOL (fork), USDC account ready for bounties`);
-console.log(`next: pnpm --filter @ripcord/rescuer fork -- --preset ${values.preset}`);
+if (!process.env.DEMO_QUIET) console.log(`next: pnpm --filter @ripcord/rescuer fork -- --preset ${values.preset}`);

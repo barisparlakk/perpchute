@@ -10,7 +10,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { HawkeyeHealthSource, Side, limitOrder, readMark, readyForkClient, loadOrCreateWallet, localRpc, seedTrader } from "../rescuer/src/fork/index";
+import { HawkeyeHealthSource, Side, limitOrder, readMark, ticksToUsd, usd, readyForkClient, loadOrCreateWallet, localRpc, seedTrader } from "../rescuer/src/fork/index";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const { values } = parseArgs({
@@ -52,7 +52,7 @@ for (const label of ["protected", "unprotected"] as const) {
     const off = BigInt(Math.round(Number(values["order-offset"]) * 100)); // bps
     const price = long ? (mark * (10_000n - off)) / 10_000n : (mark * (10_000n + off)) / 10_000n;
     await limitOrder(rpc, client, w, values.symbol!, long ? Side.Bid : Side.Ask, orderLots, price);
-    console.log(`  ✓ resting ${long ? "bid" : "ask"} ${orderLots} lots @ ${price} ticks (mark ${mark}, ${values["order-offset"]}% away): adds margin, cancellable`);
+    console.log(`  ✓ resting ${long ? "bid" : "ask"} ${orderLots} lots @ ${usd(ticksToUsd(client, values.symbol!, price))} (mark ${usd(ticksToUsd(client, values.symbol!, mark))}, ${values["order-offset"]}% away): adds margin, cancellable`);
   }
   const h = await health.read(ref);
   console.log(`  health: ${h?.tier} score ${h?.score.toFixed(1)} EC $${h?.effectiveCollateralUsd.toFixed(2)} positions ${h?.positions.map((p) => `${p.symbol}:${p.baseLots}`).join(",")}`);
@@ -64,4 +64,4 @@ await mkdir(dataDir, { recursive: true });
 await writeFile(join(dataDir, "fork-watchlist.json"), JSON.stringify(twins.filter((t) => t.label === "protected"), null, 2));
 await writeFile(join(dataDir, "fork-twins.json"), JSON.stringify(twins, null, 2));
 console.log(`\nwrote rescuer/data/fork-watchlist.json + fork-twins.json`);
-console.log(`next: pnpm --filter @ripcord/rescuer fork:crash -- --market ${values.symbol} --drop 12 --steps 12`);
+if (!process.env.DEMO_QUIET) console.log(`next: pnpm --filter @ripcord/rescuer fork:crash -- --market ${values.symbol} --drop 12 --steps 12`);

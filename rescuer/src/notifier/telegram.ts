@@ -53,7 +53,7 @@ export class TelegramNotifier {
   // ---------------------------------------------------------------------------------------------- outgoing
   async rescued(e: RescueEvent) {
     const usd = (Number(e.bountyUsdcAtoms) / 1e6).toFixed(2);
-    const head = e.mode === "shadow" ? "🧪 Ripcord would pull (shadow simulation, nothing sent)" : "🪂 Ripcord pulled";
+    const head = e.mode === "shadow" ? "🧪 PerpChute would pull (shadow simulation, nothing sent)" : "🪂 PerpChute pulled";
     const text = [
       e.kind === "CancelRiskIncreasing" ? `${head}: cancelled risk-increasing ${e.symbol} orders (position untouched)` : `${head}: closed ${e.sizeLots} lots ${e.symbol}`,
       `score ${e.preScore} → ${e.postScore} (${e.preTier} → ${e.postTier})`,
@@ -133,13 +133,13 @@ export class TelegramNotifier {
     const [cmd, arg] = text.split(/\s+/, 2);
     const name = cmd.replace(/@.*$/, "").toLowerCase();
     if (name === "/start") {
-      if (!arg) return this.send(chat, "🪂 Ripcord: send /start <your Phoenix wallet address> to get AtRisk warnings and rescue receipts. /stop to unsubscribe.");
+      if (!arg) return this.send(chat, "🪂 PerpChute: send /start <your Phoenix wallet address> to get AtRisk warnings and rescue receipts. /stop to unsubscribe.");
       if (!BASE58.test(arg)) return this.send(chat, "That does not look like a Solana address. Usage: /start <wallet address>");
       const set = this.subs.get(arg) ?? new Set<string>();
       set.add(chat);
       this.subs.set(arg, set);
       await this.save();
-      return this.send(chat, `✅ Watching ${short(arg)}. You'll get a warning when it is at risk and a receipt when Ripcord rescues it.`);
+      return this.send(chat, `✅ Watching ${short(arg)}. You'll get a warning when it is at risk and a receipt when PerpChute rescues it.`);
     }
     if (name === "/stop") {
       let n = 0;

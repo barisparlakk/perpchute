@@ -10,7 +10,7 @@
  *    setSplines() moves every active mid by a ratio, refills the quotes and refreshes userUpdateSlot (+64).
  *  - Trader: capability flags u32 @96. Fresh registrations get 0x06; activated traders 0x3E (mainnet invite gate).
  */
-import { decodeOrderbook, decodePerpAssetMap, decodeSplineCollection, type PhoenixClient } from "@ellipsis-labs/rise";
+import { decodeOrderbook, decodePerpAssetMap, decodeSplineCollection, ticksToUsdWithMarketParams, type PhoenixClient } from "@ellipsis-labs/rise";
 
 export type Rpc = <T>(method: string, params: unknown[]) => Promise<T>;
 
@@ -49,6 +49,14 @@ async function exchange(client: PhoenixClient) {
   await client.exchange.ready();
   return client.exchange.snapshot() as any;
 }
+
+/** Ticks → USD with the market's own tickSize / baseLotsDecimals from the exchange snapshot (Rise's conversion). */
+export function ticksToUsd(client: PhoenixClient, symbol: string, ticks: bigint): number {
+  const m = findMarket((client.exchange as any).snapshot(), symbol);
+  if (m?.tickSize == null || m?.baseLotsDecimals == null) throw new Error(`market ${symbol}: no tickSize/baseLotsDecimals in the snapshot`);
+  return ticksToUsdWithMarketParams(ticks, { tickSize: m.tickSize, baseLotsDecimals: m.baseLotsDecimals });
+}
+export const usd = (x: number) => `$${x.toFixed(2)}`;
 
 /** exchange snapshot `markets` may be a Map, array or record depending on the SDK source (API vs RPC). */
 export function findMarket(snap: any, symbol: string): any {
