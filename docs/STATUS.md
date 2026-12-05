@@ -60,7 +60,7 @@ _Last human sync: —_
 - **Fork:** `pnpm --filter @ripcord/rescuer fork:up` (`scripts/fork.sh`) → `http://127.0.0.1:8899` + mark keeper. `pnpm demo` reuses a running fork with new twins each run. If stopped without Ctrl-C, kill the leftover `surfpool.exe` and keeper `node.exe` (D-203). Also: A's WSL Surfpool would collide on :8899, so use another port (`--port`) or share one instance.
 
 ## C — Risk + replay lab (risk/) · owner Barış
-- **Done (branch `agent/c-risk`, on main 7122fbc + 9 commits, Sat Dec 5):**
+- **Done (branch `agent/c-risk`, rebased on main 5001ef8, Sat Dec 5):**
   - M1–M3 as before: every §7.3 route works; live `/risk`, `/plan` and `/markets/at-risk`. 30 days of real liquidations, 2,771 episodes (D-005, D-008).
   - **Step-sizing fix (issue #12 item 4, D-011).** Replay now sizes steps like the Guard:
     - whole base lots;
