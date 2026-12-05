@@ -127,12 +127,18 @@ _Last human sync: —_
   | `NEXT_PUBLIC_FORK_ENABLED` | public | `1` only on the local demo machine; **never on Vercel** (server refuses fork txs without it) |
   | `NEXT_PUBLIC_TELEGRAM_BOT` | public | optional bot username for "Enable alerts" |
   | — | — | Never set `NEXT_PUBLIC_SOLANA_RPC_URL` (Rise reads it and would ship the RPC key to browsers) |
-- **Fallback state (agreed with Selim):** if nobody runs the fork check below by Sunday night, `/protect` on the public site is preview-only anyway (mainnet), and the site shows the rescue timeline from `RescueEvent`s. That already works with the fixture; with B's rescuer or its `events.jsonl` it shows real ones.
+- **Fallback state (agreed with Selim):** the public site is preview-only on `/protect` anyway (mainnet). The rescue timeline on Vercel (where the rescuer isn't reachable) replays `web/data/recorded-rescues.jsonl` with a "Recorded · fork demo" badge when that file is committed (3278bf4; copy B's `rescuer/data/events.jsonl` from a rehearsal, fork events only), else the shared fixture with "Demo data". Nothing invented is committed: the file isn't there yet.
+- **Also (3278bf4):** `/dashboard` reads the real protection status (subaccounts delegated to a Protection) instead of a fixed "Not active" (not checked with a connected wallet; uses the same accounts route as `/protect`). D-012 records the invite finding.
 - **Done (M5 part):** `/replay` (the nav link used to 404): one card per preset from Risk API `/replay/summary` (prevented %, net saved, bounties, slippage, unneeded rescues, window, data source) + by-market bars, with DataBadge on every block; without the Risk API it shows the fixture once with "Demo data".
 - **Next:** `/replay` per-event chart once C's `risk/data/replay/<preset>.json` is on main; `/rescuers` leaderboard from B's replay mode; M6 polish (mobile, loading states).
 - **Blocked:** nothing.
 - **Needs from others:**
-  - **Selim / B (≈5 min, on a running fork, no wallet needed):** run the web locally with `NEXT_PUBLIC_FORK_ENABLED=1` and POST `/api/protect/build` with `{"network":"fork","action":"protect","owner":"<unprotected twin>","subaccountIndex":0,"policy":<PRESETS.balanced>,"escrowUsdc":1}` and `{"network":"fork","action":"revoke","owner":"<protected twin>","subaccountIndex":0}`. The route simulates with `sigVerify: false`; report `simulation.err` + `blockers`. That is the only missing proof of the Guard wiring.
+  - **Selim / B (≈10 min, on a running fork, no wallet needed): the only missing proof of the Guard wiring.** In `web/`: `NEXT_PUBLIC_FORK_ENABLED=1 RPC_URL_FORK=http://127.0.0.1:8899 pnpm dev`. Fund the unprotected twin's wallet with ≥ 1 USDC on the fork first (`fundWallet` cheat), else the route stops at "USDC short" and skips the simulation. Then:
+    ```bash
+    curl -s localhost:3000/api/protect/build -H 'content-type: application/json' -d '{"network":"fork","action":"protect","owner":"<UNPROTECTED_TWIN_WALLET>","subaccountIndex":0,"escrowUsdc":1,"policy":{"mode":"Auto","minImprovement":50,"maxTotalBps":7500,"cooldownSlots":25,"maxSlippageBps":100,"bountyBase":"50000","bountyBps":10,"bountyCap":"5000000","ladder":[],"triggerScore":800,"targetScore":600,"maxStepBps":2500}}' | jq '{signable,blockers,err:.simulation.err}'
+    curl -s localhost:3000/api/protect/build -H 'content-type: application/json' -d '{"network":"fork","action":"revoke","owner":"<PROTECTED_TWIN_WALLET>","subaccountIndex":0}' | jq '{signable,blockers,err:.simulation.err}'
+    ```
+    Pass = `signable: true`, `blockers: []`, `err: null` for both (simulation runs with `sigVerify: false`).
   - **B:** a recent `rescuer/data/events.jsonl` from a rehearsal (cancel + reduce), so the public timeline can replay real events instead of the fixture.
   - **Humans:** root README heading → PerpChute (outside D's lane). Paste `NEXT_PUBLIC_SITE_URL` + the `GUARD_PROGRAM_ID` comment change into `web/.env.example`.
 - **Preview URL:** — (Barış creates the Vercel project)
