@@ -60,35 +60,40 @@ _Last human sync: —_
 - **Fork:** `pnpm --filter @ripcord/rescuer fork:up` (`scripts/fork.sh`) → `http://127.0.0.1:8899` + mark keeper. `pnpm demo` reuses a running fork with new twins each run. If stopped without Ctrl-C, kill the leftover `surfpool.exe` and keeper `node.exe` (D-203). Also: A's WSL Surfpool would collide on :8899, so use another port (`--port`) or share one instance.
 
 ## C — Risk + replay lab (risk/) · owner Barış
-- **Done (branch `agent/c-risk`, on main 7122fbc + 6 commits, Sat Dec 5):**
+- **Done (branch `agent/c-risk`, on main 7122fbc + 9 commits, Sat Dec 5):**
   - M1–M3 as before: every §7.3 route works; live `/risk`, `/plan` and `/markets/at-risk`. 30 days of real liquidations, 2,771 episodes (D-005, D-008).
   - **Step-sizing fix (issue #12 item 4, D-011).** Replay now sizes steps like the Guard:
+    - whole base lots;
     - step bps of the **current** position;
     - window sum ≤ `maxTotalBps`; the window and the cooldown carry over between a trader's episodes;
     - `minImprovement` enforced.
-    45 tests pass.
-  - **Replay results for B** are committed in `risk/data/sample/replay/<preset>.json`: all 2,771 episodes, trader ids `anon-…`, lot decimals included. A Python mirror of B's `GuardGates` accepts 100% of the steps (0 clamped, 0 rejected).
+    47 tests pass.
+  - **Replay results for B** are committed in `risk/data/sample/replay/<preset>.json`: all 2,771 episodes, trader ids `anon-…` (pseudonyms), lot decimals included. **Verified with B's real loader:** `pnpm --filter @ripcord/rescuer start -- --mode replay --replay-file ../risk/data/sample/replay/conservative.json --preset conservative --once` accepts 5,841/5,841 steps (0 clamped, 0 rejected), and the leaderboard works.
   - **`/replay/summary` and `/replay/events` serve the real results** (`X-Ripcord-Source: replay-phoenix-rest`). Events `limit` goes up to 5000, with `offset` and an `X-Total-Count` header. Fixtures mode still serves the fixtures.
   - **HF Spaces prep:** `risk/scripts/hf_bundle.sh <dir>` builds a self-contained Space (Dockerfile, README with the Space config, code, fixtures, sample results). No secrets needed. Tested by running the bundle with an empty environment (`/health` and `/replay/*` OK). Docker itself was not run locally (the daemon is off).
 - **Replay results (D-011; 4h horizon, 10 bps slippage assumed; Guard-accurate sizing):**
 
   | Preset | Prevented | (was) | Too late (<1 bar) | $ saved | $ saved, 1% trimmed | Median per episode | Median kept (prevented) |
   |---|---|---|---|---|---|---|---|
-  | Conservative 700 | **47.8%** | 68.5% | 450 | $17.0k | $2.9k | −$0.09 | 43.5% |
-  | Balanced 800 | **37.0%** | 48.8% | 928 | $14.0k | −$0.4k | −$0.15 | 42.2% |
-  | Aggressive 900 | **15.0%** | 16.2% | 1,886 | −$1.5k | −$0.4k | −$0.27 | 56.2% |
+  | Conservative 700 | **42.8%** | 68.5% | 450 | $17.1k | $3.0k | ≈ $0 | 46.4% |
+  | Balanced 800 | **33.1%** | 48.8% | 928 | $14.1k | −$0.3k | −$0.02 | 45.0% |
+  | Aggressive 900 | **14.3%** | 16.2% | 1,886 | −$1.3k | −$0.3k | −$0.26 | 55.1% |
 
-  D-009 proposed triggers 500 / 700 / 800: 69.2% / 49.6% / 39.1% (were 92.0 / 70.4 / 50.8).
-  **Honest reading:** "$ saved" is still noise, dominated by a few whales. Pitch the prevented % and the position kept. **The 68.5% figure is gone: use 47.8% (conservative as defined today).**
+  D-009 proposed triggers 500 / 700 / 800: 61.2% / 44.6% / 35.7% (were 92.0 / 70.4 / 50.8).
+  **Honest reading:** "$ saved" is still noise, dominated by a few whales. Pitch the prevented % and the position kept. **The 68.5% figure is gone: use 42.8% (conservative as defined today).**
   - `/markets/at-risk` smoke-tested live (VPN on): the first answer comes after ~3 min of warm-up (300 of the 1,421 watchlist traders), then the top 5 real accounts ranked by P(liq 1h); the top one is Cancellable 753.
-  - **Snapshot logger running** since Sat Dec 5 ~22:00 Istanbul, every 5 min, stops by itself after 60h. Output: `risk/data/snapshots/*.jsonl`, log: `risk/data/snapshots.log`. Stop it with `pkill -f ripcord_risk.snapshot_logger`. It needs the VPN and the machine awake.
+  - **Snapshot logger running** since Sat Dec 5 ~22:00 Istanbul, every 5 min, stops by itself after 60h. Output: `risk/data/snapshots/*.jsonl`, log: `risk/data/snapshots.log`. Stop it with `pkill -f ripcord_risk.snapshot_logger`. It needs the VPN and the machine awake. **It shares Phoenix's rate limit, so stop it while recording the demo or running the API locally.**
 - **Next:** read the logger's first false positives (trigger crossed, no liquidation) on Monday for the pitch.
   - M5 LightGBM is **not planned before the freeze**. The liquidated-only set has no negatives, and honest labels need the logger's forward data. The baseline stays the model (`model: "baseline"`).
 - **Blocked:** none.
 - **Needs from others:**
-  - **Selim / B (bot leaderboard):** the replay file is `risk/data/sample/replay/<preset>.json` (from `rescuer/` under `pnpm --filter`: `../risk/data/sample/replay/<preset>.json`). Same format as before; each step also has `step_bps` (of the current position). `frac_of_original` keeps its meaning. `/replay/events` now allows `limit` up to 5000.
+  - **Selim / B (bot leaderboard):**
+    - The replay files are `risk/data/sample/replay/<preset>.json`. Under `pnpm --filter`, the cwd is `rescuer/`, so pass `../risk/data/sample/replay/<preset>.json` (verified).
+    - Same format as before. Each step also has `step_bps` (of the current position); `frac_of_original` keeps its meaning.
+    - Trader `authority` values are now `anon-…` strings, not pubkeys.
+    - `rescuer/src/replay/load.ts` hardcodes `limit=1000` on the API path, so only `--replay-file` gives all 2,771. The API now allows up to 5000.
   - **Barış:**
-    1. Replace 68.5% in the pitch and submission text (see D-011).
+    1. Replace 68.5% with **42.8%** in the pitch and submission text (see D-011). Selim is waiting on issue #12 for the file path: the reply there is yours to post.
     2. Decide D-009 (presets).
     3. Deploy the risk API to HF (steps below).
     4. Decide whether `/markets/at-risk` ships with a watchlist. `data/watchlist.json` lists real liquidated wallets and is not in the bundle, so the route returns `[]` on HF.
@@ -100,7 +105,7 @@ _Last human sync: —_
      `git clone https://huggingface.co/spaces/<hf-user>/perpchute-risk ~/perpchute-risk-space`
      `risk/scripts/hf_bundle.sh ~/perpchute-risk-space`
      `cd ~/perpchute-risk-space && git add -A && git commit -m "Deploy risk API" && git push` (user = your HF name, password = the token).
-  4. The build takes about 3–5 min. The URL is `https://<hf-user>-perpchute-risk.hf.space`. Check `/health` and `/replay/summary?preset=conservative` (should say 47.82). Then set `RISK_API_URL` for web (Vercel) and the rescuer, and post the URL here.
+  4. The build takes about 3–5 min. The URL is `https://<hf-user>-perpchute-risk.hf.space`. Check `/health` and `/replay/summary?preset=conservative` (should say 42.8). Then set `RISK_API_URL` for web (Vercel) and the rescuer, and post the URL here.
   5. **[VERIFY] after deploy:** can HF reach `perp-api.phoenix.trade`? Locally we need a VPN. If `/risk/<wallet>` answers 503 there, the live routes are blocked from HF; `/replay/*` works either way (no Phoenix call).
   6. Redeploy after changes: re-run steps 3–4 (the script overwrites the code and data folders).
 - **API URL:** — (local: `cd risk && uv run uvicorn ripcord_risk.api:app --port 8000`; tests: `uv run python -m pytest`)
