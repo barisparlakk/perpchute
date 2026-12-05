@@ -83,8 +83,11 @@ _Last human sync: —_
   **Honest reading:** "$ saved" is still noise, dominated by a few whales. Pitch the prevented % and the position kept. **The 68.5% figure is gone: use 42.8% (conservative as defined today).**
   - `/markets/at-risk` smoke-tested live (VPN on): the first answer comes after ~3 min of warm-up (300 of the 1,421 watchlist traders), then the top 5 real accounts ranked by P(liq 1h); the top one is Cancellable 753.
   - **Snapshot logger running** since Sat Dec 5 ~22:00 Istanbul, every 5 min, stops by itself after 60h. Output: `risk/data/snapshots/*.jsonl`, log: `risk/data/snapshots.log`. Stop it with `pkill -f ripcord_risk.snapshot_logger`. It needs the VPN and the machine awake. **It shares Phoenix's rate limit, so stop it while recording the demo or running the API locally.**
-- **Next:** read the logger's first false positives (trigger crossed, no liquidation) on Monday for the pitch.
-  - M5 LightGBM is **not planned before the freeze**. The liquidated-only set has no negatives, and honest labels need the logger's forward data. The baseline stays the model (`model: "baseline"`).
+- **Done (Sat Dec 5, evening, D-013):**
+  - **Pitch figures:** `risk/notebooks/replay.ipynb` and `risk/notebooks/figures/replay_outcomes.png`, `replay_position_kept.png` and `replay_warning_time.png` (85–96 kB each). Rebuild: `uv run --group analysis python notebooks/build_replay_notebook.py`.
+  - **Caveat for the pitch:** "prevented" = no liquidation within 4h. Of those, 22% / 25% / 35% are liquidated 4–12h later (the 24h cap is used up). Still open after 12h: **33.2% / 24.9% / 9.3%**. Suggested line: "42.8% not liquidated within 4h; 33.2% still open after 12h".
+  - **M5 LightGBM: does not beat the baseline, so the baseline stays.** Test days Nov 26 – Dec 3: Brier 0.1424 vs 0.1433 (95% interval includes 0), AUC 0.875 for both. The baseline errs on the cautious side (warns a little early). Details and the plot (`figures/m5_reliability.png`) are in D-013. A good ML pitch line: "we tried to beat the closed form and couldn't; it's transparent, calibrated, and needs no training data".
+- **Next:** read the logger's first false positives (trigger crossed, no liquidation) on Monday for the pitch. M5 could be revisited with the logger's real-account labels after the hackathon.
 - **Blocked:** none.
 - **Needs from others:**
   - **Selim / B (bot leaderboard):**
