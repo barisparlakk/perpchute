@@ -1,9 +1,9 @@
 import "server-only";
-import type { ReplaySummary, RiskSnapshot } from "@ripcord/shared";
+import type { PresetName, ReplaySummary, RiskSnapshot } from "@ripcord/shared";
 import riskSnapshotFixture from "@ripcord/shared/fixtures/risk-snapshot.json";
-import replaySummaryFixture from "@ripcord/shared/fixtures/replay-summary.json";
 import type { DataSource } from "@/components/ui/DataBadge";
 import { USE_FIXTURES } from "./env";
+import { getReplay } from "./replay";
 
 export interface Sourced<T> {
   data: T;
@@ -43,13 +43,8 @@ export async function getAtRisk(limit = 8): Promise<Sourced<RiskSnapshot[]>> {
   return { data: [riskSnapshotFixture as RiskSnapshot], source: "fixture" };
 }
 
-export async function getReplaySummary(preset = "balanced"): Promise<Sourced<ReplaySummary>> {
-  if (!USE_FIXTURES) {
-    const r = await getJson<ReplaySummary>(`/replay/summary?preset=${preset}`);
-    if (r) {
-      const src = sourceFromHeader(r.header);
-      return { data: r.data, source: r.data.dataSource === "synthetic" && src === "live" ? "synthetic" : src };
-    }
-  }
-  return { data: replaySummaryFixture as ReplaySummary, source: "fixture" };
+/** Replay headline for one preset: Risk API → committed results → fixture (see lib/replay.ts). */
+export async function getReplaySummary(preset: PresetName = "conservative"): Promise<Sourced<ReplaySummary>> {
+  const r = await getReplay(preset);
+  return { data: r.summary, source: r.source };
 }
