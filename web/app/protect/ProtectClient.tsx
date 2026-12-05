@@ -13,9 +13,10 @@ import { ReviewPanel } from "@/components/ReviewPanel";
 import { Card } from "@/components/ui/Card";
 import { TierPill } from "@/components/ui/TierPill";
 import { WalletButton } from "@/components/WalletButton";
+import { NoPhoenixAccess, usePhoenixAccess } from "@/components/PhoenixAccessGate";
 import { shortAddr } from "@/lib/format";
 
-type Accounts = { status: "loading" } | { status: "error"; message: string } | { status: "ok"; accounts: ProtectAccount[]; mockGuard: boolean };
+type Accounts = { status: "loading" } | { status: "error"; message: string } | { status: "ok"; accounts: ProtectAccount[] };
 
 export function ProtectClient() {
   const { publicKey } = useWallet();
@@ -25,6 +26,8 @@ export function ProtectClient() {
   const viewOnly = !publicKey && !!previewOwner && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(previewOwner);
   const owner = publicKey?.toBase58() ?? (viewOnly ? previewOwner : null);
 
+  // Invite gate on mainnet only: fork demo wallets are fresh keys without an invite.
+  const access = usePhoenixAccess(owner, network === "mainnet");
   const [accounts, setAccounts] = useState<Accounts>({ status: "loading" });
   const [selected, setSelected] = useState(0);
   const [policy, setPolicy] = useState<{ preset: PresetName | "custom"; policy: Policy }>({ preset: "balanced", policy: { ...PRESETS.balanced, ladder: [] } });
@@ -40,7 +43,7 @@ export function ProtectClient() {
       const res = await fetch(`/api/protect/accounts?network=${network}&owner=${owner}`, { cache: "no-store" });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-      setAccounts({ status: "ok", accounts: body.accounts, mockGuard: body.guard?.mock ?? true });
+      setAccounts({ status: "ok", accounts: body.accounts });
     } catch (err) {
       setAccounts({ status: "error", message: err instanceof Error ? err.message : String(err) });
     }
@@ -85,6 +88,19 @@ export function ProtectClient() {
     );
   }
 
+  if (access?.status === "no-invite") {
+    return (
+      <div className="mt-8 space-y-4">
+        {viewOnly && (
+          <p className="border-warn/50 text-warn rounded-xl border px-4 py-3 text-sm">
+            Read-only preview as <span className="font-mono">{shortAddr(owner)}</span>.
+          </p>
+        )}
+        <NoPhoenixAccess />
+      </div>
+    );
+  }
+
   const acct = accounts.status === "ok" ? accounts.accounts[Math.min(selected, accounts.accounts.length - 1)] : null;
   const invalid = policy.policy.targetScore >= policy.policy.triggerScore;
 
@@ -97,7 +113,7 @@ export function ProtectClient() {
       )}
       {network === "mainnet" && (
         <p className="border-line text-mute rounded-xl border px-4 py-3 text-sm">
-          Mainnet shadow mode: you can preview exactly what Ripcord would sign, but nothing is sent. Ripcord&apos;s Guard is not
+          Mainnet shadow mode: you can preview exactly what PerpChute would sign, but nothing is sent. The PerpChute Guard is not
           deployed on mainnet during the hackathon; the live demo runs on a local mainnet fork.
         </p>
       )}
@@ -132,7 +148,7 @@ export function ProtectClient() {
                   {!a.exists ? (
                     <span className="text-mute">No trader account on {network}</span>
                   ) : a.delegation === "ripcord" ? (
-                    <span className="text-safe">Protected by Ripcord</span>
+                    <span className="text-safe">Protected by PerpChute</span>
                   ) : a.delegation === "other" ? (
                     <span className="text-warn">Delegated to {shortAddr(a.positionAuthority ?? "")}</span>
                   ) : (
@@ -152,7 +168,7 @@ export function ProtectClient() {
 
       {acct?.delegation === "ripcord" ? (
         <section>
-          <h2 className="text-lg font-medium">Ripcord is protecting this account</h2>
+          <h2 className="text-lg font-medium">PerpChute is protecting this account</h2>
           <p className="text-mute mt-2 text-sm">
             Revoking gives the position authority back to your wallet and returns the unused escrow. You can always do this, in
             any state.
@@ -169,7 +185,7 @@ export function ProtectClient() {
         <>
           {/* 2. Policy */}
           <section>
-            <h2 className="text-lg font-medium"><span className="text-chute mr-2 font-mono text-sm">2</span>How should Ripcord act?</h2>
+            <h2 className="text-lg font-medium"><span className="text-chute mr-2 font-mono text-sm">2</span>How should PerpChute act?</h2>
             <div className="mt-4">
               <PolicyEditor value={policy} onChange={(v) => { setPolicy(v); setBuild(null); }} />
             </div>
@@ -208,9 +224,6 @@ export function ProtectClient() {
             >
               {building ? "Building…" : network === "fork" ? "Review transaction" : "Preview transaction"}
             </button>
-            {accounts.status === "ok" && accounts.mockGuard && (
-              <span className="text-mute text-xs">Guard IDL pending: instructions follow the spec, the program ID is a placeholder.</span>
-            )}
           </div>
         </>
       )}

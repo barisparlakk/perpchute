@@ -2,7 +2,7 @@ import type { Policy, RescueStep } from "@ripcord/shared";
 import type { PlanView, SubaccountRisk } from "./types";
 
 /**
- * Local fallback for "what Ripcord would do now" when the Risk API planner is offline.
+ * Local fallback for "what PerpChute would do now" when the Risk API planner is offline.
  * Model: maintenance margin scales linearly with position size and effective collateral is unchanged
  * by a reduce (uPnL is already counted), so closing fraction f of position p lowers the score by
  * f × MM_p / EC × 1000. Slippage and fees are not modelled; the UI labels this "estimate".
@@ -24,7 +24,7 @@ export function localPlan(sub: SubaccountRisk, policy: Policy): Extract<PlanView
         needed: false,
         steps: [],
         expectedScoreAfter: sub.score,
-        reason: `Score ${fmt(sub.score)} is below the ${policy.triggerScore} trigger. Ripcord would do nothing.`,
+        reason: `Score ${fmt(sub.score)} is below the ${policy.triggerScore} trigger. PerpChute would do nothing.`,
       },
     };
   }

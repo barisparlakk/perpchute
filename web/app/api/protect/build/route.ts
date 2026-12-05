@@ -23,10 +23,11 @@ import type { Policy } from "@ripcord/shared";
 import {
   ATA_PROGRAM,
   closeProtectionIx,
+  createOwnerUsdcAtaIx,
   createProtectionIx,
   fundEscrowIx,
+  GUARD_ERRORS,
   guardAccounts,
-  guardProgramId,
   SYSTEM_PROGRAM,
   TOKEN_PROGRAM,
   USDC_MINT,
@@ -58,7 +59,6 @@ export interface IxPreview {
 export interface BuildResponse {
   network: Network;
   action: BuildRequest["action"];
-  mockGuard: boolean;
   signable: boolean;
   /** Why the transaction cannot be signed here (mainnet, Guard not deployed, …). */
   blockers: string[];
@@ -85,16 +85,16 @@ export async function POST(req: Request) {
 
   const trader = await getPhoenixTraderSubaccountAddress({ authority: owner as never, traderPdaIndex: pdaIndex, subaccountIndex: sub });
   const g = await guardAccounts(owner, trader);
-  const { mock } = guardProgramId();
 
   const labels = new Map<string, string>([
     [owner, "Your wallet"],
     [trader, `Phoenix trader (${sub === 0 ? "cross margin" : `isolated #${sub}`})`],
-    [g.protection, "Ripcord Protection PDA"],
+    [g.protection, "PerpChute Protection PDA"],
     [g.escrow, "Bounty escrow (USDC)"],
     [g.ownerUsdc, "Your USDC account"],
-    [g.config, "Ripcord config"],
+    [g.config, "PerpChute Guard config"],
     [USDC_MINT, "USDC mint"],
+    [g.program, "PerpChute Guard program"],
     [PHOENIX_PROGRAM_ADDRESS, "Phoenix program"],
     [PHOENIX_LOG_AUTHORITY_ADDRESS, "Phoenix log authority"],
     [PHOENIX_GLOBAL_CONFIGURATION_ADDRESS, "Phoenix global config"],
@@ -107,13 +107,20 @@ export async function POST(req: Request) {
   const delegate = (to: Address) =>
     buildDelegateTraderIx({ traderWallet: owner as never, traderAccount: trader, newPositionAuthority: to }) as unknown as Instruction;
 
+  const escrowAtoms = body.action === "protect" ? BigInt(Math.round(Math.max(0, body.escrowUsdc ?? 0) * 1e6)) : 0n;
   if (body.action === "protect") {
+    // Order as programs/ripcord-guard/README.md: create_protection → DelegateTrader → fund_escrow
+    // (create-before-delegate is the order B's fork runs used; no instruction reads another's result).
     const policy = body.policy!;
-    const escrowAtoms = BigInt(Math.round(Math.max(0, body.escrowUsdc ?? 0) * 1e6));
     ixs.push({
       ix: createProtectionIx(g, policy, pdaIndex, sub),
       name: "create_protection",
       summary: `Create your Protection with trigger ${policy.triggerScore}, target ${policy.targetScore}, max ${policy.maxStepBps / 100}% per rescue, ${policy.maxTotalBps / 100}% per 24h.`,
+    });
+    ixs.push({
+      ix: delegate(g.protection),
+      name: "DelegateTrader",
+      summary: "Phoenix: set the position authority to your Protection PDA. It can place and cancel orders, never withdraw, deposit or re-delegate.",
     });
     if (escrowAtoms > 0n)
       ixs.push({
@@ -121,16 +128,16 @@ export async function POST(req: Request) {
         name: "fund_escrow",
         summary: `Move $${(Number(escrowAtoms) / 1e6).toFixed(2)} USDC into the bounty escrow. Only rescuers (per verified rescue) or you can take it out.`,
       });
-    ixs.push({
-      ix: delegate(g.protection),
-      name: "DelegateTrader",
-      summary: "Phoenix: set the position authority to your Protection PDA. It can place and cancel orders, never withdraw, deposit or re-delegate.",
-    });
   } else {
     ixs.push({
       ix: delegate(owner),
       name: "DelegateTrader",
       summary: "Phoenix: take the position authority back to your own wallet.",
+    });
+    ixs.push({
+      ix: createOwnerUsdcAtaIx(g),
+      name: "CreateIdempotent",
+      summary: "Make sure your USDC account exists so the escrow can be returned to it (does nothing if it already exists).",
     });
     ixs.push({
       ix: closeProtectionIx(g),
@@ -141,7 +148,7 @@ export async function POST(req: Request) {
 
   const instructions: IxPreview[] = ixs.map(({ ix, name, summary }) => ({
     program: ix.programAddress,
-    programLabel: ix.programAddress === PHOENIX_PROGRAM_ADDRESS ? "Phoenix" : mock ? "Ripcord Guard (mock)" : "Ripcord Guard",
+    programLabel: ix.programAddress === PHOENIX_PROGRAM_ADDRESS ? "Phoenix" : ix.programAddress === ATA_PROGRAM ? "Associated Token" : "PerpChute Guard",
     name,
     summary,
     accounts: (ix.accounts ?? []).map((a) => ({
@@ -152,18 +159,25 @@ export async function POST(req: Request) {
     })),
   }));
 
-  // ----- signability: mainnet never; fork only with a deployed Guard and an existing trader.
+  // ----- signability: mainnet never; fork only when the fork is enabled for this deploy, the Guard is deployed
+  // and configured, the trader exists, the owner can pay the escrow, and the simulation passes.
   const blockers: string[] = [];
-  if (network === "mainnet") blockers.push("Mainnet is read-only: Ripcord is not deployed on mainnet, so this is a preview. Nothing will be signed.");
-  if (mock) blockers.push("The Guard program ID is a placeholder until the Guard is deployed (Agent A).");
+  if (network === "mainnet") blockers.push("Mainnet is read-only: PerpChute is not deployed on mainnet, so this is a preview. Nothing will be signed.");
+  if (network === "fork" && process.env.NEXT_PUBLIC_FORK_ENABLED !== "1") blockers.push("The local fork is not enabled on this deployment.");
 
   let txBase64: string | null = null;
   let simulation: BuildResponse["simulation"] = null;
-  if (network === "fork" && !mock) {
+  if (network === "fork" && blockers.length === 0) {
     try {
-      const [prog, traderAcc] = await getMultipleAccounts("fork", [g.program, trader]);
-      if (!prog?.executable) blockers.push("The Guard program is not deployed on the local fork.");
-      if (!traderAcc) blockers.push("This Phoenix trader does not exist on the local fork (clone it first).");
+      const [prog, cfg, traderAcc] = await getMultipleAccounts("fork", [g.program, g.config, trader]);
+      if (!prog?.executable) blockers.push("The PerpChute Guard is not deployed on the local fork.");
+      else if (!cfg) blockers.push("The Guard config is not initialized on the local fork (run fork:guard).");
+      if (!traderAcc) blockers.push("This Phoenix trader does not exist on the local fork (clone or seed it first).");
+      if (escrowAtoms > 0n) {
+        const bal = await rpcCall<{ value: { amount: string } }>("fork", "getTokenAccountBalance", [g.ownerUsdc, { commitment: "confirmed" }]).catch(() => null);
+        const have = BigInt(bal?.value.amount ?? "0");
+        if (have < escrowAtoms) blockers.push(`Your wallet has $${(Number(have) / 1e6).toFixed(2)} USDC on the fork; the escrow needs $${(Number(escrowAtoms) / 1e6).toFixed(2)}. Lower the escrow or fund the wallet on the fork.`);
+      }
       if (blockers.length === 0) {
         const { value } = await rpcCall<{ value: { blockhash: string; lastValidBlockHeight: number } }>("fork", "getLatestBlockhash", [
           { commitment: "confirmed" },
@@ -181,6 +195,7 @@ export async function POST(req: Request) {
           { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed" },
         ]);
         simulation = { err: sim.value.err, logs: sim.value.logs ?? [] };
+        if (sim.value.err) blockers.push(`Fork simulation failed: ${explainSimError(sim.value.err, ixs.map((x) => x.name))}`);
       }
     } catch (err) {
       blockers.push(err instanceof Error ? err.message : String(err));
@@ -191,7 +206,6 @@ export async function POST(req: Request) {
   const res: BuildResponse = {
     network,
     action: body.action,
-    mockGuard: mock,
     signable,
     blockers,
     instructions,
@@ -199,4 +213,18 @@ export async function POST(req: Request) {
     simulation,
   };
   return NextResponse.json(res);
+}
+
+/** `{"InstructionError":[i,{"Custom":6003}]}` → "create_protection: PolicyOutOfBounds (6003)". */
+function explainSimError(err: unknown, names: string[]): string {
+  const ie = (err as { InstructionError?: [number, unknown] })?.InstructionError;
+  if (!ie) return JSON.stringify(err);
+  const [i, e] = ie;
+  const custom = (e as { Custom?: number })?.Custom;
+  const where = names[i] ?? `instruction ${i + 1}`;
+  if (typeof custom === "number" && names[i] !== "DelegateTrader" && GUARD_ERRORS[custom]) {
+    const g = GUARD_ERRORS[custom];
+    return `${where}: ${g.name} (${custom})${g.msg ? `, ${g.msg}` : ""}`;
+  }
+  return `${where}: ${JSON.stringify(e)}`;
 }

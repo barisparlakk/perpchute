@@ -10,6 +10,8 @@ if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 const nextConfig: NextConfig = {
   // @ripcord/shared ships raw TypeScript (src/index.ts), so Next must compile it.
   transpilePackages: ["@ripcord/shared"],
+  // Recorded fork rescues read with fs at request time (see app/api/rescues/stream); ship them with the function.
+  outputFileTracingIncludes: { "/api/rescues/stream": ["./data/**"] },
   reactStrictMode: true,
 };
 

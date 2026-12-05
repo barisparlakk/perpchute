@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { RescueEvent, RescueKind } from "@ripcord/shared";
-import { shortAddr } from "@/lib/format";
+import { perpSymbol, rescuerLabel, shortAddr } from "@/lib/format";
 import { ParachuteMark } from "./ParachuteMark";
 import { Card } from "./ui/Card";
 import { DataBadge } from "./ui/DataBadge";
 import { TierPill } from "./ui/TierPill";
 
-type Source = "live" | "fixture";
+type Source = "live" | "recorded" | "fixture";
 type Conn = "connecting" | "open" | "reconnecting";
 
 const MAX_EVENTS = 30;
@@ -24,12 +24,14 @@ export function RescueTimeline({ highlight }: { highlight?: string | null }) {
   const [conn, setConn] = useState<Conn>("connecting");
   const [events, setEvents] = useState<RescueEvent[]>([]);
   const sourceRef = useRef<Source | null>(null);
+  const [recordedAt, setRecordedAt] = useState<number | null>(null);
   const now = useNow(1000);
 
   useEffect(() => {
     const es = new EventSource("/api/rescues/stream");
     const onSource = (m: MessageEvent) => {
-      const s = (JSON.parse(m.data) as { source: Source }).source;
+      const { source: s, recordedAt: at } = JSON.parse(m.data) as { source: Source; recordedAt?: number };
+      setRecordedAt(at ?? null);
       // Never mix demo and live events in one list.
       if (sourceRef.current && sourceRef.current !== s) setEvents([]);
       sourceRef.current = s;
@@ -65,19 +67,28 @@ export function RescueTimeline({ highlight }: { highlight?: string | null }) {
         </div>
         {source === "fixture" ? (
           <DataBadge source="fixture" />
+        ) : source === "recorded" ? (
+          <DataBadge source="synthetic" label="Recorded · fork demo" title="Real rescues recorded on the local mainnet fork, replayed here" />
         ) : source === "live" ? (
-          <DataBadge source="live" label="Live · rescuer" title="Streamed from the Ripcord rescuer" />
+          <DataBadge source="live" label="Live · rescuer" title="Streamed from the PerpChute rescuer" />
         ) : null}
       </div>
       {source === "fixture" && (
         <p className="text-mute mt-1 text-xs">The rescuer isn&apos;t connected, so this replays sample rescues. Numbers are not real.</p>
+      )}
+      {source === "recorded" && (
+        <p className="text-mute mt-1 text-xs">
+          Replaying real rescues the Guard executed on a local mainnet fork
+          {recordedAt ? ` (recorded ${new Date(recordedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })})` : ""}. Times are
+          replayed; scores, sizes and bounties are as recorded.
+        </p>
       )}
 
       {!latest ? (
         <div className="border-line mt-5 flex items-center gap-3 rounded-2xl border border-dashed p-6">
           <ParachuteMark className="text-mute h-6 w-6" />
           <p className="text-mute text-sm">
-            {conn === "connecting" ? "Connecting to the rescuer…" : "Waiting for rescues. They appear here the moment the rescuer pulls the ripcord."}
+            {conn === "connecting" ? "Connecting to the rescuer…" : "Waiting for rescues. They appear here the moment the rescuer deploys the chute."}
           </p>
         </div>
       ) : (
@@ -111,7 +122,8 @@ function HeroRescue({ ev, now, mine }: { ev: RescueEvent; now: number; mine: boo
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="flex items-center gap-2">
           <ParachuteMark className="text-chute h-4 w-4" />
-          <span className="text-chute font-medium">Ripcord pulled</span>
+          <span className="text-chute font-medium">{ev.mode === "shadow" ? "PerpChute would deploy (simulated)" : ev.mode === "replay" ? "PerpChute deployed (replay)" : "PerpChute deployed"}</span>
+          <KindChip kind={ev.kind} />
           <ModeChip mode={ev.mode} />
           {mine && <span className="bg-text/10 rounded-full px-2 py-0.5">Your account</span>}
         </span>
@@ -120,6 +132,7 @@ function HeroRescue({ ev, now, mine }: { ev: RescueEvent; now: number; mine: boo
 
       <p className="mt-3 text-lg">
         {kindText(ev.kind, ev.symbol, ev.sizeLots)}
+        {ev.kind === "CancelRiskIncreasing" && <span className="text-safe">, position untouched</span>}
         <span className="text-mute"> · {shortAddr(ev.trader.authority)}{ev.trader.subaccountIndex > 0 ? ` #${ev.trader.subaccountIndex}` : ""}</span>
       </p>
 
@@ -145,7 +158,7 @@ function HeroRescue({ ev, now, mine }: { ev: RescueEvent; now: number; mine: boo
 
       <dl className="mt-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
         <Fact k="Bounty paid" v={ev.mode === "shadow" ? "none (not sent)" : `$${bounty.toFixed(2)}`} />
-        <Fact k="Rescuer" v={ev.rescuer ? shortAddr(ev.rescuer) : "—"} mono />
+        <Fact k="Rescuer" v={rescuerLabel(ev.rescuer)} mono={!!ev.rescuer && !ev.rescuer.startsWith("replay:")} />
         <Fact k="Slot" v={ev.slot != null ? ev.slot.toLocaleString("en-US") : "—"} mono />
         <Fact k="Transaction" v={ev.signature ? shortAddr(ev.signature) : ev.mode === "shadow" ? "simulated only" : "—"} mono />
       </dl>
@@ -177,6 +190,7 @@ function RescueRow({ ev, now, mine }: { ev: RescueEvent; now: number; mine: bool
     <li className="border-line flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border px-3 py-2 text-sm">
       <span className="flex items-center gap-2">
         <ModeChip mode={ev.mode} />
+        <KindChip kind={ev.kind} />
         <span>{kindText(ev.kind, ev.symbol, ev.sizeLots)}</span>
         {mine && <span className="text-mute text-xs">· yours</span>}
       </span>
@@ -220,8 +234,19 @@ function ConnDot({ conn }: { conn: Conn }) {
 }
 
 function kindText(kind: RescueKind, symbol: string, sizeLots: string): string {
-  if (kind === "CancelRiskIncreasing") return `Cancelled risk-increasing orders${symbol && symbol !== "ALL" ? ` on ${symbol}` : ""}`;
-  return `Reduce-only close ${Number(sizeLots).toLocaleString("en-US")} lots ${symbol}`;
+  const sym = perpSymbol(symbol);
+  if (kind === "CancelRiskIncreasing") return `Risky orders cancelled${sym && sym !== "ALL" ? ` on ${sym}` : ""}`;
+  return `Position trimmed: reduce-only close of ${Number(sizeLots).toLocaleString("en-US")} lots ${sym}`;
+}
+
+const KIND: Record<RescueKind, { label: string; title: string }> = {
+  CancelRiskIncreasing: { label: "Cancel", title: "Cancelled resting orders that would add to the position. The position itself was not touched." },
+  ReduceOnly: { label: "Reduce", title: "Closed part of the position with a reduce-only order inside the price band." },
+};
+
+function KindChip({ kind }: { kind: RescueKind }) {
+  const k = KIND[kind];
+  return <span title={k.title} className="border-line rounded-full border px-2 py-0.5 text-xs">{k.label}</span>;
 }
 
 function scoreColor(s: number) {

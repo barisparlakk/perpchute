@@ -12,9 +12,9 @@ export default function ShadowIndex() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-14">
       <p className="text-chute text-sm font-medium">Shadow mode · read-only</p>
-      <h1 className="mt-3 text-3xl font-semibold tracking-tight">What would Ripcord do for this trader, right now?</h1>
+      <h1 className="mt-3 text-3xl font-semibold tracking-tight">What would PerpChute do for this trader, right now?</h1>
       <p className="text-mute mt-3">
-        Paste any Phoenix trader wallet. Ripcord reads its live margin on mainnet, scores the risk and shows the rescue it would
+        Paste any Phoenix trader wallet. PerpChute reads its live margin on mainnet, scores the risk and shows the rescue it would
         perform. Nothing is signed or sent.
       </p>
       <div className="mt-8">

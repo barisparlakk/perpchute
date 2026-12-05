@@ -1,4 +1,4 @@
-/** Ripcord mark: a parachute canopy with rigging lines. Inherits currentColor. */
+/** PerpChute mark: a parachute canopy with rigging lines. Inherits currentColor. */
 export function ParachuteMark({ className = "h-6 w-6" }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" className={className}>

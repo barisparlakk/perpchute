@@ -16,7 +16,7 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4">
         <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
           <ParachuteMark className="text-chute h-7 w-7" />
-          Ripcord
+          PerpChute
         </Link>
         <nav className="text-mute hidden gap-5 text-sm md:flex">
           {NAV.map((n) => (
