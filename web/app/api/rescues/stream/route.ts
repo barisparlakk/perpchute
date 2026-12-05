@@ -1,8 +1,7 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import type { RescueEvent } from "@ripcord/shared";
 import rescueEventsFixture from "@ripcord/shared/fixtures/rescue-events.json";
 import { USE_FIXTURES } from "@/lib/env";
+import { recordedEvents } from "@/lib/rescues";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,27 +24,6 @@ const frame = (event: string | null, data: unknown) => enc.encode(`${event ? `ev
 const FIXTURE_FIRST_MS = 1500;
 const FIXTURE_EVERY_MS = 9000;
 const HEARTBEAT_MS = 15000;
-
-const RECORDED_PATH = join(process.cwd(), "data", "recorded-rescues.jsonl");
-
-/** Rescues recorded on the fork (fork mode only, valid RescueEvents). null when there is no recording. */
-async function recordedEvents(): Promise<RescueEvent[] | null> {
-  try {
-    const lines = (await readFile(RECORDED_PATH, "utf8")).split("\n").filter((l) => l.trim());
-    const evs = lines
-      .map((l) => {
-        try {
-          return JSON.parse(l) as RescueEvent;
-        } catch {
-          return null;
-        }
-      })
-      .filter((e): e is RescueEvent => !!e && e.mode === "fork" && typeof e.preScore === "number" && typeof e.postScore === "number" && !!e.trader);
-    return evs.length ? evs.sort((a, b) => a.ts - b.ts) : null;
-  } catch {
-    return null;
-  }
-}
 
 export async function GET(req: Request) {
   const upstream = USE_FIXTURES ? null : await connectRescuer(req.signal);

@@ -14,6 +14,7 @@ const nextConfig: NextConfig = {
   // Replay lab results (Agent C, committed) are read the same way when the Risk API is unreachable.
   outputFileTracingIncludes: {
     "/api/rescues/stream": ["./data/**"],
+    "/rescuers": ["./data/**"],
     "/replay": ["../risk/data/sample/replay/*.json"],
     "/": ["../risk/data/sample/replay/*.json"],
   },

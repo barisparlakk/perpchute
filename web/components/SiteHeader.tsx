@@ -8,6 +8,7 @@ const NAV = [
   { href: "/protect", label: "Protect" },
   { href: "/shadow", label: "Shadow" },
   { href: "/replay", label: "Replay lab" },
+  { href: "/rescuers", label: "Rescuers" },
 ];
 
 export function SiteHeader() {
