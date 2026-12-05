@@ -67,3 +67,41 @@ def test_episode_too_late_when_crossing_in_liquidation_bar():
                   notional_usd=1000.0, n_fills=1)
     res = replay_episode([ev], {}, bars, [b["time"] for b in bars], R, 0.00035, BAL)
     assert res.too_late and not res.steps and not res.prevented
+
+
+def test_steps_sized_against_current_position_like_the_guard():
+    """Guard rules.rs: step_bps is of the CURRENT position, window sum ≤ maxTotalBps (7500).
+    With an unreachable target each balanced step hits the 25% cap: 10 → 7.5 → 5.625 →
+    4.21875, then the 7500 bps window is full and the 4th step is refused."""
+    p, q0, fee = 100.4, 10.0, 0.00035
+    pol = BAL.model_copy(update={"target_score": 0})
+    pos = Pos("long", q0, 21.0, p, R)  # score 1000·20.08/21 = 956
+    used, sizes = 0, []
+    for _ in range(3):
+        st = rescue_step(pos, p, q0, pol, fee, used, 0)
+        assert st.step_bps == 2500
+        assert st.size == pytest.approx(0.25 * pos.q)
+        sizes.append(st.frac_of_original)
+        pos = Pos("long", pos.q - st.size, pos.ec_at(p) - st.cost_usd, p, R)
+        used += st.step_bps
+    assert sizes == pytest.approx([0.25, 0.1875, 0.140625])
+    assert pos.q == pytest.approx(q0 * 0.75 ** 3)
+    assert used == 7500
+    assert rescue_step(pos, p, q0, pol, fee, used, 0) is None
+
+
+def test_step_limited_by_window_room():
+    """5000 bps already used out of 7500 with a 3500 bps max step: only 2500 bps of current."""
+    agg = PRESETS["aggressive"]
+    pos = Pos("long", 4.0, 8.0, 100.4, R)  # score ≈ 1004
+    st = rescue_step(pos, 100.4, 10.0, agg, 0.00035, 5000, 0)
+    assert st.step_bps == 2500 and st.size == pytest.approx(1.0)
+    assert st.frac_of_original == pytest.approx(0.1)
+
+
+def test_step_rejected_below_min_improvement():
+    """Guard rejects pre − post < minImprovement. Nearly no collateral headroom: a 5% step
+    (window room 500 bps) cannot lower the score by 50."""
+    pos = Pos("long", 10.0, 20.5, 100.4, R)  # score 979.5
+    st = rescue_step(pos, 100.4, 10.0, BAL, 0.00035, 7000, 0)
+    assert st is None

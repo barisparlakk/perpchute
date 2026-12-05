@@ -12,8 +12,10 @@ Reconstruction (documented in DATA.md; reported, never hidden):
   MM(p) = r·Q·p. Only the price path matters (D-009).
 * Trigger: last upward crossing of policy.triggerScore on 1m mark closes before the liquidation
   bar. A trigger that is not at least one full bar before the liquidation counts as too late.
-* Rescue: at the trigger bar close, close the smallest 5% step ≤ maxStepBps that reaches
-  targetScore (else maxStep). Re-check each later bar while score ≥ trigger, up to maxTotalBps.
+* Rescue: at the trigger bar close, close the smallest 5%-of-current step ≤ maxStepBps that
+  reaches targetScore (else maxStep). Re-check each later bar while score ≥ trigger. Like the
+  Guard (D-010), step bps are of the CURRENT position and their sum is capped at maxTotalBps;
+  a step improving the score by less than minImprovement is rejected.
   Cost per step = ASSUMED_SLIPPAGE_BPS (no historical book exists) + the market taker fee.
   Bounty per step = min(bountyBase + bountyBps·notional, bountyCap) (paid from escrow).
 * After the trigger, the position (smaller) is liquidated if markLow (long) / markHigh (short)
@@ -90,6 +92,7 @@ class Step:
     bounty_usd: float
     score_before: float
     score_after: float
+    step_bps: int = 0  # fraction of the CURRENT position, as the Guard counts it
 
 
 @dataclass
@@ -115,6 +118,7 @@ class EpisodeResult:
     saved: dict[str, float | None] = field(default_factory=dict)
     prevented: bool = False
     loss_after_trigger_usd: float = 0.0
+    rejected_min_improvement: int = 0  # bars where the best allowed step improved < minImprovement
 
 
 def bounty_usd(policy: Policy, notional: float) -> float:
@@ -123,31 +127,43 @@ def bounty_usd(policy: Policy, notional: float) -> float:
     return min(base + notional * policy.bounty_bps / 10_000, cap)
 
 
-def rescue_step(pos: Pos, p: float, q0: float, policy: Policy, fee: float, done_frac: float,
+def rescue_step(pos: Pos, p: float, q0: float, policy: Policy, fee: float, used_bps: int,
                 t: int) -> Step | None:
-    """Smallest grid step (fraction of the ORIGINAL size, like maxStepBps) reaching target."""
-    max_step = policy.max_step_bps / 10_000
-    room = policy.max_total_bps / 10_000 - done_frac
-    if room <= 1e-9 or pos.q <= 0:
+    """Smallest grid step reaching target, sized like the Guard (rules.rs, D-010).
+
+    The Guard measures every step against the CURRENT position: `step_bps = ceil(size/|pos|)`
+    must be ≤ maxStepBps, and the bps of all steps in the 216,000-slot (~24h) window add up to
+    ≤ maxTotalBps (`apply_window`). So three balanced 25% steps use 7500 bps but close only
+    1 − 0.75³ ≈ 58% of the original. `used_bps` is the window total so far (the window is longer
+    than any replay horizon, so it never rolls here; the 25-slot cooldown is shorter than a bar).
+    The grid is 5% of the current position. A step improving the score by less than
+    minImprovement is rejected by the Guard: returns None (the caller counts it).
+    """
+    room_bps = policy.max_total_bps - used_bps
+    if room_bps <= 0 or pos.q <= 0:
         return None
     s0 = pos.score_at(p)
+    grid_bps = round(GRID * 10_000)
     chosen = None
     k = 1
-    while k * GRID <= max_step + 1e-9 and k * GRID <= room + 1e-9:
-        f = k * GRID
-        q = min(f * q0, pos.q)
+    while k * grid_bps <= min(policy.max_step_bps, room_bps):
+        bps = k * grid_bps
+        q = pos.q * bps / 10_000
         cost = q * p * (ASSUMED_SLIPPAGE_BPS / 10_000 + fee)
         trial = Pos(pos.side, pos.q - q, pos.ec_at(p) - cost, p, pos.r)
         s1 = trial.score_at(p)
-        chosen = (f, q, cost, s1)
+        chosen = (bps, q, cost, s1)
         if s1 <= policy.target_score:
             break
         k += 1
     if chosen is None:
         return None
-    f, q, cost, s1 = chosen
-    return Step(t=t, price=p, frac_of_original=f, size=q, cost_usd=cost,
-                bounty_usd=bounty_usd(policy, q * p), score_before=s0, score_after=s1)
+    bps, q, cost, s1 = chosen
+    if s0 - s1 < policy.min_improvement:
+        return None
+    return Step(t=t, price=p, frac_of_original=q / q0, size=q, cost_usd=cost,
+                bounty_usd=bounty_usd(policy, q * p), score_before=s0, score_after=s1,
+                step_bps=bps)
 
 
 def replay_episode(ep: list[L.LiqEvent], resolved: dict, bars: list[dict], times: list[int],
@@ -190,7 +206,7 @@ def replay_episode(ep: list[L.LiqEvent], resolved: dict, bars: list[dict], times
     out.loss_after_trigger_usd = base.ec_at(p_trig) - out.equity_without
 
     pos = Pos(side, q0, base.ec_at(p_trig), p_trig, r)
-    done = 0.0
+    used_bps = 0
     bounties = 0.0
     end_idx = {h: min(k + m, len(bars) - 1) if k + m < len(bars) else None
                for h, m in HORIZONS_MIN.items()}
@@ -215,10 +231,12 @@ def replay_episode(ep: list[L.LiqEvent], resolved: dict, bars: list[dict], times
                 break
         p = float(bar["markClose"])
         if pos.q > 0 and pos.score_at(p) >= policy.trigger_score:
-            st = rescue_step(pos, p, q0, policy, fee, done, int(bar["time"]) + BAR_MS)
+            st = rescue_step(pos, p, q0, policy, fee, used_bps, int(bar["time"]) + BAR_MS)
+            if st is None and used_bps < policy.max_total_bps:
+                out.rejected_min_improvement += 1
             if st is not None:
                 pos = Pos(side, pos.q - st.size, pos.ec_at(p) - st.cost_usd, p, r)
-                done += st.frac_of_original
+                used_bps += st.step_bps
                 bounties += st.bounty_usd
                 out.steps.append(st)
         for h, idx in end_idx.items():
@@ -312,6 +330,9 @@ def summarize(preset: str, policy: Policy, results: list[EpisodeResult], start: 
         "medianKeptFractionPrevented": (round(statistics.median(x.kept_fraction for x in prevented),
                                               3) if prevented else None),
         "resolvedTraders": sum(1 for x in results if x.authority),
+        "stepSizing": "Guard: step bps of the current position, sum ≤ maxTotalBps (D-010)",
+        "steps": sum(len(x.steps) for x in results),
+        "barsRejectedMinImprovement": sum(x.rejected_min_improvement for x in results),
     }
     return {"summary": summary, "extra": extra, "events": [asdict(x) for x in results]}
 
