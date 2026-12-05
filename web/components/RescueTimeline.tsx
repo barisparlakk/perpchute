@@ -111,7 +111,7 @@ function HeroRescue({ ev, now, mine }: { ev: RescueEvent; now: number; mine: boo
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="flex items-center gap-2">
           <ParachuteMark className="text-chute h-4 w-4" />
-          <span className="text-chute font-medium">PerpChute deployed</span>
+          <span className="text-chute font-medium">{ev.mode === "shadow" ? "PerpChute would deploy (simulated)" : ev.mode === "replay" ? "PerpChute deployed (replay)" : "PerpChute deployed"}</span>
           <KindChip kind={ev.kind} />
           <ModeChip mode={ev.mode} />
           {mine && <span className="bg-text/10 rounded-full px-2 py-0.5">Your account</span>}
