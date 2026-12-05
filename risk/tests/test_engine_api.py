@@ -155,3 +155,26 @@ def test_tier_from_margins_matches_sdk_ladder():
     tv = json.loads(MAINNET.read_text())
     tv.pop("riskTier")
     assert engine.map_tier(None, 79.0, tv) == "Safe"  # EC 9.15 ≥ IM 1.45
+
+
+def test_replay_routes_serve_committed_results(monkeypatch):
+    """Live mode: /replay/* serve data/sample/replay/<preset>.json (real liquidations)."""
+    monkeypatch.setenv("RIPCORD_RISK_MODE", "live")
+    monkeypatch.setattr(api_mod.at_risk.scanner(), "warm_up", lambda: None, raising=False)
+    c = TestClient(api_mod.app)
+    r = c.get("/replay/summary?preset=balanced")
+    assert r.status_code == 200 and r.headers["x-ripcord-source"] == "replay-phoenix-rest"
+    s = r.json()
+    assert s["preset"] == "balanced" and s["liquidationsInWindow"] == 2771
+    assert s["dataSource"] == "phoenix-rest"
+    r = c.get("/replay/events?preset=balanced&limit=3000")
+    assert r.status_code == 200 and r.headers["x-total-count"] == "2771"
+    ev = r.json()
+    assert len(ev) == 2771
+    assert sum(e["prevented"] for e in ev) == s["liquidationsPrevented"]
+    stepped = next(e for e in ev if e["rescueSteps"])
+    st = stepped["rescueSteps"][0]
+    assert st["kind"] == "ReduceOnly" and 0 < st["reduceFraction"] <= 0.25
+    assert st["sizeLots"].isdigit()
+    assert stepped["trader"]["authority"].startswith(("anon-", "unresolved"))
+    assert len(c.get("/replay/events?preset=aggressive&limit=5&offset=10").json()) == 5

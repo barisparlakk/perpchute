@@ -6,7 +6,8 @@ Modes (env RIPCORD_RISK_MODE):
   fixtures  every route returns packages/shared/fixtures/* (fake numbers) — for offline dev.
 
 Every response carries `X-Ripcord-Source: live | fixture | replay-<dataSource>` so a client can
-never confuse fixture numbers with real ones.
+never confuse fixture numbers with real ones. `/replay/*` serves the committed replay results
+(data/sample/replay/, real liquidations, see replay_store.py) in live mode.
 
 Run: uv run uvicorn ripcord_risk.api:app --port 8000
 """
@@ -19,7 +20,7 @@ import time
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import __version__, at_risk, fixtures, planner
+from . import __version__, at_risk, fixtures, planner, replay_store
 from .data.phoenix import PhoenixNotFound, PhoenixUnavailable
 from .engine import live_snapshot
 from .schemas import (
@@ -34,7 +35,8 @@ from .schemas import (
 
 app = FastAPI(title="Ripcord Risk API", version=__version__)
 app.add_middleware(
-    CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"]
+    CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"],
+    expose_headers=["X-Ripcord-Source", "X-Total-Count"],
 )
 
 SOURCE_HEADER = "X-Ripcord-Source"
@@ -109,22 +111,41 @@ def plan(req: PlanRequest, response: Response) -> RescuePlan:
     return p
 
 
+def _replay_source(preset: str) -> str:
+    return f"replay-{replay_store.data_source(preset)}"
+
+
 @app.get("/replay/summary", response_model=ReplaySummary, response_model_by_alias=True)
 def replay_summary(response: Response, preset: PresetName = "balanced") -> ReplaySummary:
-    # INTEGRATION: real replay lab lands in M4; fixture is labelled dataSource="synthetic".
-    response.headers[SOURCE_HEADER] = "fixture"
-    s = fixtures.replay_summary()
-    return s.model_copy(update={"preset": preset})
+    if mode() == "fixtures":
+        response.headers[SOURCE_HEADER] = "fixture"
+        return fixtures.replay_summary().model_copy(update={"preset": preset})
+    try:
+        s = replay_store.summary(preset)
+    except replay_store.ReplayMissing as e:
+        raise HTTPException(503, str(e)) from e
+    response.headers[SOURCE_HEADER] = _replay_source(preset)
+    return s
 
 
 @app.get("/replay/events", response_model=list[ReplayEvent], response_model_by_alias=True)
 def replay_events(
     response: Response,
     preset: PresetName = "balanced",
-    limit: int = Query(100, ge=1, le=1000),
+    limit: int = Query(100, ge=1, le=5000),
+    offset: int = Query(0, ge=0),
 ) -> list[ReplayEvent]:
-    response.headers[SOURCE_HEADER] = "fixture"
-    return fixtures.replay_events()[:limit]
+    """Every liquidation episode of the 30-day window (2,771), in liquidation-time order."""
+    if mode() == "fixtures":
+        response.headers[SOURCE_HEADER] = "fixture"
+        return fixtures.replay_events()[:limit]
+    try:
+        evs = replay_store.events(preset)
+    except replay_store.ReplayMissing as e:
+        raise HTTPException(503, str(e)) from e
+    response.headers[SOURCE_HEADER] = _replay_source(preset)
+    response.headers["X-Total-Count"] = str(len(evs))
+    return evs[offset : offset + limit]
 
 
 @app.get("/markets/at-risk", response_model=list[RiskSnapshot], response_model_by_alias=True)
