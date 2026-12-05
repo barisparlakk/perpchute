@@ -152,7 +152,10 @@ _Last human sync: —_
   - **`/replay` (2df9b48)** from C's real results. `web/lib/replay.ts`: Risk API `/replay/summary` + `/replay/events` → committed `risk/data/sample/replay/<preset>.json` (same event mapping as `replay_store.py`; traced into the Vercel bundle) → labelled fixture. Preset cards with conservative first (42.8%, 1,186 of 2,771), net saved, bounties + slippage, median warning, too-late count, liquidations per day by outcome (SVG), by-market bars, and every episode, filterable by prevented / rescued-but-liquidated / no rescue and sorted by loss at stake. Badge "Real Phoenix data" only when `dataSource` is `phoenix-rest`/`onchain-logs`. The landing headline uses conservative and no longer shows a false-positive stat (not measurable on a liquidated-only set).
   - **`/rescuers` (8d48ca2):** rescuer `/stats` (fork rescuers or replay bots, labelled from `/health` mode, never mixed) → aggregated `web/data/recorded-rescues.jsonl` → fixture fork events with "Demo data". Not checked against a live rescuer (none running here).
   - **M6 (6acfeb5):** mobile nav row (nav was hidden on phones), demo-mode banner (mainnet = shadow mode, never sends; fork = local copy of mainnet), loading skeleton, error boundary, 404. `/`, `/replay`, `/protect`, `/shadow/…`, `/dashboard` checked at 375 px: no horizontal scroll.
-- **Next:** OG image check on the deployed URL; copy review with Barış; commit `web/data/recorded-rescues.jsonl` once Selim's recorded fork rescues (PR #15) land.
+- **Done (Sun Dec 6, night):**
+  - **Recorded rescues on the public timeline (f458e45):** `web/data/recorded-rescues.jsonl` = B's `rescuer/fixtures/recorded-rescues.jsonl` from PR #15, verbatim (4 fork rescues). Without `RESCUER_EVENTS_URL` the stream now says `source: "recorded"` ("Recorded · fork demo") instead of `fixture`, and `/rescuers` aggregates the same events. The file is in the Vercel trace for `/api/rescues/stream` and `/rescuers` (checked in `.next/**/*.nft.json`). Only applies if `NEXT_PUBLIC_USE_FIXTURES` is unset on Vercel.
+  - **`/spike` removed (c85d50a):** the S6 dev page is gone (404). `scripts/spike-rise.ts` stays as a CLI tool; `/api/phoenix/trader/[authority]` now has no caller in the UI (left in place).
+- **Next:** OG image check on the deployed URL; copy review with Barış.
 - **Blocked:** nothing.
 - **Needs from others:**
   - **Selim / B (≈10 min, on a running fork, no wallet needed): the only missing proof of the Guard wiring.** In `web/`: `NEXT_PUBLIC_FORK_ENABLED=1 RPC_URL_FORK=http://127.0.0.1:8899 pnpm dev`. Fund the unprotected twin's wallet with ≥ 1 USDC on the fork first (`fundWallet` cheat), else the route stops at "USDC short" and skips the simulation. Then:
@@ -161,7 +164,6 @@ _Last human sync: —_
     curl -s localhost:3000/api/protect/build -H 'content-type: application/json' -d '{"network":"fork","action":"revoke","owner":"<PROTECTED_TWIN_WALLET>","subaccountIndex":0}' | jq '{signable,blockers,err:.simulation.err}'
     ```
     Pass = `signable: true`, `blockers: []`, `err: null` for both (simulation runs with `sigVerify: false`).
-  - **B:** a recent `rescuer/data/events.jsonl` from a rehearsal (cancel + reduce), so the public timeline can replay real events instead of the fixture.
   - **Humans:** root README heading → PerpChute (outside D's lane). Paste `NEXT_PUBLIC_SITE_URL` + the `GUARD_PROGRAM_ID` comment change into `web/.env.example`.
 - **Preview URL:** — (Barış creates the Vercel project)
 
