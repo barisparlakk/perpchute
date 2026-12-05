@@ -33,7 +33,7 @@ from .schemas import (
     RiskSnapshot,
 )
 
-app = FastAPI(title="Ripcord Risk API", version=__version__)
+app = FastAPI(title="PerpChute Risk API", version=__version__)
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"],
     expose_headers=["X-Ripcord-Source", "X-Total-Count"],
