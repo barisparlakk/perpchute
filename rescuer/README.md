@@ -76,6 +76,8 @@ If `pnpm` is not on PATH, run the same scripts directly:
 
 A `CancelRiskIncreasing` event has `sizeLots: "0"` (the position is untouched).
 
+`fixtures/recorded-rescues.jsonl`: four real fork rescues (cancel + reduce for a short twin and a long twin, Guard D-112), one `RescueEvent` per line; copy it to `web/data/recorded-rescues.jsonl` for the public timeline.
+
 ## Rescue logic
 
 1. **Plan** (Risk API `POST /plan`, else the local planner):
