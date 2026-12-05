@@ -111,12 +111,19 @@ def plan(req: PlanRequest, response: Response) -> RescuePlan:
     return p
 
 
+# The pitch headline (42.8% of real liquidations prevented) is the conservative preset;
+# a bare /replay/* request must return that number. Explicit ?preset= still wins.
+REPLAY_DEFAULT_PRESET: PresetName = "conservative"
+
+
 def _replay_source(preset: str) -> str:
     return f"replay-{replay_store.data_source(preset)}"
 
 
 @app.get("/replay/summary", response_model=ReplaySummary, response_model_by_alias=True)
-def replay_summary(response: Response, preset: PresetName = "balanced") -> ReplaySummary:
+def replay_summary(
+    response: Response, preset: PresetName = REPLAY_DEFAULT_PRESET
+) -> ReplaySummary:
     if mode() == "fixtures":
         response.headers[SOURCE_HEADER] = "fixture"
         return fixtures.replay_summary().model_copy(update={"preset": preset})
@@ -131,7 +138,7 @@ def replay_summary(response: Response, preset: PresetName = "balanced") -> Repla
 @app.get("/replay/events", response_model=list[ReplayEvent], response_model_by_alias=True)
 def replay_events(
     response: Response,
-    preset: PresetName = "balanced",
+    preset: PresetName = REPLAY_DEFAULT_PRESET,
     limit: int = Query(100, ge=1, le=5000),
     offset: int = Query(0, ge=0),
 ) -> list[ReplayEvent]:

@@ -178,3 +178,20 @@ def test_replay_routes_serve_committed_results(monkeypatch):
     assert st["sizeLots"].isdigit()
     assert stepped["trader"]["authority"].startswith(("anon-", "unresolved"))
     assert len(c.get("/replay/events?preset=aggressive&limit=5&offset=10").json()) == 5
+
+
+def test_replay_routes_default_to_conservative(monkeypatch):
+    """No ?preset= → the pitch headline preset (conservative, 42.8% prevented)."""
+    monkeypatch.setenv("RIPCORD_RISK_MODE", "live")
+    monkeypatch.setattr(api_mod.at_risk.scanner(), "warm_up", lambda: None, raising=False)
+    c = TestClient(api_mod.app)
+    s = c.get("/replay/summary").json()
+    assert s["preset"] == "conservative"
+    assert s["liquidationsPrevented"] == 1186 and s["preventedPct"] == pytest.approx(42.8, abs=0.05)
+    assert c.get("/replay/summary?preset=balanced").json()["preventedPct"] == pytest.approx(
+        33.09, abs=0.05
+    )
+    r = c.get("/replay/events?limit=3000")
+    assert sum(e["prevented"] for e in r.json()) == 1186
+    monkeypatch.setenv("RIPCORD_RISK_MODE", "fixtures")
+    assert c.get("/replay/summary").json()["preset"] == "conservative"
