@@ -80,7 +80,10 @@ _Last human sync: —_
 
   D-009 proposed triggers 500 / 700 / 800: 69.2% / 49.6% / 39.1% (were 92.0 / 70.4 / 50.8).
   **Honest reading:** "$ saved" is still noise, dominated by a few whales. Pitch the prevented % and the position kept. **The 68.5% figure is gone: use 47.8% (conservative as defined today).**
-- **Next:** smoke-test `/markets/at-risk`, start the snapshot logger (real false positives), then M5 LightGBM if time remains.
+  - `/markets/at-risk` smoke-tested live (VPN on): the first answer comes after ~3 min of warm-up (300 of the 1,421 watchlist traders), then the top 5 real accounts ranked by P(liq 1h); the top one is Cancellable 753.
+  - **Snapshot logger running** since Sat Dec 5 ~22:00 Istanbul, every 5 min, stops by itself after 60h. Output: `risk/data/snapshots/*.jsonl`, log: `risk/data/snapshots.log`. Stop it with `pkill -f ripcord_risk.snapshot_logger`. It needs the VPN and the machine awake.
+- **Next:** read the logger's first false positives (trigger crossed, no liquidation) on Monday for the pitch.
+  - M5 LightGBM is **not planned before the freeze**. The liquidated-only set has no negatives, and honest labels need the logger's forward data. The baseline stays the model (`model: "baseline"`).
 - **Blocked:** none.
 - **Needs from others:**
   - **Selim / B (bot leaderboard):** the replay file is `risk/data/sample/replay/<preset>.json` (from `rescuer/` under `pnpm --filter`: `../risk/data/sample/replay/<preset>.json`). Same format as before; each step also has `step_bps` (of the current position). `frac_of_original` keeps its meaning. `/replay/events` now allows `limit` up to 5000.
