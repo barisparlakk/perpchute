@@ -4,11 +4,16 @@ import Link from "next/link";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { RescueTimeline } from "@/components/RescueTimeline";
 import { TraderRiskPanel } from "@/components/TraderRiskPanel";
+import { NoPhoenixAccess, usePhoenixAccess } from "@/components/PhoenixAccessGate";
 import { Card } from "@/components/ui/Card";
 import { WalletButton } from "@/components/WalletButton";
+import { useNetwork } from "@/components/NetworkProvider";
 
 export function DashboardClient() {
   const { publicKey, connecting } = useWallet();
+  const { network } = useNetwork();
+  // Invite gate on mainnet only: fork demo wallets are fresh keys without an invite.
+  const access = usePhoenixAccess(publicKey?.toBase58() ?? null, network === "mainnet");
 
   if (!publicKey) {
     return (
@@ -30,6 +35,14 @@ export function DashboardClient() {
   }
 
   const authority = publicKey.toBase58();
+  if (access?.status === "no-invite") {
+    return (
+      <div className="mt-6 space-y-6">
+        <NoPhoenixAccess />
+        <RescueTimeline />
+      </div>
+    );
+  }
   return (
     <div className="mt-6 space-y-6">
       <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
