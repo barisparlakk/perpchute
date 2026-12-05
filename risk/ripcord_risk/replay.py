@@ -119,12 +119,46 @@ class EpisodeResult:
     prevented: bool = False
     loss_after_trigger_usd: float = 0.0
     rejected_min_improvement: int = 0  # bars where the best allowed step improved < minImprovement
+    window_used_at_trigger_bps: int = 0  # Guard window already used by this trader's earlier episodes
 
 
 def bounty_usd(policy: Policy, notional: float) -> float:
     base = int(policy.bounty_base) / 1e6
     cap = int(policy.bounty_cap) / 1e6
     return min(base + notional * policy.bounty_bps / 10_000, cap)
+
+
+WINDOW_MS = 216_000 * 400  # Guard window, 216,000 slots at a nominal 400 ms (~24h)
+SLOT_MS = 400
+
+
+@dataclass
+class GuardWindow:
+    """One Protection's rolling state (Guard `apply_window` + cooldown), shared by every episode
+    of the same trader account, so a trader liquidated again within 24h starts with less room.
+    Episodes run one after another in liquidation-time order; when two of a trader's episodes
+    overlap in time, the later one sees all of the earlier one's steps (slightly conservative)."""
+    max_total_bps: int
+    cooldown_ms: int
+    start: int | None = None
+    used: int = 0
+    last_t: int | None = None
+
+    def used_at(self, t: int) -> int:
+        return 0 if self.start is None or t - self.start >= WINDOW_MS else self.used
+
+    def cooling(self, t: int) -> bool:
+        return self.last_t is not None and 0 <= t - self.last_t < self.cooldown_ms
+
+    def add(self, t: int, bps: int) -> None:
+        if self.start is None or t - self.start >= WINDOW_MS:
+            self.start, self.used = t, 0
+        self.used += bps
+        self.last_t = t
+
+
+def new_window(policy: Policy) -> GuardWindow:
+    return GuardWindow(policy.max_total_bps, policy.cooldown_slots * SLOT_MS)
 
 
 def rescue_step(pos: Pos, p: float, q0: float, policy: Policy, fee: float, used_bps: int,
@@ -134,8 +168,8 @@ def rescue_step(pos: Pos, p: float, q0: float, policy: Policy, fee: float, used_
     The Guard measures every step against the CURRENT position: `step_bps = ceil(size/|pos|)`
     must be ≤ maxStepBps, and the bps of all steps in the 216,000-slot (~24h) window add up to
     ≤ maxTotalBps (`apply_window`). So three balanced 25% steps use 7500 bps but close only
-    1 − 0.75³ ≈ 58% of the original. `used_bps` is the window total so far (the window is longer
-    than any replay horizon, so it never rolls here; the 25-slot cooldown is shorter than a bar).
+    1 − 0.75³ ≈ 58% of the original. `used_bps` is the window total so far, across all episodes
+    of the trader account (GuardWindow).
     The grid is 5% of the current position. A step improving the score by less than
     minImprovement is rejected by the Guard: returns None (the caller counts it).
     """
@@ -167,7 +201,8 @@ def rescue_step(pos: Pos, p: float, q0: float, policy: Policy, fee: float, used_
 
 
 def replay_episode(ep: list[L.LiqEvent], resolved: dict, bars: list[dict], times: list[int],
-                   r: float, fee: float, policy: Policy) -> EpisodeResult | None:
+                   r: float, fee: float, policy: Policy, win: GuardWindow | None = None
+                   ) -> EpisodeResult | None:
     e0 = ep[0]
     q0 = sum(e.size for e in ep)
     liq = e0.price
@@ -206,7 +241,8 @@ def replay_episode(ep: list[L.LiqEvent], resolved: dict, bars: list[dict], times
     out.loss_after_trigger_usd = base.ec_at(p_trig) - out.equity_without
 
     pos = Pos(side, q0, base.ec_at(p_trig), p_trig, r)
-    used_bps = 0
+    win = win or new_window(policy)
+    out.window_used_at_trigger_bps = win.used_at(t_trig)
     bounties = 0.0
     end_idx = {h: min(k + m, len(bars) - 1) if k + m < len(bars) else None
                for h, m in HORIZONS_MIN.items()}
@@ -231,12 +267,16 @@ def replay_episode(ep: list[L.LiqEvent], resolved: dict, bars: list[dict], times
                 break
         p = float(bar["markClose"])
         if pos.q > 0 and pos.score_at(p) >= policy.trigger_score:
-            st = rescue_step(pos, p, q0, policy, fee, used_bps, int(bar["time"]) + BAR_MS)
-            if st is None and used_bps < policy.max_total_bps:
-                out.rejected_min_improvement += 1
+            t_close = int(bar["time"]) + BAR_MS
+            used_bps = win.used_at(t_close)
+            st = None
+            if not win.cooling(t_close):
+                st = rescue_step(pos, p, q0, policy, fee, used_bps, t_close)
+                if st is None and used_bps < policy.max_total_bps:
+                    out.rejected_min_improvement += 1
             if st is not None:
                 pos = Pos(side, pos.q - st.size, pos.ec_at(p) - st.cost_usd, p, r)
-                used_bps += st.step_bps
+                win.add(t_close, st.step_bps)
                 bounties += st.bounty_usd
                 out.steps.append(st)
         for h, idx in end_idx.items():
@@ -262,6 +302,7 @@ def run(preset: str, policy: Policy | None = None, symbols=L.DEFAULT_SYMBOLS) ->
     s0, s1 = window()
     start, end = L.day_ms(L.WINDOW_FROM), L.day_ms(L.WINDOW_TO)
     results: list[EpisodeResult] = []
+    jobs = []
     for sym in symbols:
         evs = L.group_events(L.load_fills(sym, start, end))
         if not evs:
@@ -271,9 +312,17 @@ def run(preset: str, policy: Policy | None = None, symbols=L.DEFAULT_SYMBOLS) ->
         bars = fetch_1m(sym, s0, s1, client)
         times = [int(b["time"]) for b in bars]
         for ep in episodes(evs, resolved):
-            res = replay_episode(ep, resolved, bars, times, r, fee, policy)
-            if res is not None:
-                results.append(res)
+            jobs.append((ep[0].ts, ep, bars, times, r, fee))
+    # Time order across markets, so each trader account's Guard window carries forward.
+    windows: dict[tuple, GuardWindow] = {}
+    for _, ep, bars, times, r, fee in sorted(jobs, key=lambda j: j[0]):
+        res0 = resolved.get(ep[0].signature) or {}
+        key = ((res0["authority"], int(res0.get("pdaIndex") or 0), int(res0.get("subaccountIndex") or 0))
+               if res0.get("authority") else ("episode", ep[0].signature))
+        win = windows.setdefault(key, new_window(policy))
+        res = replay_episode(ep, resolved, bars, times, r, fee, policy, win)
+        if res is not None:
+            results.append(res)
     return summarize(preset, policy, results, start, end)
 
 
@@ -333,6 +382,7 @@ def summarize(preset: str, policy: Policy, results: list[EpisodeResult], start: 
         "stepSizing": "Guard: step bps of the current position, sum ≤ maxTotalBps (D-010)",
         "steps": sum(len(x.steps) for x in results),
         "barsRejectedMinImprovement": sum(x.rejected_min_improvement for x in results),
+        "episodesStartingWithUsedWindow": sum(1 for x in results if x.window_used_at_trigger_bps),
     }
     return {"summary": summary, "extra": extra, "events": [asdict(x) for x in results]}
 

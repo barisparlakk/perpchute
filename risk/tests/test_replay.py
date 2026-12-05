@@ -105,3 +105,17 @@ def test_step_rejected_below_min_improvement():
     pos = Pos("long", 10.0, 20.5, 100.4, R)  # score 979.5
     st = rescue_step(pos, 100.4, 10.0, BAL, 0.00035, 7000, 0)
     assert st is None
+
+
+def test_guard_window_carries_across_a_traders_episodes():
+    """One Protection per trader account: 7500 bps used by an earlier episode leave no room
+    within 24h; after the window the room is back. Cooldown blocks a second step 5 s later."""
+    from ripcord_risk.replay import WINDOW_MS, new_window
+
+    win = new_window(BAL)
+    for i in range(3):
+        win.add(i * 60_000, 2500)
+    assert win.used_at(3 * 60_000) == 7500
+    assert win.used_at(WINDOW_MS) == 0
+    assert win.cooling(2 * 60_000 + 5_000) and not win.cooling(2 * 60_000 + 10_000)
+    assert not win.cooling(0)  # a step earlier than the last one (overlapping episodes)
