@@ -15,12 +15,23 @@ ROOT = Path(__file__).resolve().parent
 os.environ.setdefault("RIPCORD_FIXTURES_DIR", str(ROOT / "fixtures"))
 os.environ.setdefault("RIPCORD_REPLAY_DIR", str(ROOT / "data" / "sample" / "replay"))
 
+try:  # ZeroGPU startup check only; the API runs on CPU.
+    import spaces
+except ImportError:  # local runs without the `spaces` package (preinstalled on ZeroGPU Spaces)
+    spaces = None
+
 import gradio as gr
 import uvicorn
 from fastapi.responses import RedirectResponse
 
 from ripcord_risk import replay_store
 from ripcord_risk.api import app
+
+if spaces is not None:
+
+    @spaces.GPU
+    def _zerogpu_marker() -> None:
+        """ZeroGPU startup check only; the API runs on CPU. Never called."""
 
 
 def replay_table(preset: str) -> str:
