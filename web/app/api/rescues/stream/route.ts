@@ -4,6 +4,8 @@ import { USE_FIXTURES } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+// Vercel Hobby caps function time; the stream then ends and EventSource reconnects (events dedupe by id).
+export const maxDuration = 60;
 
 /**
  * SSE for the rescue timeline.
