@@ -22,7 +22,7 @@ export default async function ReplayPage() {
       <p className="text-chute text-sm font-medium">Replay lab</p>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight">What if PerpChute had been on during past liquidations?</h1>
       <p className="text-mute mt-3 max-w-2xl">
-        We replay real Phoenix liquidations against each preset with the Guard&apos;s own rules (trigger, step size, cooldown,
+        We replay Phoenix liquidations against each preset with the Guard&apos;s own rules (trigger, step size, cooldown,
         slippage band, bounty) and count which ones a rescue would have prevented, net of slippage and bounties.
       </p>
 

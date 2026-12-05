@@ -566,3 +566,16 @@ That is a design change, not a field, so it is out of scope for M6.
 **Web (agent/d-web):** visible "Ripcord" → "PerpChute"; "Ripcord pulled" → "PerpChute deployed" (matches B's demo screen and Telegram text); metadata with Open Graph/Twitter cards, `metadataBase` from `NEXT_PUBLIC_SITE_URL` (default `https://perpchute.com`), a generated OG image and an SVG icon. Internal values such as the `"ripcord"` delegation state stay.
 
 **For the humans:** the root README heading is outside D's lane; rename it on `main`.
+
+## D-012 · 2026-12-05 · Agent D · Phoenix access = invite flag OR an existing trader account
+
+**Finding.** Phoenix `GET /v1/invite/check/{wallet}` (Rise `api.invite().checkWallet()`, schema `{ whitelisted, whitelisted_at, invite_code_used }`) answers `whitelisted: false` for wallets that **do** trade on Phoenix today: checked on two traders from the web's recently-active list, both with a live trader account on mainnet. So the flag alone can't decide whether a wallet "has no access".
+
+**Decision.** `web/app/api/phoenix/access/[wallet]` returns:
+- `access` if `whitelisted: true`, or if the wallet's Phoenix trader account (pda 0, subaccount 0) exists on mainnet;
+- `no-invite` only if both are false;
+- `unknown` on any error or timeout. The UI then keeps its normal flow and never says "no invite" because of an outage.
+
+`/dashboard` and `/protect` show "This wallet doesn't have Phoenix access yet" (links: Phoenix, shadow mode) on `no-invite`, on mainnet only. Fork wallets are fresh keys and skip the check.
+
+**For the humans (open item "the demo wallet needs a real Phoenix invite"):** the invite matters for *opening* an account (D-202: a fresh trader can't deposit without one), not for the web to read or preview an existing one. `whitelisted` on its own is not a reliable test of access.

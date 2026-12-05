@@ -8,7 +8,7 @@ import { Card } from "./ui/Card";
 import { DataBadge } from "./ui/DataBadge";
 import { TierPill } from "./ui/TierPill";
 
-type Source = "live" | "fixture";
+type Source = "live" | "recorded" | "fixture";
 type Conn = "connecting" | "open" | "reconnecting";
 
 const MAX_EVENTS = 30;
@@ -24,12 +24,14 @@ export function RescueTimeline({ highlight }: { highlight?: string | null }) {
   const [conn, setConn] = useState<Conn>("connecting");
   const [events, setEvents] = useState<RescueEvent[]>([]);
   const sourceRef = useRef<Source | null>(null);
+  const [recordedAt, setRecordedAt] = useState<number | null>(null);
   const now = useNow(1000);
 
   useEffect(() => {
     const es = new EventSource("/api/rescues/stream");
     const onSource = (m: MessageEvent) => {
-      const s = (JSON.parse(m.data) as { source: Source }).source;
+      const { source: s, recordedAt: at } = JSON.parse(m.data) as { source: Source; recordedAt?: number };
+      setRecordedAt(at ?? null);
       // Never mix demo and live events in one list.
       if (sourceRef.current && sourceRef.current !== s) setEvents([]);
       sourceRef.current = s;
@@ -65,12 +67,21 @@ export function RescueTimeline({ highlight }: { highlight?: string | null }) {
         </div>
         {source === "fixture" ? (
           <DataBadge source="fixture" />
+        ) : source === "recorded" ? (
+          <DataBadge source="synthetic" label="Recorded · fork demo" title="Real rescues recorded on the local mainnet fork, replayed here" />
         ) : source === "live" ? (
           <DataBadge source="live" label="Live · rescuer" title="Streamed from the PerpChute rescuer" />
         ) : null}
       </div>
       {source === "fixture" && (
         <p className="text-mute mt-1 text-xs">The rescuer isn&apos;t connected, so this replays sample rescues. Numbers are not real.</p>
+      )}
+      {source === "recorded" && (
+        <p className="text-mute mt-1 text-xs">
+          Replaying real rescues the Guard executed on a local mainnet fork
+          {recordedAt ? ` (recorded ${new Date(recordedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })})` : ""}. Times are
+          replayed; scores, sizes and bounties are as recorded.
+        </p>
       )}
 
       {!latest ? (
