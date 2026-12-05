@@ -128,7 +128,8 @@ _Last human sync: —_
   | `NEXT_PUBLIC_TELEGRAM_BOT` | public | optional bot username for "Enable alerts" |
   | — | — | Never set `NEXT_PUBLIC_SOLANA_RPC_URL` (Rise reads it and would ship the RPC key to browsers) |
 - **Fallback state (agreed with Selim):** if nobody runs the fork check below by Sunday night, `/protect` on the public site is preview-only anyway (mainnet), and the site shows the rescue timeline from `RescueEvent`s. That already works with the fixture; with B's rescuer or its `events.jsonl` it shows real ones.
-- **Next:** M5 `/replay` charts from `risk/data/sample/replay/` and `/rescuers` leaderboard; then M6 polish (mobile, loading states).
+- **Done (M5 part):** `/replay` (the nav link used to 404): one card per preset from Risk API `/replay/summary` (prevented %, net saved, bounties, slippage, unneeded rescues, window, data source) + by-market bars, with DataBadge on every block; without the Risk API it shows the fixture once with "Demo data".
+- **Next:** `/replay` per-event chart once C's `risk/data/replay/<preset>.json` is on main; `/rescuers` leaderboard from B's replay mode; M6 polish (mobile, loading states).
 - **Blocked:** nothing.
 - **Needs from others:**
   - **Selim / B (≈5 min, on a running fork, no wallet needed):** run the web locally with `NEXT_PUBLIC_FORK_ENABLED=1` and POST `/api/protect/build` with `{"network":"fork","action":"protect","owner":"<unprotected twin>","subaccountIndex":0,"policy":<PRESETS.balanced>,"escrowUsdc":1}` and `{"network":"fork","action":"revoke","owner":"<protected twin>","subaccountIndex":0}`. The route simulates with `sigVerify: false`; report `simulation.err` + `blockers`. That is the only missing proof of the Guard wiring.
