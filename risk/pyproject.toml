@@ -18,6 +18,8 @@ ml = ["lightgbm>=4.3", "scikit-learn>=1.5"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
+# Pitch figures + M5 (not in the API image): uv sync --group analysis --extra ml
+analysis = ["matplotlib>=3.8", "nbformat>=5.10", "nbclient>=0.10", "ipykernel>=6.29"]
 
 [build-system]
 requires = ["hatchling"]

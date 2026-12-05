@@ -614,3 +614,38 @@ That is a design change, not a field, so it is out of scope for M6.
 `/dashboard` and `/protect` show "This wallet doesn't have Phoenix access yet" (links: Phoenix, shadow mode) on `no-invite`, on mainnet only. Fork wallets are fresh keys and skip the check.
 
 **For the humans (open item "the demo wallet needs a real Phoenix invite"):** the invite matters for *opening* an account (D-202: a fresh trader can't deposit without one), not for the web to read or preview an existing one. `whitelisted` on its own is not a reliable test of access.
+
+## D-013 · 2026-12-05 · Agent C · M5: LightGBM does not beat the first-passage baseline, so the baseline stays; replay figures and the 12h caveat
+**M5 (SPEC §7.1, time-boxed).** Command: `uv run --extra ml --group analysis python -m ripcord_risk.models.lgbm` (the results file is `risk/data/sample/m5_eval.json`).
+- **Data.** There is no labelled history of account snapshots: the liquidation set has only positives, and the snapshot logger started on Dec 5. So the rows are **real 1-minute mark-price paths** for SOL, BTC and ETH (Nov 3 → Dec 3) with **hypothetical isolated positions**.
+  - Every 10 minutes, for both sides, 4 liquidation distances d = z·σ24h with z log-uniform in [0.05, 5].
+  - Label: the mark touches the liquidation price within 60 minutes. That is the event the baseline estimates.
+  - 102k rows, 49% positive.
+- **Features.** Only from past bars:
+  - d, z, the baseline probability;
+  - Parkinson vol over 5m, 1h and 24h, and their ratios;
+  - log-returns over 5, 15 and 60 min, signed towards the liquidation price;
+  - 1h volume, side, market, hour, weekend.
+
+  Funding, book depth and open-order margin have no free history, so they are left out.
+- **Split.** By time, with 1h purge gaps: train Nov 3–21 (61k rows), calibration Nov 21–26 (17k), test Nov 26 – Dec 3 (24k). Both LightGBM and the baseline get isotonic calibration on the calibration slice.
+- **Result on the test days:**
+
+  | Model | Brier | AUC | Log loss |
+  |---|---|---|---|
+  | Baseline 2Φ(−d/σ√T), as deployed | 0.1433 | 0.8754 | 0.4565 |
+  | Baseline + isotonic | 0.1438 | 0.8751 | 0.4495 |
+  | LightGBM + isotonic | 0.1424 | 0.8753 | 0.4455 |
+  | LightGBM, uncalibrated | 0.1413 | 0.8757 | 0.4383 |
+
+  The Brier gain against the deployed baseline is −0.6%, with a 95% day-bootstrap interval of [−0.0065, +0.0037], which includes 0. AUC is equal. The results are the same per market and on the near-liquidation slice (baseline P between 5% and 95%).
+- **Decision: do not ship LightGBM.** The API keeps `model: "baseline"`.
+- **Why that's the honest pitch line:** on real Phoenix price paths, the closed-form first-passage model is already as good as a gradient-boosted model with 16 features. It is also transparent, and it needs no training data for a new market.
+  - Its error is on the cautious side: in the middle deciles it says 53% where 46% happen, so it warns a little early, which is the right way to be wrong for a rescue product.
+  - A calibration fitted on one week did not transfer to the next (regime shift), so we don't add one.
+  - Plot: `risk/notebooks/figures/m5_reliability.png`.
+- **What would change this:** labels from the snapshot logger (real accounts with funding, cross-margin and order effects), which is where the baseline's assumptions break.
+
+**Replay figures (M4).** `risk/notebooks/replay.ipynb` and three PNGs in `risk/notebooks/figures/` (outcomes per preset with the D-009 proposal hatched, position kept, warning time). They are rebuilt from the committed `risk/data/sample/replay/` files. $ saved is not shown.
+- **New caveat, now in the figures:** "prevented" means not liquidated within **4h** of the trigger. Of those, 22%, 25% and 35% (conservative, balanced, aggressive) are liquidated 4–12h later, once the Guard's 75%-per-24h cap is used up.
+- Still open after 12h: **33.2% / 24.9% / 9.3%** of all 2,771 episodes. The pitch should say "42.8% not liquidated within 4h (33.2% still open after 12h)" or use the 12h number.

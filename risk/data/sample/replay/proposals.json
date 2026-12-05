@@ -1,0 +1,254 @@
+{
+ "conservative": {
+  "summary": {
+   "preset": "conservative",
+   "window": {
+    "from": 1793664000000,
+    "to": 1796256000000
+   },
+   "liquidationsInWindow": 2771,
+   "liquidationsPrevented": 1697,
+   "preventedPct": 61.24,
+   "usdSaved": 67260.32,
+   "bountiesPaidUsd": 3335.47,
+   "slippageCostUsd": 6393.09,
+   "falsePositiveRescues": 0,
+   "falsePositiveCostUsd": 0.0,
+   "byMarket": [
+    {
+     "symbol": "BTC",
+     "liquidations": 1603,
+     "prevented": 834,
+     "usdSaved": 17254.42
+    },
+    {
+     "symbol": "ETH",
+     "liquidations": 158,
+     "prevented": 101,
+     "usdSaved": 2710.49
+    },
+    {
+     "symbol": "SOL",
+     "liquidations": 1010,
+     "prevented": 762,
+     "usdSaved": 47295.41
+    }
+   ],
+   "dataSource": "phoenix-rest"
+  },
+  "extra": {
+   "policy": {
+    "mode": "Auto",
+    "triggerScore": 500.0,
+    "targetScore": 350.0,
+    "minImprovement": 50.0,
+    "maxStepBps": 2000,
+    "maxTotalBps": 7500,
+    "cooldownSlots": 25,
+    "maxSlippageBps": 100,
+    "bountyBase": "50000",
+    "bountyBps": 10,
+    "bountyCap": "5000000",
+    "ladder": []
+   },
+   "assumptions": {
+    "slippageBps": 10.0,
+    "liqPrice": "first liquidation fill price of the episode",
+    "positionModel": "isolated single position, r = MM rate of tier 0",
+    "mainHorizon": "h4h",
+    "falsePositives": "not measurable on a liquidated-only set; reported as 0"
+   },
+   "tooLate": 66,
+   "triggered": 2037,
+   "medianLeadMin": 41.22,
+   "usdSavedByHorizon": {
+    "h1h": 81724.68,
+    "h4h": 67260.32,
+    "h12h": 65060.92
+   },
+   "episodesWithHorizon": {
+    "h1h": 2705,
+    "h4h": 2705,
+    "h12h": 2705
+   },
+   "notionalLiquidatedUsd": 12530571.7,
+   "lossAfterTriggerUsd": 200076.16,
+   "medianKeptFractionPrevented": 0.439,
+   "resolvedTraders": 2769,
+   "stepSizing": "Guard: whole lots, step bps of the current position, sum \u2264 maxTotalBps (D-011)",
+   "steps": 7247,
+   "barsRejectedMinImprovement": 6379,
+   "barsTooSmallForOneLot": 132447,
+   "episodesTooSmallForOneLot": 545,
+   "episodesStartingWithUsedWindow": 510
+  }
+ },
+ "balanced": {
+  "summary": {
+   "preset": "balanced",
+   "window": {
+    "from": 1793664000000,
+    "to": 1796256000000
+   },
+   "liquidationsInWindow": 2771,
+   "liquidationsPrevented": 1236,
+   "preventedPct": 44.6,
+   "usdSaved": 18629.1,
+   "bountiesPaidUsd": 2597.73,
+   "slippageCostUsd": 5659.34,
+   "falsePositiveRescues": 0,
+   "falsePositiveCostUsd": 0.0,
+   "byMarket": [
+    {
+     "symbol": "BTC",
+     "liquidations": 1603,
+     "prevented": 608,
+     "usdSaved": 5822.96
+    },
+    {
+     "symbol": "ETH",
+     "liquidations": 158,
+     "prevented": 78,
+     "usdSaved": 812.56
+    },
+    {
+     "symbol": "SOL",
+     "liquidations": 1010,
+     "prevented": 550,
+     "usdSaved": 11993.57
+    }
+   ],
+   "dataSource": "phoenix-rest"
+  },
+  "extra": {
+   "policy": {
+    "mode": "Auto",
+    "triggerScore": 700.0,
+    "targetScore": 500.0,
+    "minImprovement": 50.0,
+    "maxStepBps": 2500,
+    "maxTotalBps": 7500,
+    "cooldownSlots": 25,
+    "maxSlippageBps": 100,
+    "bountyBase": "50000",
+    "bountyBps": 10,
+    "bountyCap": "5000000",
+    "ladder": []
+   },
+   "assumptions": {
+    "slippageBps": 10.0,
+    "liqPrice": "first liquidation fill price of the episode",
+    "positionModel": "isolated single position, r = MM rate of tier 0",
+    "mainHorizon": "h4h",
+    "falsePositives": "not measurable on a liquidated-only set; reported as 0"
+   },
+   "tooLate": 450,
+   "triggered": 1822,
+   "medianLeadMin": 4.95,
+   "usdSavedByHorizon": {
+    "h1h": 14226.01,
+    "h4h": 18629.1,
+    "h12h": 27774.97
+   },
+   "episodesWithHorizon": {
+    "h1h": 2321,
+    "h4h": 2321,
+    "h12h": 2321
+   },
+   "notionalLiquidatedUsd": 12530571.7,
+   "lossAfterTriggerUsd": 82529.95,
+   "medianKeptFractionPrevented": 0.435,
+   "resolvedTraders": 2769,
+   "stepSizing": "Guard: whole lots, step bps of the current position, sum \u2264 maxTotalBps (D-011)",
+   "steps": 4613,
+   "barsRejectedMinImprovement": 2537,
+   "barsTooSmallForOneLot": 20203,
+   "episodesTooSmallForOneLot": 381,
+   "episodesStartingWithUsedWindow": 393
+  }
+ },
+ "aggressive": {
+  "summary": {
+   "preset": "aggressive",
+   "window": {
+    "from": 1793664000000,
+    "to": 1796256000000
+   },
+   "liquidationsInWindow": 2771,
+   "liquidationsPrevented": 989,
+   "preventedPct": 35.69,
+   "usdSaved": 1914.57,
+   "bountiesPaidUsd": 1878.69,
+   "slippageCostUsd": 4482.9,
+   "falsePositiveRescues": 0,
+   "falsePositiveCostUsd": 0.0,
+   "byMarket": [
+    {
+     "symbol": "BTC",
+     "liquidations": 1603,
+     "prevented": 477,
+     "usdSaved": 2110.48
+    },
+    {
+     "symbol": "ETH",
+     "liquidations": 158,
+     "prevented": 57,
+     "usdSaved": -113.03
+    },
+    {
+     "symbol": "SOL",
+     "liquidations": 1010,
+     "prevented": 455,
+     "usdSaved": -82.87
+    }
+   ],
+   "dataSource": "phoenix-rest"
+  },
+  "extra": {
+   "policy": {
+    "mode": "Auto",
+    "triggerScore": 800.0,
+    "targetScore": 600.0,
+    "minImprovement": 50.0,
+    "maxStepBps": 3500,
+    "maxTotalBps": 7500,
+    "cooldownSlots": 25,
+    "maxSlippageBps": 100,
+    "bountyBase": "50000",
+    "bountyBps": 10,
+    "bountyCap": "5000000",
+    "ladder": []
+   },
+   "assumptions": {
+    "slippageBps": 10.0,
+    "liqPrice": "first liquidation fill price of the episode",
+    "positionModel": "isolated single position, r = MM rate of tier 0",
+    "mainHorizon": "h4h",
+    "falsePositives": "not measurable on a liquidated-only set; reported as 0"
+   },
+   "tooLate": 928,
+   "triggered": 1540,
+   "medianLeadMin": 1.75,
+   "usdSavedByHorizon": {
+    "h1h": -1408.82,
+    "h4h": 1914.57,
+    "h12h": 2511.83
+   },
+   "episodesWithHorizon": {
+    "h1h": 1843,
+    "h4h": 1843,
+    "h12h": 1843
+   },
+   "notionalLiquidatedUsd": 12530571.7,
+   "lossAfterTriggerUsd": 47788.6,
+   "medianKeptFractionPrevented": 0.456,
+   "resolvedTraders": 2769,
+   "stepSizing": "Guard: whole lots, step bps of the current position, sum \u2264 maxTotalBps (D-011)",
+   "steps": 3004,
+   "barsRejectedMinImprovement": 1057,
+   "barsTooSmallForOneLot": 4808,
+   "episodesTooSmallForOneLot": 215,
+   "episodesStartingWithUsedWindow": 274
+  }
+ }
+}
