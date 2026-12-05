@@ -65,4 +65,7 @@ def _root() -> RedirectResponse:
 app = gr.mount_gradio_app(app, demo, path="/ui")
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "7860")))
+    # Bind where the Gradio SDK expects the app (HF sets these); never PORT, which HF uses for
+    # something else on the same machine. Only this one server binds: no demo.launch().
+    uvicorn.run(app, host=os.environ.get("GRADIO_SERVER_NAME", "0.0.0.0"),
+                port=int(os.environ.get("GRADIO_SERVER_PORT", "7860")))

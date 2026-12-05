@@ -109,7 +109,7 @@ _Last human sync: —_
      `risk/scripts/hf_bundle.sh ~/perpchute-risk-space`
      `cd ~/perpchute-risk-space && git add -A && git commit -m "Deploy risk API" && git push` (user = your HF name, password = the token).
      The bundle's README sets `sdk: gradio`, `sdk_version: 5.50.0`, `python_version: "3.11"` and `app_file: app.py`; it overwrites the README that HF created.
-  4. The build takes a few minutes. The Space page shows `/ui`. The API base is `https://<hf-user>-perpchute-risk.hf.space` (e.g. `…/health`, `…/replay/summary?preset=conservative` → 42.8). Set `RISK_API_URL` for web (Vercel) and the rescuer to that base, and post it here.
+  4. The build takes a few minutes. `app.py` binds to `GRADIO_SERVER_NAME`/`GRADIO_SERVER_PORT` (default 0.0.0.0:7860), never `PORT`. The Space page shows `/ui`. The API base is `https://<hf-user>-perpchute-risk.hf.space` (e.g. `…/health`, `…/replay/summary?preset=conservative` → 42.8). Set `RISK_API_URL` for web (Vercel) and the rescuer to that base, and post it here.
   5. **[VERIFY] after deploy:** can HF reach `perp-api.phoenix.trade`? Locally we need a VPN. If `/risk/<wallet>` answers 503 there, the live routes are blocked from HF; `/replay/*` works either way (no Phoenix call). Note that a 503 saying "HTTP 429" is only Phoenix's rate limit: the at-risk warm-up scan uses it for ~3 min after a start.
   6. Redeploy after changes: re-run step 3 (the script overwrites the code and data folders).
 - **API URL:** — (local: `cd risk && uv run uvicorn ripcord_risk.api:app --port 8000`; tests: `uv run python -m pytest`)
