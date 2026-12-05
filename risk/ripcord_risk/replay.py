@@ -14,7 +14,7 @@ Reconstruction (documented in DATA.md; reported, never hidden):
   bar. A trigger that is not at least one full bar before the liquidation counts as too late.
 * Rescue: at the trigger bar close, close the smallest 5%-of-current step ≤ maxStepBps that
   reaches targetScore (else maxStep). Re-check each later bar while score ≥ trigger. Like the
-  Guard (D-010), step bps are of the CURRENT position and their sum is capped at maxTotalBps;
+  Guard (D-011), step bps are of the CURRENT position and their sum is capped at maxTotalBps;
   a step improving the score by less than minImprovement is rejected.
   Cost per step = ASSUMED_SLIPPAGE_BPS (no historical book exists) + the market taker fee.
   Bounty per step = min(bountyBase + bountyBps·notional, bountyCap) (paid from escrow).
@@ -163,7 +163,7 @@ def new_window(policy: Policy) -> GuardWindow:
 
 def rescue_step(pos: Pos, p: float, q0: float, policy: Policy, fee: float, used_bps: int,
                 t: int) -> Step | None:
-    """Smallest grid step reaching target, sized like the Guard (rules.rs, D-010).
+    """Smallest grid step reaching target, sized like the Guard (rules.rs, D-011).
 
     The Guard measures every step against the CURRENT position: `step_bps = ceil(size/|pos|)`
     must be ≤ maxStepBps, and the bps of all steps in the 216,000-slot (~24h) window add up to
@@ -379,7 +379,7 @@ def summarize(preset: str, policy: Policy, results: list[EpisodeResult], start: 
         "medianKeptFractionPrevented": (round(statistics.median(x.kept_fraction for x in prevented),
                                               3) if prevented else None),
         "resolvedTraders": sum(1 for x in results if x.authority),
-        "stepSizing": "Guard: step bps of the current position, sum ≤ maxTotalBps (D-010)",
+        "stepSizing": "Guard: step bps of the current position, sum ≤ maxTotalBps (D-011)",
         "steps": sum(len(x.steps) for x in results),
         "barsRejectedMinImprovement": sum(x.rejected_min_improvement for x in results),
         "episodesStartingWithUsedWindow": sum(1 for x in results if x.window_used_at_trigger_bps),

@@ -132,6 +132,32 @@ Proposal (for Barış + Selim, since `packages/shared/src/policy.ts` and the Gua
 2. Pitch angle: Phoenix's tier and score only move in the last 1–2% of price, so they warn too late by construction. Ripcord's model is P(liq) from volatility × distance, which warns earlier. The Guard can still verify the score on-chain when it rescues.
 3. Replay (M4) reports all presets as defined in policy.ts today, plus the proposed ones, so the humans can choose with numbers. Leads under 1 minute are counted as not rescuable on 1m data. That is conservative, since a bot acts in seconds, but we cannot see inside the bar.
 Impact: A (Guard trigger bounds: `triggerScore` 300–980 already allows 500/700/800), D (preset labels/copy), pitch. No contract change until the humans decide.
+## D-011 · 2026-12-05 · Agent C · Replay sizes steps like the Guard; new headline numbers
+Context: Issue #12 item 4 and B's D-210 finding. `replay.py` sized each step as a fraction of the **original** position. The Guard (`rules.rs` `step_bps`, `apply_window`) measures each step against the **current** position, and caps the sum of step bps in a 216,000-slot (~24h) window at `maxTotalBps`. The window and the cooldown belong to the Protection (one per trader account), so they carry over between that trader's episodes.
+Decision: Replay now does what the Guard does:
+- step bps of the current position, at most `maxStepBps`, on a 5%-of-current grid;
+- window sum at most `maxTotalBps`, with the window and the 25-slot cooldown carried per trader account across episodes (time order, all markets);
+- a step that improves the score by less than `minImprovement` is rejected.
+
+Three balanced 25% steps now leave 0.75³ = 42% of the position open (it was 25%). Tests: 45 pass, 5 of them new (hand cases for current-position sizing, window room, min-improvement, window carry-over).
+Result (2,771 episodes, 2026-11-03 → 12-03, 4h horizon, 10 bps slippage assumed). Command: `uv run python -m ripcord_risk.replay --preset <p>`.
+
+| Preset (trigger) | Prevented, new | Prevented, old | Too late | $ saved | $ saved, 1% trimmed | Median per episode | Median kept (prevented) |
+|---|---|---|---|---|---|---|---|
+| Conservative 700 | **47.8%** (1,325) | 68.5% | 450 | $17.0k | $2.9k | −$0.09 | 43.5% |
+| Balanced 800 | **37.0%** (1,025) | 48.8% | 928 | $14.0k | −$0.4k | −$0.15 | 42.2% |
+| Aggressive 900 | **15.0%** (415) | 16.2% | 1,886 | −$1.5k | −$0.4k | −$0.27 | 56.2% |
+| D-009 proposal 500 | 69.2% (1,917) | 92.0% | 66 | $67.3k | $23.6k | +$0.04 | 43.5% |
+| D-009 proposal 700 | 49.6% (1,374) | 70.4% | 450 | $18.6k | $2.8k | −$0.04 | 42.2% |
+| D-009 proposal 800 | 39.1% (1,082) | 50.8% | 928 | $1.9k | −$0.3k | −$0.11 | 45.5% |
+
+- Where the drop comes from (conservative): current-position sizing alone takes it from 68.5% to 55.5%. The window carry-over takes it to 47.8%: 395, 276 and 76 episodes (conservative, balanced, aggressive) start with the trader's window already partly used by an earlier liquidation within 24h. Repeat liquidations are common.
+- Check against B's gates: a Python mirror of `rescuer/src/replay` `ticksFromResults` + `GuardGates` on the new files accepts 6,519, 3,811 and 1,531 steps. That is 100%, with 0 clamped and 0 rejected. On the old files it clamped 4,171, 2,041 and 98 steps.
+- "$ saved" is still noise around zero (the median is negative for the current presets), driven by a few whales. Pitch prevented % and the position kept, not $.
+
+Files: `risk/data/sample/replay/<preset>.json` (committed: all episodes, fewer fields, trader ids `anon-<sha256 prefix>`, lot decimals included) serves `/replay/*` and B's `--replay-file`.
+Impact: Pitch and submission: the 68.5% figure is replaced by 47.8% (conservative, as defined today) and needs updating everywhere. B: replay mode should now show ~0 clamps. D: `/replay` reads real numbers (`X-Ripcord-Source: replay-phoenix-rest`).
+
 ## D-101 · 2026-12-03 14:00 · Agent A · S1: PDA as Phoenix position authority — GO
 Context: SPEC §9 S1. Can a Guard PDA be the trader's `position_authority` and place a reduce-only market order through CPI?
 Decision: **GO.** The Guard signs `PlaceMarketOrderDelegated` with `invoke_signed` as the *primary position authority*: `trader_wallet = permission_account = guard PDA`. No hot-key fallback needed. Rules: pass the guard PDA **writable** in the outer ix (otherwise `PrivilegeEscalation`); the PDA can be data-less; always set `OrderFlags::ReduceOnly` (Phoenix also rejects exposure increase with `24588 OrderReduceOnlyIncreaseExposure`). Phoenix Eternal program = `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih` (filled in `packages/shared/src/constants.ts`). Trader PDA seeds = `["trader", authority, [pda_index, subaccount_index]]` (2 bytes).
