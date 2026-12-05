@@ -95,6 +95,21 @@ def export(preset: str, decimals: dict[str, int], src_dir: Path = OUT_DIR,
     return p
 
 
+def export_proposals(src_dir: Path = OUT_DIR, out_dir: Path = SAMPLE_DIR) -> Path | None:
+    """D-009 what-if runs (`--name proposed-<preset>`): summary + extra only, no episodes."""
+    out = {}
+    for preset in PRESET_NAMES:
+        f = src_dir / f"proposed-{preset}.json"
+        if f.exists():
+            d = json.loads(f.read_text())
+            out[preset] = {"summary": d["summary"], "extra": d["extra"]}
+    if not out:
+        return None
+    p = out_dir / "proposals.json"
+    p.write_text(json.dumps(out, indent=1))
+    return p
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="ripcord_risk.replay_export")
     ap.add_argument("--preset", action="append", choices=PRESET_NAMES)
@@ -103,6 +118,8 @@ def main() -> None:
     for preset in a.preset or PRESET_NAMES:
         p = export(preset, dec)
         print(f"{p.relative_to(RISK_DIR)}: {p.stat().st_size / 1e6:.2f} MB")
+    if (p := export_proposals()) is not None:
+        print(f"{p.relative_to(RISK_DIR)}: {p.stat().st_size / 1e3:.0f} kB (D-009 proposals)")
 
 
 if __name__ == "__main__":
