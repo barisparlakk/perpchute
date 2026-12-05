@@ -28,7 +28,7 @@ const STEPS = [
 ];
 
 export default async function Home() {
-  const [atRisk, replay] = await Promise.all([getAtRisk(8), getReplaySummary("balanced")]);
+  const [atRisk, replay] = await Promise.all([getAtRisk(8), getReplaySummary("conservative")]);
 
   return (
     <main className="mx-auto max-w-6xl px-4">
@@ -91,13 +91,13 @@ export default async function Home() {
       <section className="py-10">
         <Card className="p-6 md:p-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-xl font-semibold tracking-tight">Replay lab · Balanced preset</h2>
+            <h2 className="text-xl font-semibold tracking-tight">Replay lab · Conservative preset</h2>
             <DataBadge source={replay.source} />
           </div>
           <div className="mt-6 grid gap-6 sm:grid-cols-3">
             <Stat label="Liquidations prevented" value={`${replay.data.liquidationsPrevented} / ${replay.data.liquidationsInWindow}`} sub={`${replay.data.preventedPct.toFixed(1)}%`} />
-            <Stat label="Saved, net of slippage and bounties" value={usd(replay.data.usdSaved)} />
-            <Stat label="False-positive cost" value={usd(replay.data.falsePositiveCostUsd)} sub={`${replay.data.falsePositiveRescues} unnecessary rescues`} />
+            <Stat label="Saved for traders, net of slippage and bounties" value={usd(replay.data.usdSaved)} sub="4 hours after the trigger" />
+            <Stat label="Paid to rescuers" value={usd(replay.data.bountiesPaidUsd)} sub={`over ${replay.data.liquidationsInWindow.toLocaleString("en-US")}${replay.source === "live" ? " real" : ""} liquidations`} />
           </div>
           <Link href="/replay" className="text-chute mt-6 inline-block text-sm hover:underline">
             See every replayed liquidation →

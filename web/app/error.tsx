@@ -1,0 +1,24 @@
+"use client";
+
+import Link from "next/link";
+import { Card } from "@/components/ui/Card";
+
+/** Page-level error boundary: a calm message and a retry, never a stack trace. */
+export default function Error({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  return (
+    <main className="mx-auto max-w-2xl px-4 py-16">
+      <Card className="p-8 text-center">
+        <p className="text-lg">Something went wrong loading this page.</p>
+        <p className="text-mute mt-2 text-sm">A data source (Phoenix, the RPC or the risk engine) may be slow or down. Nothing was sent.</p>
+        <div className="mt-6 flex justify-center gap-3 text-sm">
+          <button onClick={reset} className="bg-chute rounded-full px-5 py-2 font-medium text-black hover:brightness-110">
+            Try again
+          </button>
+          <Link href="/" className="border-line hover:border-mute rounded-full border px-5 py-2">
+            Home
+          </Link>
+        </div>
+      </Card>
+    </main>
+  );
+}

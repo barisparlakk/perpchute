@@ -11,7 +11,13 @@ const nextConfig: NextConfig = {
   // @ripcord/shared ships raw TypeScript (src/index.ts), so Next must compile it.
   transpilePackages: ["@ripcord/shared"],
   // Recorded fork rescues read with fs at request time (see app/api/rescues/stream); ship them with the function.
-  outputFileTracingIncludes: { "/api/rescues/stream": ["./data/**"] },
+  // Replay lab results (Agent C, committed) are read the same way when the Risk API is unreachable.
+  outputFileTracingIncludes: {
+    "/api/rescues/stream": ["./data/**"],
+    "/rescuers": ["./data/**"],
+    "/replay": ["../risk/data/sample/replay/*.json"],
+    "/": ["../risk/data/sample/replay/*.json"],
+  },
   reactStrictMode: true,
 };
 
