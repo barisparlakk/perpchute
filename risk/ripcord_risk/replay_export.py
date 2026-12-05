@@ -3,8 +3,8 @@
     uv run python -m ripcord_risk.replay_export            # all presets, needs Phoenix for lots
 
 `data/replay/` is gitignored (big, and it names real liquidated wallets). The sample keeps every
-episode (2,771) with only the fields the API and the rescuer's `--replay-file` mode read, with
-rounded floats. Trader authorities are replaced by `anon-<12 hex>` (salted sha256): stable, so the
+episode (2,771) with only the fields the API and the rescuer's `--replay-file` mode read (the
+4h horizon only), with rounded floats. Trader authorities are replaced by `anon-<12 hex>` (salted sha256): stable, so the
 rescuer can still group episodes per trader, and never a valid address. The trader PDA and the
 liquidation signatures are dropped. Base-lot decimals (Phoenix /v1/view/exchange/markets) are
 stored in `meta.lotDecimals`, so the API can serve `sizeLots` without calling Phoenix.
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .data.phoenix import RISK_DIR, PhoenixClient
 from .engine import lot_decimals
-from .replay import OUT_DIR
+from .replay import MAIN_HORIZON, OUT_DIR
 
 SAMPLE_DIR = RISK_DIR / "data" / "sample" / "replay"
 PRESET_NAMES = ("conservative", "balanced", "aggressive")
@@ -43,7 +43,6 @@ def slim_step(s: dict) -> dict:
         "frac_of_original": s["frac_of_original"],  # unrounded: rescuer divides by what is left
         "step_bps": s["step_bps"],  # of the CURRENT position, as the Guard counts it
         "size": _r(s["size"], 9),
-        "cost_usd": _r(s["cost_usd"], 6),
         "bounty_usd": _r(s["bounty_usd"], 6),
         "score_before": _r(s["score_before"], 3),
         "score_after": _r(s["score_after"], 3),
@@ -68,7 +67,7 @@ def slim_event(e: dict) -> dict:
         "reliquidated_at": e["reliquidated_at"],
         "kept_fraction": _r(e["kept_fraction"], 4),
         "loss_after_trigger_usd": _r(e["loss_after_trigger_usd"], 2),
-        "saved": {h: _r(v, 2) for h, v in e["saved"].items()},
+        "saved": {MAIN_HORIZON: _r(e["saved"].get(MAIN_HORIZON), 2)},
         "steps": [slim_step(s) for s in e["steps"]],
     }
 

@@ -119,3 +119,22 @@ def test_guard_window_carries_across_a_traders_episodes():
     assert win.used_at(WINDOW_MS) == 0
     assert win.cooling(2 * 60_000 + 5_000) and not win.cooling(2 * 60_000 + 10_000)
     assert not win.cooling(0)  # a step earlier than the last one (overlapping episodes)
+
+
+def test_steps_floor_to_whole_lots_like_max_step_lots():
+    """rules.rs max_step_lots floors: 3 lots at 2500 bps → 0, so no rescue. 10 lots at 25% → 2
+    lots, counted as ceil(2/10) = 2000 bps."""
+    pol = BAL.model_copy(update={"target_score": 0})
+    tiny = Pos("long", 0.03, 0.061, 100.4, R)  # 3 SOL lots (2 decimals), score ≈ 987
+    assert rescue_step(tiny, 100.4, 0.03, pol, 0.00035, 0, 0, lot_dec=2) is None
+    pos = Pos("long", 0.10, 0.21, 100.4, R)  # 10 lots
+    st = rescue_step(pos, 100.4, 0.10, pol, 0.00035, 0, 0, lot_dec=2)
+    assert st.size == pytest.approx(0.02) and st.step_bps == 2000
+
+
+def test_last_window_room_below_one_grid_step_is_used():
+    """7100 bps used → 400 bps left: the Guard allows a 400 bps step; the grid must offer it."""
+    pol = BAL.model_copy(update={"target_score": 0, "min_improvement": 1})
+    pos = Pos("long", 10.0, 21.0, 100.4, R)
+    st = rescue_step(pos, 100.4, 10.0, pol, 0.00035, 7100, 0)
+    assert st.step_bps == 400 and st.size == pytest.approx(0.4)
