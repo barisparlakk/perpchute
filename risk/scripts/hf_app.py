@@ -15,12 +15,12 @@ ROOT = Path(__file__).resolve().parent
 os.environ.setdefault("RIPCORD_FIXTURES_DIR", str(ROOT / "fixtures"))
 os.environ.setdefault("RIPCORD_REPLAY_DIR", str(ROOT / "data" / "sample" / "replay"))
 
-import gradio as gr  # noqa: E402
-import uvicorn  # noqa: E402
-from fastapi.responses import RedirectResponse  # noqa: E402
+import gradio as gr
+import uvicorn
+from fastapi.responses import RedirectResponse
 
-from ripcord_risk import replay_store  # noqa: E402
-from ripcord_risk.api import app  # noqa: E402
+from ripcord_risk import replay_store
+from ripcord_risk.api import app
 
 
 def replay_table(preset: str) -> str:
