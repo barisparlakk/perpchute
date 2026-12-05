@@ -132,6 +132,41 @@ Proposal (for Barış + Selim, since `packages/shared/src/policy.ts` and the Gua
 2. Pitch angle: Phoenix's tier and score only move in the last 1–2% of price, so they warn too late by construction. Ripcord's model is P(liq) from volatility × distance, which warns earlier. The Guard can still verify the score on-chain when it rescues.
 3. Replay (M4) reports all presets as defined in policy.ts today, plus the proposed ones, so the humans can choose with numbers. Leads under 1 minute are counted as not rescuable on 1m data. That is conservative, since a bot acts in seconds, but we cannot see inside the bar.
 Impact: A (Guard trigger bounds: `triggerScore` 300–980 already allows 500/700/800), D (preset labels/copy), pitch. No contract change until the humans decide.
+## D-011 · 2026-12-05 · Agent C · Replay sizes steps like the Guard; new headline numbers
+Context: Issue #12 item 4 and B's D-210 finding. `replay.py` sized each step as a fraction of the **original** position, in continuous units. The Guard (`rules.rs` `max_step_lots`, `step_bps`, `apply_window`) does three things differently:
+- it floors each step to whole base lots;
+- it measures the step against the **current** position (rounded up, in bps);
+- it caps the sum of step bps in a 216,000-slot (~24h) window at `maxTotalBps`.
+
+The window and the cooldown live on the Protection. Its PDA is `["protection", owner, trader]` (`state.rs`), so there is one per trader account, and they carry over between that trader's episodes.
+Decision: Replay now does all of this:
+- whole lots (Phoenix `baseLotsDecimals`);
+- step bps of the current position, at most `maxStepBps`, on a 5%-of-current grid plus the last window room;
+- window sum at most `maxTotalBps`;
+- window and 25-slot cooldown per trader account across episodes (time order, all markets);
+- a step improving the score by less than `minImprovement` is rejected.
+
+Three balanced 25% steps now leave 0.75³ = 42% of the position open (it was 25%). Tests: 47 pass, 7 of them new (hand cases for current-position sizing, window room, last room, min-improvement, window carry-over, lot flooring, and the API on the real files).
+Result (2,771 episodes, 2026-11-03 → 12-03, 4h horizon, 10 bps slippage assumed). Command: `uv run python -m ripcord_risk.replay --preset <p>`.
+
+| Preset (trigger) | Prevented, new | Prevented, old | Too late | $ saved | $ saved, 1% trimmed | Median per episode | Median kept (prevented) |
+|---|---|---|---|---|---|---|---|
+| Conservative 700 | **42.8%** (1,186) | 68.5% | 450 | $17.1k | $3.0k | ≈ $0 | 46.4% |
+| Balanced 800 | **33.1%** (917) | 48.8% | 928 | $14.1k | −$0.3k | −$0.02 | 45.0% |
+| Aggressive 900 | **14.3%** (396) | 16.2% | 1,886 | −$1.3k | −$0.3k | −$0.26 | 55.1% |
+| D-009 proposal 500 | 61.2% (1,697) | 92.0% | 66 | $67.3k | $23.6k | +$0.05 | 43.9% |
+| D-009 proposal 700 | 44.6% (1,236) | 70.4% | 450 | $18.6k | $2.9k | ≈ $0 | 43.5% |
+| D-009 proposal 800 | 35.7% (989) | 50.8% | 928 | $1.9k | −$0.3k | ≈ $0 | 45.6% |
+
+- Where the drop comes from (conservative), each fix applied on top of the previous one:
+  - current-position sizing: 68.5% → 55.5%;
+  - window carry-over: → 47.8%. 393, 275 and 75 episodes (conservative, balanced, aggressive) start with the window already partly used by the same trader's liquidation within 24h. Repeat liquidations are common.
+  - whole lots: → 42.8%. 402, 266 and 59 episodes get no step at all because the position is too small for one lot at `maxStepBps`. Example: 3 SOL lots × 20% floors to 0.
+- Check against B's code: the rescuer's real replay loader (`--mode replay --replay-file … --once`) on the conservative file accepts 5,841 of 5,841 steps, with 0 clamped and 0 rejected. Bounties total $2,754, the same as the replay. A Python mirror of B's gates also gives 100% for balanced (3,496 steps) and aggressive (1,421). On the old files it clamped 4,171, 2,041 and 98 steps.
+- "$ saved" is still noise around zero, driven by a few whales. Pitch prevented % and the position kept, not $.
+
+Files: `risk/data/sample/replay/<preset>.json` (committed: all episodes, fewer fields, lot decimals included) serves `/replay/*` and B's `--replay-file`. Trader ids there are `anon-<sha256 prefix>` **pseudonyms**, not anonymous: with exact times and sizes an episode can be linked back to public fills.
+Impact: Pitch and submission: the 68.5% figure is replaced by **42.8%** (conservative, as defined today) and needs updating everywhere. B: replay mode now shows 0 clamps. D: `/replay` reads real numbers (`X-Ripcord-Source: replay-phoenix-rest`).
 ## D-101 · 2026-12-03 14:00 · Agent A · S1: PDA as Phoenix position authority — GO
 Context: SPEC §9 S1. Can a Guard PDA be the trader's `position_authority` and place a reduce-only market order through CPI?
 Decision: **GO.** The Guard signs `PlaceMarketOrderDelegated` with `invoke_signed` as the *primary position authority*: `trader_wallet = permission_account = guard PDA`. No hot-key fallback needed. Rules: pass the guard PDA **writable** in the outer ix (otherwise `PrivilegeEscalation`); the PDA can be data-less; always set `OrderFlags::ReduceOnly` (Phoenix also rejects exposure increase with `24588 OrderReduceOnlyIncreaseExposure`). Phoenix Eternal program = `EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih` (filled in `packages/shared/src/constants.ts`). Trader PDA seeds = `["trader", authority, [pda_index, subaccount_index]]` (2 bytes).

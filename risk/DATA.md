@@ -49,6 +49,22 @@ uv run python -m ripcord_risk.at_risk build                # watchlist of real t
   fills and are not counted.
 * Trader views are current state, not historical. The watchlist uses them for "at risk now" only.
 
+## Replay results (D-011)
+
+```
+cd risk
+uv run python -m ripcord_risk.replay --preset conservative   # also balanced, aggressive → data/replay/
+uv run python -m ripcord_risk.replay_export                  # → data/sample/replay/ (committed)
+```
+
+* Steps are sized like the Guard (`rules.rs`): step bps of the **current** position, at most
+  `maxStepBps`; the bps of all steps in the 24h window add up to at most `maxTotalBps`. The window
+  and the cooldown belong to the trader account and carry over between its episodes.
+  A step that improves the score by less than `minImprovement` is rejected.
+* `data/sample/replay/<preset>.json` keeps every episode, but with fewer fields. Trader authorities
+  are replaced by `anon-<sha256 prefix>`, and PDAs and signatures are dropped. The API's
+  `/replay/*` routes and the rescuer's `--replay-file` mode both read these files.
+
 ## Fallback (SPEC §9 S5)
 
 Not needed for events. If the host becomes unreachable for good, the synthetic fallback (real
@@ -61,4 +77,5 @@ never fall back to invented prices.
 * `risk/data/liq/resolved_sigs.jsonl` maps signature → trader PDA, authority and log side; `trader_pdas.json` caches PDA → authority.
 * `risk/data/watchlist.json` is the `/markets/at-risk` watchlist.
 * `risk/data/raw/*.json` caches raw REST responses (probe), and `risk/data/probe_report.json` holds the S5 probe output.
-* `risk/data/sample/` holds the committed test samples. `trader_view_handmade.json` is **hand-made**. `trader_view_mainnet_anon.json` is **real** data with the identity removed.
+* `risk/data/replay/<preset>.json` holds the full replay output (real authorities, gitignored).
+* `risk/data/sample/` holds the committed test samples and `replay/` results. `trader_view_handmade.json` is **hand-made**. `trader_view_mainnet_anon.json` is **real** data with the identity removed.
