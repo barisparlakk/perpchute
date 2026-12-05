@@ -31,6 +31,13 @@ export function SiteHeader() {
           <WalletButton />
         </div>
       </div>
+      <nav aria-label="Main" className="text-mute -mt-1 flex gap-5 overflow-x-auto px-4 pb-3 text-sm whitespace-nowrap md:hidden">
+        {NAV.map((n) => (
+          <Link key={n.href} href={n.href} className="hover:text-text transition-colors">
+            {n.label}
+          </Link>
+        ))}
+      </nav>
     </header>
   );
 }
