@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Ripcord: dark, calm, safety-orange accent. Not a trading terminal. */
+/* PerpChute: dark, calm, safety-orange accent. Not a trading terminal. */
 @theme {
   --color-ink: #0b0d10;
   --color-panel: #12161b;

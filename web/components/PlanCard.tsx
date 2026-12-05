@@ -2,7 +2,7 @@ import type { PlanFallback, PlanView } from "@/lib/types";
 import { DataBadge } from "./ui/DataBadge";
 
 function sourceLabel(plan: PlanView): string {
-  if (plan.source !== "local-estimate") return plan.source === "risk-api" ? "Ripcord planner" : "Demo plan";
+  if (plan.source !== "local-estimate") return plan.source === "risk-api" ? "PerpChute planner" : "Demo plan";
   return `Estimate (${fallbackText(plan.fallback)}; slippage not modelled)`;
 }
 
@@ -19,7 +19,7 @@ export function PlanCard({ plan }: { plan: PlanView | null }) {
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-medium">What Ripcord would do now</h3>
+        <h3 className="font-medium">What PerpChute would do now</h3>
         {plan.source === "fixture" ? <DataBadge source="fixture" /> : <span className="text-mute text-xs">{sourceLabel(plan)}</span>}
       </div>
       <p className={`mt-3 text-sm ${p.needed ? "text-text" : "text-mute"}`}>{p.reason}</p>

@@ -97,7 +97,7 @@ export function ProtectClient() {
       )}
       {network === "mainnet" && (
         <p className="border-line text-mute rounded-xl border px-4 py-3 text-sm">
-          Mainnet shadow mode: you can preview exactly what Ripcord would sign, but nothing is sent. Ripcord&apos;s Guard is not
+          Mainnet shadow mode: you can preview exactly what PerpChute would sign, but nothing is sent. the PerpChute Guard is not
           deployed on mainnet during the hackathon; the live demo runs on a local mainnet fork.
         </p>
       )}
@@ -132,7 +132,7 @@ export function ProtectClient() {
                   {!a.exists ? (
                     <span className="text-mute">No trader account on {network}</span>
                   ) : a.delegation === "ripcord" ? (
-                    <span className="text-safe">Protected by Ripcord</span>
+                    <span className="text-safe">Protected by PerpChute</span>
                   ) : a.delegation === "other" ? (
                     <span className="text-warn">Delegated to {shortAddr(a.positionAuthority ?? "")}</span>
                   ) : (
@@ -152,7 +152,7 @@ export function ProtectClient() {
 
       {acct?.delegation === "ripcord" ? (
         <section>
-          <h2 className="text-lg font-medium">Ripcord is protecting this account</h2>
+          <h2 className="text-lg font-medium">PerpChute is protecting this account</h2>
           <p className="text-mute mt-2 text-sm">
             Revoking gives the position authority back to your wallet and returns the unused escrow. You can always do this, in
             any state.
@@ -169,7 +169,7 @@ export function ProtectClient() {
         <>
           {/* 2. Policy */}
           <section>
-            <h2 className="text-lg font-medium"><span className="text-chute mr-2 font-mono text-sm">2</span>How should Ripcord act?</h2>
+            <h2 className="text-lg font-medium"><span className="text-chute mr-2 font-mono text-sm">2</span>How should PerpChute act?</h2>
             <div className="mt-4">
               <PolicyEditor value={policy} onChange={(v) => { setPolicy(v); setBuild(null); }} />
             </div>

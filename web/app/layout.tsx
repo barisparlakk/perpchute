@@ -5,9 +5,21 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { Providers } from "./providers";
 import "./globals.css";
 
+const DESCRIPTION =
+  "A parachute for leveraged traders on Phoenix: an on-chain guard that steps in before liquidation, cancelling risky orders or trimming the position, and only keeps the change if margin health actually improved.";
+
 export const metadata: Metadata = {
-  title: { default: "Ripcord", template: "%s · Ripcord" },
-  description: "Liquidators get paid when you lose. Rescuers get paid when you don't. Automatic, verified liquidation rescue for Phoenix perps on Solana.",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://perpchute.com"),
+  title: { default: "PerpChute · a parachute for your perp", template: "%s · PerpChute" },
+  description: DESCRIPTION,
+  applicationName: "PerpChute",
+  openGraph: {
+    type: "website",
+    siteName: "PerpChute",
+    title: "PerpChute · a parachute for your perp",
+    description: DESCRIPTION,
+  },
+  twitter: { card: "summary_large_image", title: "PerpChute · a parachute for your perp", description: DESCRIPTION },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -554,3 +554,15 @@ That is a design change, not a field, so it is out of scope for M6.
 - **Control.** A stranger's `DelegateTrader` also fails with `IncorrectAuthority`, so sig-verify off does not bypass Phoenix's authority check. After the owner re-delegates to the PDA, the same rescue lands.
 
 **Test count:** 51 (rules 6, admin 6, cu_report 1, fork_snapshot 13, invariants 11, m1_owner 12, orderbook_header 2).
+
+## D-010 · 2026-12-05 · Agent D · Public name is PerpChute; code names stay Ripcord
+
+**Decision (Selim, issue #12; recorded here so all four agents use the same name).** Everything people see says **PerpChute** ("a parachute for your perp"): the hackathon submission, pitch, video, the web app (header, `<title>`, Open Graph, copy, footer) and the top heading of the root README.
+
+**Unchanged:** code names. The `ripcord-guard` program and its program ID, the IDL (`ripcord_guard.json`), the `@ripcord/*` packages, env names, HTTP headers such as `X-Ripcord-Source`, storage keys and the repo's internal names. Renaming them would need a Guard rebuild with a new program ID days before submission, and judges never see them.
+
+**Why:** ripcord.com is taken and several companies already use "Ripcord"; perpchute.com was free (Selim now holds perpchute.com and three variants, paid personally) and the name keeps the parachute story.
+
+**Web (agent/d-web):** visible "Ripcord" → "PerpChute"; "Ripcord pulled" → "PerpChute deployed" (matches B's demo screen and Telegram text); metadata with Open Graph/Twitter cards, `metadataBase` from `NEXT_PUBLIC_SITE_URL` (default `https://perpchute.com`), a generated OG image and an SVG icon. Internal values such as the `"ripcord"` delegation state stay.
+
+**For the humans:** the root README heading is outside D's lane; rename it on `main`.

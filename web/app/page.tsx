@@ -13,7 +13,7 @@ const STEPS = [
   {
     n: "01",
     title: "Delegate, don't deposit",
-    body: "One signature hands your Phoenix position authority to a Ripcord Guard. It can place reduce-only orders. It cannot withdraw, deposit or re-delegate. Your funds never leave Phoenix.",
+    body: "One signature hands your Phoenix position authority to a PerpChute Guard. It can place reduce-only orders. It cannot withdraw, deposit or re-delegate. Your funds never leave Phoenix.",
   },
   {
     n: "02",
@@ -41,8 +41,8 @@ export default async function Home() {
             <span className="text-chute block">Rescuers get paid when you don&apos;t.</span>
           </h1>
           <p className="text-mute mt-6 max-w-xl text-lg">
-            Ripcord trims a leveraged position just enough to get it back to safety, before it gets liquidated, while
-            you sleep. You keep the trade.
+            A parachute for your perp. Before liquidation, PerpChute cancels the orders that add risk or trims the position
+            just enough to get back to safety, while you sleep. You keep the trade.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/protect" className="bg-chute rounded-full px-5 py-2.5 text-sm font-medium text-black hover:brightness-110">
@@ -64,7 +64,7 @@ export default async function Home() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight">At risk on Phoenix right now</h2>
-            <p className="text-mute mt-1 text-sm">Accounts closest to liquidation, scored by the Ripcord risk engine.</p>
+            <p className="text-mute mt-1 text-sm">Accounts closest to liquidation, scored by the PerpChute risk engine.</p>
           </div>
           <DataBadge source={atRisk.source} />
         </div>

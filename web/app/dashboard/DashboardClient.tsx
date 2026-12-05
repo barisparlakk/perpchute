@@ -16,7 +16,7 @@ export function DashboardClient() {
         <Card className="flex flex-col items-center gap-4 p-10 text-center">
           <p className="text-lg">Connect the wallet you trade with on Phoenix.</p>
           <p className="text-mute max-w-md text-sm">
-            Ripcord reads your Phoenix margin and shows what it would do if your account got close to liquidation. Connecting
+            PerpChute reads your Phoenix margin and shows what it would do if your account got close to liquidation. Connecting
             doesn&apos;t sign anything.
           </p>
           {connecting ? <p className="text-mute text-sm">Connecting…</p> : <WalletButton />}
@@ -36,7 +36,7 @@ export function DashboardClient() {
         <div>
           <p className="text-mute text-xs">Protection</p>
           <p className="mt-1 text-sm">
-            Not active. <span className="text-mute">Your positions are read-only here until you enable a Ripcord Guard.</span>
+            Not active. <span className="text-mute">Your positions are read-only here until you enable a PerpChute Guard.</span>
           </p>
         </div>
         {/* INTEGRATION: Guard Protection PDA + escrow balance (Agent A IDL) in M3. */}
