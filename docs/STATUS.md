@@ -101,16 +101,17 @@ _Last human sync: —_
     3. Deploy the risk API to HF (steps below).
     4. Decide whether `/markets/at-risk` ships with a watchlist. `data/watchlist.json` lists real liquidated wallets and is not in the bundle, so the route returns `[]` on HF.
   - B/D (unchanged): `/risk` returns 404 for a wallet with no Phoenix account; `sizeLots` is in lots; symbols are bare.
-- **HF Spaces deploy (Barış; free CPU, no secrets):**
-  1. Sign in at huggingface.co. Create a Space at huggingface.co/new-space: name `perpchute-risk`, SDK **Docker → Blank**, hardware **CPU basic (free)**, public.
+- **HF Spaces deploy (Barış; Gradio SDK, CPU basic = free, no secrets).** HF marks the Docker SDK as paid, so the Space uses the **Gradio SDK**. `app.py` serves the unchanged FastAPI app, so every route keeps its path, and adds a small overview page at `/ui` (`/` redirects there). Verified locally: the bundle in a fresh Python 3.11 venv (`pip install -r requirements.txt gradio==5.50.0`), `python app.py` with an empty environment. `/health` OK, `/replay/summary?preset=conservative` = 42.8 with 2,771 episodes, `/replay/events` = 2,771, `/ui` 200, `/docs` 200.
+  1. Sign in at huggingface.co. Create a Space at huggingface.co/new-space: name `perpchute-risk`, SDK **Gradio → Blank**, hardware **CPU basic (free)**, public.
   2. Create a token at Settings → Access Tokens with **write** access. Use it only as the git password. Never put it in the repo or `.env.example`.
-  3. In this repo (or `main` after the merge):
+  3. In this repo (on `main` after the merge):
      `git clone https://huggingface.co/spaces/<hf-user>/perpchute-risk ~/perpchute-risk-space`
      `risk/scripts/hf_bundle.sh ~/perpchute-risk-space`
      `cd ~/perpchute-risk-space && git add -A && git commit -m "Deploy risk API" && git push` (user = your HF name, password = the token).
-  4. The build takes about 3–5 min. The URL is `https://<hf-user>-perpchute-risk.hf.space`. Check `/health` and `/replay/summary?preset=conservative` (should say 42.8). Then set `RISK_API_URL` for web (Vercel) and the rescuer, and post the URL here.
-  5. **[VERIFY] after deploy:** can HF reach `perp-api.phoenix.trade`? Locally we need a VPN. If `/risk/<wallet>` answers 503 there, the live routes are blocked from HF; `/replay/*` works either way (no Phoenix call).
-  6. Redeploy after changes: re-run steps 3–4 (the script overwrites the code and data folders).
+     The bundle's README sets `sdk: gradio`, `sdk_version: 5.50.0`, `python_version: "3.11"` and `app_file: app.py`; it overwrites the README that HF created.
+  4. The build takes a few minutes. `app.py` binds to `GRADIO_SERVER_NAME`/`GRADIO_SERVER_PORT` (default 0.0.0.0:7860), never `PORT`. The Space page shows `/ui`. The API base is `https://<hf-user>-perpchute-risk.hf.space` (e.g. `…/health`, `…/replay/summary?preset=conservative` → 42.8). Set `RISK_API_URL` for web (Vercel) and the rescuer to that base, and post it here.
+  5. **[VERIFY] after deploy:** can HF reach `perp-api.phoenix.trade`? Locally we need a VPN. If `/risk/<wallet>` answers 503 there, the live routes are blocked from HF; `/replay/*` works either way (no Phoenix call). Note that a 503 saying "HTTP 429" is only Phoenix's rate limit: the at-risk warm-up scan uses it for ~3 min after a start.
+  6. Redeploy after changes: re-run step 3 (the script overwrites the code and data folders).
 - **API URL:** — (local: `cd risk && uv run uvicorn ripcord_risk.api:app --port 8000`; tests: `uv run python -m pytest`)
 
 ## D — Web (web/) · owner Barış
