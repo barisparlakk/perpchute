@@ -92,7 +92,7 @@ export async function GET(req: Request) {
         positions: r?.positions ?? 0,
       };
     });
-    return NextResponse.json({ network, owner, guard: guardProgramId(), accounts });
+    return NextResponse.json({ network, owner, guard: { programId: guardProgramId() }, accounts });
   } catch (err) {
     const message = err instanceof RpcUnavailable || err instanceof Error ? err.message : String(err);
     return NextResponse.json({ error: message }, { status: 502 });

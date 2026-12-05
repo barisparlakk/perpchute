@@ -15,7 +15,7 @@ import { TierPill } from "@/components/ui/TierPill";
 import { WalletButton } from "@/components/WalletButton";
 import { shortAddr } from "@/lib/format";
 
-type Accounts = { status: "loading" } | { status: "error"; message: string } | { status: "ok"; accounts: ProtectAccount[]; mockGuard: boolean };
+type Accounts = { status: "loading" } | { status: "error"; message: string } | { status: "ok"; accounts: ProtectAccount[] };
 
 export function ProtectClient() {
   const { publicKey } = useWallet();
@@ -40,7 +40,7 @@ export function ProtectClient() {
       const res = await fetch(`/api/protect/accounts?network=${network}&owner=${owner}`, { cache: "no-store" });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-      setAccounts({ status: "ok", accounts: body.accounts, mockGuard: body.guard?.mock ?? true });
+      setAccounts({ status: "ok", accounts: body.accounts });
     } catch (err) {
       setAccounts({ status: "error", message: err instanceof Error ? err.message : String(err) });
     }
@@ -208,9 +208,6 @@ export function ProtectClient() {
             >
               {building ? "Building…" : network === "fork" ? "Review transaction" : "Preview transaction"}
             </button>
-            {accounts.status === "ok" && accounts.mockGuard && (
-              <span className="text-mute text-xs">Guard IDL pending: instructions follow the spec, the program ID is a placeholder.</span>
-            )}
           </div>
         </>
       )}

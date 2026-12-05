@@ -44,7 +44,7 @@ export function ReviewPanel({ build, onDone }: { build: BuildResponse; onDone: (
   return (
     <Card className="p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-medium">{build.action === "protect" ? "One transaction, three instructions" : "Revoke: one transaction"}</h3>
+        <h3 className="font-medium">{build.action === "protect" ? "Protect" : "Revoke"}: one transaction, {build.instructions.length} instructions</h3>
         <span className={`rounded-full px-2.5 py-0.5 text-xs ${build.network === "fork" ? "bg-chute/15 text-chute" : "bg-line text-mute"}`}>
           {build.network === "fork" ? "Local fork" : "Mainnet preview"}
         </span>
