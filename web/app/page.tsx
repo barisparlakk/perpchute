@@ -129,7 +129,8 @@ export default async function Home() {
             </Link>
           </div>
           <p className="enter text-mute mt-10 flex flex-wrap items-center gap-3 text-sm" style={{ ["--i" as string]: 3 }}>
-            <DataBadge source={atRisk.source} />
+            {atRisk.source === "live" && data.accounts[0] ? <DataBadge source={atRisk.source} /> : <ReplayBadge replay={replay} />}
+            {atRisk.source !== "live" && atRisk.source !== replay.source && <DataBadge source={atRisk.source} />}
             {atRisk.source === "live" && data.accounts[0] ? (
               <span>
                 Panel reading: <span className="readout text-text">{data.accounts[0].short}</span>, {data.accounts[0].market}, margin
@@ -152,8 +153,10 @@ export default async function Home() {
             </h2>
           </div>
           <p className="text-mute mt-4 max-w-[30rem] leading-relaxed">
-            The panel cycles through the Phoenix accounts on the PerpChute watchlist with the highest margin score. Phoenix liquidates at
-            1000; the conservative preset steps in above {TRIGGER}.
+            {data.accounts.length > 0
+              ? "The panel cycles through the Phoenix accounts on the PerpChute watchlist with the highest margin score."
+              : "When the watchlist has readings, the panel cycles through the accounts with the highest margin score. Until then it shows the replay."}{" "}
+            Phoenix liquidates at 1000; the conservative preset steps in above {TRIGGER}.
           </p>
           <div className="border-line bg-ink/80 mt-7 max-w-[30rem] rounded-lg border">
             <div className="label-inst border-line flex items-center justify-between border-b px-4 py-2.5">

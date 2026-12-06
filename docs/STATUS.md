@@ -168,18 +168,19 @@ _Last human sync: —_
 - **Preview URL:** — (Barış creates the Vercel project)
 
 ## E — Cockpit UI (web/ visuals) · owner Barış
-- **Branch:** `agent/e-ui` (pushed, 5 commits on top of main `4214e2c`). D is paused for `web/` visuals while E runs.
+- **Branch:** `agent/e-ui` (pushed; based on `4214e2c`, merges cleanly into current main `49efa37`). D is paused for `web/` visuals while E runs.
 - **Done:**
   - E1 design system: ink/amber tokens, IBM Plex Sans/Mono, Gauge / Readout / ScoreTape / DataBadge / TierPill, restyled header, footer, nav.
   - E2 landing `/`: 3D night cockpit (three + R3F + drei, lazy chunk ≈171 KB gz after idle), scroll tour with 4 stations: hero → watchlist → ripcord rescue (recorded fork rescue, canopy deploys) → replay (42.8% / 33.2%). 2D SVG poster is the SSR fallback (no WebGL, chunk or GL failure is caught by an error boundary).
-  - Honesty: with no live account (empty watchlist or demo data) the panel and hero line read the replay set; ARMED lights only in the fork rescue; DataBadge stays visible whenever the source isn't live.
+  - Honesty: with no live account (empty watchlist or demo data) the panel, hero line and badge read the replay set; ARMED lights only in the fork rescue; DataBadge stays visible whenever the source isn't live.
   - Reduced motion: camera snaps, needles and rescue states jump, no sway/tremor/scan.
   - Perf (Mac, Chrome, emulated): 1440×900 idle 60 fps; 390×844 scroll and rescue 60 fps, p95 ≈17.5 ms, ≤95 draw calls, ≈10.7k tris, DPR 1 on phones (≤1.5 desktop). **No real phone tested yet.**
   - Typecheck and `next build` pass (`/` first load 110 kB).
-- **Next:** OG image in the new style; loading/error states for the other pages; test on a real phone (iPhone Safari + a mid Android).
+- **Next:** E3 not done: OG image in the new style, loading/error states for the other pages. Test on a real phone (iPhone Safari + a mid Android). Phones are pinned at DPR 1 (no lower fallback); start PerformanceMonitor after the scene is ready if weak phones stutter. The scene error boundary is in place but was never triggered in a test.
+- **Note (lib, D's lane):** after the local Risk API was stopped, `/` kept showing the last live response labelled live for 30 s+ (likely Next's fetch cache keeping the stale entry when revalidation fails; not confirmed); `getAtRisk` itself labels failures as fixture correctly.
 - **Blocked:** —
 - **Needs from others:**
-  - **Barış (blocks Vercel):** `web/package.json` adds three / @react-three/fiber / @react-three/drei / @types/three, but the matching root `pnpm-lock.yaml` is not committed (agents don't commit it). After merging `agent/e-ui`, run `pnpm install` at the repo root and commit `pnpm-lock.yaml`, or Vercel's frozen install fails.
+  - **Barış (blocks Vercel):** `web/package.json` adds three / @react-three/fiber / @react-three/drei / @types/three, but the matching root `pnpm-lock.yaml` is not committed (agents don't commit it). Before (or in the same PR as) merging `agent/e-ui`, run `pnpm install` at the repo root and commit `pnpm-lock.yaml`, or Vercel's frozen install fails. A ready copy is in the worktree `perpchute-e/pnpm-lock.yaml`.
   - **Barış:** the Risk API behind Vercel's `RISK_API_URL` needs a watchlist (`RIPCORD_WATCHLIST`). Today production's at-risk feed is live but empty, so the hero shows replay gauges, not a live account.
   - **C:** expose the still-open-at-12h % in the replay summary. `STILL_OPEN_12H_PCT = 33.2` is hard-coded from D-013 in `web/components/landing/Instruments2D.tsx` (`// INTEGRATION:`). Also check sigma: P(liq) was 0.0 for every account in one run, then 3.1% later.
 
