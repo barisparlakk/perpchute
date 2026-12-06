@@ -75,7 +75,12 @@ const BOUNTY_SPEC: GaugeSpec = {
   labelEvery: 0.1,
   fmtTick: (v) => v.toFixed(1),
 };
-const NOTLIQ_SPEC: GaugeSpec = { label: "Not liq ≤4h", unit: "%", min: 0, max: 100, major: 10, minor: 2, labelEvery: 20, notch: 33.2 };
+const NOTLIQ_SPEC: GaugeSpec = { label: "Not liq ≤4h", unit: "%", min: 0, max: 100, major: 10, minor: 2, labelEvery: 20 };
+let notliqCache: { notch: number | null; spec: GaugeSpec } | null = null;
+const notliqSpec = (notch: number | null): GaugeSpec => {
+  if (notliqCache?.notch !== notch) notliqCache = { notch, spec: notch == null ? NOTLIQ_SPEC : { ...NOTLIQ_SPEC, notch } };
+  return notliqCache.spec;
+};
 const OPEN12_SPEC: GaugeSpec = { label: "Open at 12h", unit: "%", min: 0, max: 100, major: 10, minor: 2, labelEvery: 20 };
 const WARN_SPEC: GaugeSpec = { label: "Warning", unit: "min", min: 0, max: 15, major: 1, minor: 0.5, labelEvery: 5 };
 
@@ -83,6 +88,12 @@ const fmtPct = (p: number) => (p < 0.001 ? "<0.1" : (p * 100).toFixed(1));
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3));
 
 let rescueEnteredAt = -1;
+
+/** A live reading exists for the current live station (the hero needs a live account, not demo data). */
+function hasLive(data: CockpitData, p: number) {
+  if (data.accounts.length === 0) return false;
+  return p >= 0.5 || data.accountsSource === "live";
+}
 
 export function computeFrame(data: CockpitData, now: number, bootStart: number): FrameState {
   const p = cockpit.progress;
@@ -110,9 +121,10 @@ export function computeFrame(data: CockpitData, now: number, bootStart: number):
   let handle = 0;
   let canopy = 0;
   if (rescueMs >= 0) {
-    cover = ease((rescueMs - T.coverOpen) / 380);
-    handle = ease((rescueMs - T.handlePulled) / 420);
-    canopy = ease((rescueMs - T.canopyStart) / (T.canopyOpen - T.canopyStart));
+    const rm = cockpit.reducedMotion;
+    cover = rm ? 1 : ease((rescueMs - T.coverOpen) / 380);
+    handle = rm ? 1 : ease((rescueMs - T.handlePulled) / 420);
+    canopy = rm ? 1 : ease((rescueMs - T.canopyStart) / (T.canopyOpen - T.canopyStart));
   }
   if (mode === "replay") canopy = 1; // the chute stays open over the replay view
 
@@ -123,7 +135,23 @@ export function computeFrame(data: CockpitData, now: number, bootStart: number):
   let mfdKey: string;
   let account: string | null = null;
 
-  if (mode === "live") {
+  if (mode === "live" && !hasLive(data, p)) {
+    // No live reading for this station (empty watchlist, demo data on the hero): the panel shows the replay set.
+    ({ g1, g2, g3 } = replayGauges(data));
+    const empty = data.accounts.length === 0;
+    mfd = {
+      title: empty ? "Watchlist · no readings" : "Watchlist · demo data",
+      lines: [
+        { k: "Watchlist", v: empty ? "no live reading" : "demo data", tone: "amber" },
+        { k: "Panel shows", v: "replay set" },
+        { k: "Not liq ≤4h", v: `${data.replay.notLiq4hPct.toFixed(1)}%`, tone: "amber" },
+        { k: "Episodes", v: data.replay.episodes.toLocaleString("en-US") },
+      ],
+      tape: null,
+      footer: "shadow mode · nothing sent",
+    };
+    mfdKey = `live-fallback:${empty}`;
+  } else if (mode === "live") {
     const n = data.accounts.length;
     const idx = n === 0 ? -1 : p < 0.5 ? 0 : Math.floor(now / 3200) % n;
     const a = idx >= 0 ? data.accounts[idx] : null;
@@ -132,7 +160,7 @@ export function computeFrame(data: CockpitData, now: number, bootStart: number):
     g1 = { spec: SCORE_SPEC(data.trigger), specKey: "score", value: a?.score ?? 0, readout: a ? String(Math.round(a.score)) : "---", tone: a && a.score >= data.trigger ? "amber" : "paper" };
     g2 = { spec: PLIQ_SPEC, specKey: "pliq", value: a ? a.pLiq4h * 100 : 0, readout: a ? fmtPct(a.pLiq4h) : "---" };
     g3 = { spec: LEV_SPEC, specKey: "lev", value: a?.leverage ?? 0, readout: a ? a.leverage.toFixed(1) : "---" };
-    lamps.armed = !!a && a.score >= data.trigger && Math.floor(now / 400) % 2 === 0;
+    // No mainnet account is protected by a Guard, so ARMED never lights in shadow mode.
     mfd = a
       ? {
           title: demo ? "Watchlist · demo data" : "Watchlist · live",
@@ -147,7 +175,7 @@ export function computeFrame(data: CockpitData, now: number, bootStart: number):
           tape: a.liqDistPct,
           footer: `${idx + 1}/${n} · shadow mode · nothing sent`,
         }
-      : { title: "Watchlist", lines: [{ k: "Status", v: "No readings", tone: "mute" }], tape: null, footer: "scanner refreshes every minute" };
+      : { title: "Watchlist", lines: [{ k: "Status", v: "No readings", tone: "mute" }], tape: null, footer: "shadow mode · nothing sent" };
     mfdKey = `live:${idx}:${a?.score}:${a?.pLiq1h}`;
   } else if (mode === "rescue") {
     const r0 = data.rescues[0];
@@ -165,7 +193,7 @@ export function computeFrame(data: CockpitData, now: number, bootStart: number):
         step = 1;
       }
       if (r1 && rescueMs >= T.firstAction + 1400) {
-        score = r1.preScore; // the market moves against the position again
+        score = r1.preScore; // the recorded score before the second rescue
         step = 2;
       }
       if (r1 && rescueMs >= T.secondAction) {
@@ -184,7 +212,7 @@ export function computeFrame(data: CockpitData, now: number, bootStart: number):
     const lines: MfdContent["lines"] = [];
     if (r0) lines.push({ k: "Trigger", v: `score ${r0.preScore} > ${data.trigger}`, tone: "amber" });
     if (r0 && step >= 1) lines.push({ k: kindText(r0.kind), v: `${r0.preScore} → ${r0.postScore}`, tone: "safe" });
-    if (r1 && step >= 2) lines.push({ k: "Market moves", v: `score ${r1.preScore}`, tone: "amber" });
+    if (r1 && step >= 2) lines.push({ k: "Score back up", v: `${r1.preScore} > ${data.trigger}`, tone: "amber" });
     if (r1 && step >= 3) lines.push({ k: kindText(r1.kind, r1.sizeLots), v: `${r1.preScore} → ${r1.postScore}`, tone: "safe" });
     if (step >= 1) lines.push({ k: "Bounty", v: `${bounty.toFixed(2)} USDC` });
     if (rescueMs < 0) lines.push({ k: "Ripcord", v: "ready", tone: "mute" });
@@ -192,11 +220,7 @@ export function computeFrame(data: CockpitData, now: number, bootStart: number):
     mfdKey = `rescue:${step}:${rescueMs < 0}`;
   } else {
     const r = data.replay;
-    g1 = { spec: NOTLIQ_SPEC, specKey: "notliq", value: r.notLiq4hPct, readout: r.notLiq4hPct.toFixed(1), tone: "amber" };
-    g2 = r.stillOpen12hPct != null
-      ? { spec: OPEN12_SPEC, specKey: "open12", value: r.stillOpen12hPct, readout: r.stillOpen12hPct.toFixed(1) }
-      : { spec: PLIQ_SPEC, specKey: "pliq", value: 0, readout: "---" };
-    g3 = { spec: WARN_SPEC, specKey: "warn", value: r.medianWarningMin ?? 0, readout: r.medianWarningMin != null ? r.medianWarningMin.toFixed(1) : "---" };
+    ({ g1, g2, g3 } = replayGauges(data));
     mfd = {
       title: "Replay · conservative",
       lines: [
@@ -236,6 +260,18 @@ export function computeFrame(data: CockpitData, now: number, bootStart: number):
   }
 
   return { mode, g1, g2, g3, mfd, mfdKey, lamps, cover, handle, canopy, boot, rescueMs, account };
+}
+
+function replayGauges(data: CockpitData): { g1: GaugeTarget; g2: GaugeTarget; g3: GaugeTarget } {
+  const r = data.replay;
+  return {
+    g1: { spec: notliqSpec(r.stillOpen12hPct), specKey: `notliq:${r.stillOpen12hPct}`, value: r.notLiq4hPct, readout: r.notLiq4hPct.toFixed(1), tone: "amber" },
+    g2:
+      r.stillOpen12hPct != null
+        ? { spec: OPEN12_SPEC, specKey: "open12", value: r.stillOpen12hPct, readout: r.stillOpen12hPct.toFixed(1) }
+        : { spec: PLIQ_SPEC, specKey: "pliq", value: 0, readout: "---" },
+    g3: { spec: WARN_SPEC, specKey: "warn", value: r.medianWarningMin ?? 0, readout: r.medianWarningMin != null ? r.medianWarningMin.toFixed(1) : "---" },
+  };
 }
 
 function kindText(kind: string, lots?: string) {

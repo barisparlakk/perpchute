@@ -286,7 +286,7 @@ export function Canopy() {
       group.current.visible = open > 0.001;
       // rises out of the nose, then hangs high and sways
       const e = open;
-      group.current.position.set(Math.sin(frame.t * 0.5) * 0.25 * e, 1.5 + e * 1.9, -1.6 - e * 7.4);
+      group.current.position.set(Math.sin(frame.t * 0.5) * 0.25 * e, 1.5 + e * 1.3, -1.6 - e * 7.4);
       group.current.rotation.z = Math.sin(frame.t * 0.6) * 0.05 * e;
       group.current.rotation.x = -0.25 + 0.1 * e;
       const sc = 0.4 + 1.0 * e;

@@ -44,6 +44,10 @@ body {
   background: var(--color-ink);
   color: var(--color-text);
 }
+a,
+button {
+  touch-action: manipulation;
+}
 
 body {
   -webkit-font-smoothing: antialiased;

@@ -113,7 +113,7 @@ export default async function Home() {
       <CockpitTour data={data} poster={poster}>
         {/* 0 · hero */}
         <Station index={0} labelledBy="hero-h">
-          <h1 id="hero-h" className="enter max-w-[13ch] text-[2.4rem] leading-[1.02] font-medium tracking-[-0.025em] sm:text-6xl">
+          <h1 id="hero-h" className="text-balance enter max-w-[13ch] text-[2.4rem] leading-[1.02] font-medium tracking-[-0.025em] sm:text-6xl">
             Liquidation rescue for Phoenix perps
           </h1>
           <p className="enter text-mute mt-6 max-w-[30rem] text-lg leading-relaxed" style={{ ["--i" as string]: 1 }}>
@@ -128,21 +128,26 @@ export default async function Home() {
               Check any trader
             </Link>
           </div>
-          {data.accounts[0] && (
-            <p className="enter text-mute mt-10 flex flex-wrap items-center gap-3 text-sm" style={{ ["--i" as string]: 3 }}>
-              <DataBadge source={atRisk.source} />
+          <p className="enter text-mute mt-10 flex flex-wrap items-center gap-3 text-sm" style={{ ["--i" as string]: 3 }}>
+            <DataBadge source={atRisk.source} />
+            {atRisk.source === "live" && data.accounts[0] ? (
               <span>
                 Panel reading: <span className="readout text-text">{data.accounts[0].short}</span>, {data.accounts[0].market}, margin
                 score <span className="readout text-text">{Math.round(data.accounts[0].score)}</span> of 1000
               </span>
-            </p>
-          )}
+            ) : (
+              <span>
+                {data.accounts.length === 0 ? "No account on the watchlist right now." : "The watchlist is on demo data."} The panel reads the
+                replay of <span className="readout text-text">{data.replay.episodes.toLocaleString("en-US")}</span> liquidations.
+              </span>
+            )}
+          </p>
         </Station>
 
         {/* 1 · at risk */}
         <Station index={1} labelledBy="risk-h">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 id="risk-h" className="text-3xl font-medium tracking-[-0.015em] sm:text-4xl">
+            <h2 id="risk-h" className="text-balance text-3xl font-medium tracking-[-0.015em] sm:text-4xl">
               Closest to liquidation on Phoenix
             </h2>
           </div>
@@ -156,7 +161,7 @@ export default async function Home() {
               <DataBadge source={atRisk.source} />
             </div>
             {data.accounts.length === 0 ? (
-              <p className="text-mute px-4 py-5 text-sm">No account on the watchlist has a reading right now. The scanner refreshes every minute.</p>
+              <p className="text-mute px-4 py-5 text-sm">No account on the watchlist has a reading right now.</p>
             ) : (
               <ul>
                 {data.accounts.slice(0, 4).map((a) => (
@@ -180,7 +185,7 @@ export default async function Home() {
 
         {/* 2 · rescue */}
         <Station index={2} labelledBy="rescue-h">
-          <h2 id="rescue-h" className="text-3xl font-medium tracking-[-0.015em] sm:text-4xl">
+          <h2 id="rescue-h" className="text-balance text-3xl font-medium tracking-[-0.015em] sm:text-4xl">
             A rescue, recorded on a mainnet fork
           </h2>
           <p className="text-mute mt-4 max-w-[30rem] leading-relaxed">
@@ -217,7 +222,7 @@ export default async function Home() {
         {/* 3 · replay */}
         <Station index={3} labelledBy="replay-h">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 id="replay-h" className="text-3xl font-medium tracking-[-0.015em] sm:text-4xl">
+            <h2 id="replay-h" className="text-balance text-3xl font-medium tracking-[-0.015em] sm:text-4xl">
               Replayed on {s.liquidationsInWindow.toLocaleString("en-US")} real liquidations
             </h2>
           </div>
@@ -255,7 +260,7 @@ export default async function Home() {
       {/* How it works */}
       <section aria-labelledby="how-h" className="border-line bg-ink relative border-y">
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-          <h2 id="how-h" className="text-3xl font-medium tracking-[-0.015em]">
+          <h2 id="how-h" className="text-balance text-3xl font-medium tracking-[-0.015em]">
             How a rescue works
           </h2>
           <ol className="border-line mt-10 grid border-t md:grid-cols-3">
@@ -273,7 +278,7 @@ export default async function Home() {
       {/* Close */}
       <section aria-labelledby="close-h" className="bg-ink relative">
         <div className="mx-auto grid max-w-6xl gap-8 px-4 py-20 sm:px-6 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:items-end">
-          <h2 id="close-h" className="text-4xl leading-[1.08] font-medium tracking-[-0.02em] sm:text-5xl">
+          <h2 id="close-h" className="text-balance text-4xl leading-[1.08] font-medium tracking-[-0.02em] sm:text-5xl">
             Liquidators get paid when you lose. Rescuers get paid when you don&apos;t.
           </h2>
           <div>

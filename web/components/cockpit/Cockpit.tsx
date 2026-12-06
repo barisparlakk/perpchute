@@ -181,6 +181,10 @@ function Ripcord() {
   }, []);
   const placard = useMemo(() => placardTexture(["RIPCORD", "PULL TO DEPLOY"], { w: 512, h: 160, color: "#111214", bg: "#e2a42e" }), []);
   const cover = useRef<THREE.Group>(null);
+  const coverMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: "#8f2722", transparent: true, opacity: 0.5, roughness: 0.2, metalness: 0.2, depthWrite: false }),
+    [],
+  );
   const handle = useRef<THREE.Group>(null);
   const [hover, setHover] = useState(false);
   const glow = useMemo(() => glowTexture(), []);
@@ -191,7 +195,9 @@ function Ripcord() {
   useFrame(() => {
     const s = frame.s;
     if (!s) return;
-    if (cover.current) cover.current.rotation.x = -s.cover * 1.95;
+    // The cover swings up to stand behind the handle and turns more transparent, so the switches stay readable.
+    if (cover.current) cover.current.rotation.x = -s.cover * 1.5;
+    coverMat.opacity = 0.5 - s.cover * 0.32;
     if (handle.current) {
       handle.current.position.z = 0.02 + s.handle * 0.13;
       handle.current.position.y = 0.035 + s.handle * 0.05;
@@ -241,9 +247,8 @@ function Ripcord() {
       </group>
       {/* hinged guard cover */}
       <group ref={cover} position={[0, 0.018, -0.1]}>
-        <mesh position={[0, 0.04, 0.1]}>
+        <mesh position={[0, 0.04, 0.1]} material={coverMat}>
           <boxGeometry args={[0.24, 0.08, 0.2]} />
-          <meshStandardMaterial color="#8f2722" transparent opacity={0.5} roughness={0.2} metalness={0.2} depthWrite={false} />
         </mesh>
         <mesh position={[0, 0.0, 0]} rotation={[0, 0, Math.PI / 2]} material={screwMat}>
           <cylinderGeometry args={[0.008, 0.008, 0.25, 12]} />

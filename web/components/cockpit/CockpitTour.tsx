@@ -1,12 +1,26 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { cockpit, pullRipcord, RESCUE_TIMELINE as T } from "./store";
 import type { CockpitData } from "./types";
 
 // The 3D scene is a separate chunk, fetched after the page has painted.
 const Scene = dynamic(() => import("./Scene"), { ssr: false });
+
+/** If the scene chunk or the GL context fails, keep the poster instead of taking the page down. */
+class SceneBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onError();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 function webglOk() {
   try {
@@ -28,16 +42,23 @@ export function CockpitTour({ data, poster, children }: { data: CockpitData; pos
   const [ready, setReady] = useState(false);
   const [active, setActive] = useState(true);
   const [phone, setPhone] = useState(false);
+  const [lowPower, setLowPower] = useState(false);
 
   // Decide once on the client: WebGL present → load the scene when the browser is idle.
   useEffect(() => {
     cockpit.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setPhone(window.matchMedia("(max-width: 767px), (pointer: coarse)").matches);
-    if (!webglOk()) return;
-    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
-    const go = () => setLoad(true);
-    if (w.requestIdleCallback) w.requestIdleCallback(go, { timeout: 1200 });
-    else setTimeout(go, 300);
+    const narrow = window.matchMedia("(max-width: 767px)");
+    const onNarrow = () => setPhone(narrow.matches);
+    onNarrow();
+    narrow.addEventListener("change", onNarrow);
+    setLowPower(narrow.matches || window.matchMedia("(pointer: coarse)").matches);
+    if (webglOk()) {
+      const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+      const go = () => setLoad(true);
+      if (w.requestIdleCallback) w.requestIdleCallback(go, { timeout: 1200 });
+      else setTimeout(go, 300);
+    }
+    return () => narrow.removeEventListener("change", onNarrow);
   }, []);
 
   // Scroll → continuous station index. The camera lingers at each station and travels in between.
@@ -105,16 +126,30 @@ export function CockpitTour({ data, poster, children }: { data: CockpitData; pos
   return (
     <div ref={root} className="relative">
       {/* stage */}
-      <div className="sticky top-0 -mb-[100svh] h-[100svh] overflow-hidden" aria-hidden={ready ? true : undefined}>
-        <div className={`absolute inset-0 transition-opacity duration-700 ${ready ? "opacity-0" : "opacity-100"}`}>{poster}</div>
+      <div className="sticky top-0 -mb-[100svh] h-[100svh] overflow-hidden">
+        {/* The poster stays readable until the scene has drawn; after the cross-fade it leaves the a11y tree. */}
+        <div
+          className={`absolute inset-0 transition-opacity duration-700 ${ready ? "opacity-0" : "opacity-100"}`}
+          inert={ready || undefined}
+          aria-hidden={ready || undefined}
+        >
+          {poster}
+        </div>
         {load && (
-          <div className={`absolute inset-0 transition-opacity duration-700 ${ready ? "opacity-100" : "opacity-0"}`}>
-            <Scene data={data} phone={phone} active={active} onReady={() => setReady(true)} />
+          <div className={`absolute inset-0 transition-opacity duration-700 ${ready ? "opacity-100" : "opacity-0"}`} aria-hidden>
+            <SceneBoundary
+              onError={() => {
+                setReady(false);
+                setLoad(false);
+              }}
+            >
+              <Scene data={data} phone={phone} lowPower={lowPower} active={active} onReady={() => setReady(true)} />
+            </SceneBoundary>
           </div>
         )}
         {/* legibility: the copy sits on the left (desktop) or the bottom (phone) */}
         <div className="from-ink via-ink/70 pointer-events-none absolute inset-0 hidden bg-gradient-to-r to-transparent to-55% md:block" />
-        <div className="from-ink via-ink/85 pointer-events-none absolute inset-0 bg-gradient-to-t via-35% to-transparent to-60% md:hidden" />
+        <div className="from-ink via-ink/85 pointer-events-none absolute inset-0 bg-gradient-to-t via-45% to-transparent to-68% md:hidden" />
       </div>
       <div className="pointer-events-none relative [&_a]:pointer-events-auto [&_button]:pointer-events-auto">{children}</div>
     </div>
@@ -141,6 +176,7 @@ export function PullButton() {
     };
   }, []);
   return (
+    <>
     <button
       type="button"
       className="btn btn-signal pointer-events-auto"
@@ -152,7 +188,11 @@ export function PullButton() {
         pullRipcord();
       }}
     >
-      {state === "ready" ? "Pull the ripcord" : state === "running" ? "Rescue running" : "Pull it again"}
+      {state === "ready" ? "Pull the ripcord" : state === "running" ? "Rescue running…" : "Pull it again"}
     </button>
+    <span className="sr-only" aria-live="polite">
+      {state === "running" ? "Replaying the recorded fork rescue." : state === "done" ? "Rescue replay finished." : ""}
+    </span>
+    </>
   );
 }

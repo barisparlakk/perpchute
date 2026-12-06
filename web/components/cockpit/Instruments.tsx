@@ -137,7 +137,7 @@ export function RoundGauge({ which, index }: { which: "g1" | "g2" | "g3"; index:
     // Self-test sweep on power-up, then the reading. A faint tremor keeps it alive.
     const sweep = s.boot > 0.3 && s.boot < 1.05 ? target.spec.max : null;
     const goal = sweep ?? target.value;
-    const v = spring.current.step(goal, cockpit.reducedMotion ? 1 : dt, sweep != null ? 30 : 70, sweep != null ? 9 : 11);
+    const v = cockpit.reducedMotion ? (spring.current.x = target.value) : spring.current.step(goal, dt, sweep != null ? 30 : 70, sweep != null ? 9 : 11);
     const tremor = cockpit.reducedMotion ? 0 : Math.sin(now * 37 + index) * 0.0025 + Math.sin(now * 11.3 + index * 2) * 0.0015;
     if (needleRef.current) needleRef.current.rotation.z = -gaugeAngle(target.spec, v) + tremor;
     const pw = powerAt(s.boot, index);
@@ -264,16 +264,27 @@ export function Mfd({ index }: { index: number }) {
     return { ctx, tex: canvasTexture(c, 8) };
   }, []);
   const mat = useMemo(() => new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }), [tex]);
-  const last = useRef(0);
+  const band = useRef<THREE.Mesh>(null);
+  const bandMat = useMemo(
+    () => new THREE.MeshBasicMaterial({ color: AMBER, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+    [],
+  );
+  const drawnKey = useRef("");
   useFrame(() => {
     const s = frame.s;
     if (!s) return;
-    // ~15 fps is plenty for a display; the scan band is the only thing moving on it.
-    if (frame.t - last.current < 1 / 15) return;
-    last.current = frame.t;
-    drawMfd(ctx, W, H, s.mfd, cockpit.reducedMotion ? 0 : frame.t * 0.25);
-    tex.needsUpdate = true;
+    // The texture is redrawn only when the content changes; the refresh band is a moving plane.
+    if (drawnKey.current !== s.mfdKey) {
+      drawMfd(ctx, W, H, s.mfd, 0);
+      tex.needsUpdate = true;
+      drawnKey.current = s.mfdKey;
+    }
     mat.color.setScalar(powerAt(s.boot, index));
+    if (band.current) {
+      band.current.visible = !cockpit.reducedMotion;
+      const f = (frame.t * 0.25) % 1;
+      band.current.position.y = MFD.h / 2 - f * MFD.h;
+    }
   });
   return (
     <group position={[MFD.x, MFD.y, 0.031]}>
@@ -282,6 +293,9 @@ export function Mfd({ index }: { index: number }) {
       </mesh>
       <mesh material={mat} position={[0, 0, 0.0085]}>
         <planeGeometry args={[MFD.w, MFD.h]} />
+      </mesh>
+      <mesh ref={band} material={bandMat} position={[0, 0, 0.009]}>
+        <planeGeometry args={[MFD.w, MFD.h * 0.06]} />
       </mesh>
       {/* bezel buttons along the bottom edge */}
       {Array.from({ length: 5 }, (_, i) => (

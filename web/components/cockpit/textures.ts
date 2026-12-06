@@ -289,15 +289,10 @@ export function drawMfd(ctx: CanvasRenderingContext2D, w: number, h: number, m: 
     ctx.fillText(m.footer.toUpperCase(), pad, h * 0.93);
   }
 
-  // scanlines + a slow refresh band
+  // scanlines (the moving refresh band is a separate plane in the scene)
+  void scan;
   ctx.fillStyle = "rgba(0,0,0,.22)";
   for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
-  const by = (scan % 1) * h;
-  const band = ctx.createLinearGradient(0, by - h * 0.08, 0, by);
-  band.addColorStop(0, "rgba(242,169,59,0)");
-  band.addColorStop(1, "rgba(242,169,59,.06)");
-  ctx.fillStyle = band;
-  ctx.fillRect(0, by - h * 0.08, w, h * 0.08);
 }
 
 // ---------------------------------------------------------------- small textures
