@@ -136,6 +136,8 @@ export interface ReplaySummary {
   falsePositiveCostUsd: number;
   byMarket: { symbol: string; liquidations: number; prevented: number; usdSaved: number }[];
   dataSource: "phoenix-rest" | "onchain-logs" | "synthetic";
+  /** % of all episodes prevented AND still open at the end of the 12h replay horizon (D-014). Optional: fixtures omit it. */
+  stillOpen12hPct?: number;
 }
 
 /** GET /replay/events */

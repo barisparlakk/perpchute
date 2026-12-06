@@ -167,6 +167,7 @@ def test_replay_routes_serve_committed_results(monkeypatch):
     s = r.json()
     assert s["preset"] == "balanced" and s["liquidationsInWindow"] == 2771
     assert s["dataSource"] == "phoenix-rest"
+    assert s["stillOpen12hPct"] == pytest.approx(24.94)  # balanced: prevented and still open after 12h (D-014)
     r = c.get("/replay/events?preset=balanced&limit=3000")
     assert r.status_code == 200 and r.headers["x-total-count"] == "2771"
     ev = r.json()
@@ -219,3 +220,13 @@ def test_sigma_fetch_failure_never_gives_zero_risk(monkeypatch):
     # 2% from liquidation with the default σ is a real, non-zero 1h risk
     from ripcord_risk.models import baseline
     assert baseline.p_first_passage(0.02, engine.DEFAULT_SIGMA["SOL"], 1.0) > 0.01
+
+
+def test_watchlist_from_env_refs(monkeypatch):
+    from ripcord_risk import at_risk
+
+    a, b = "11111111111111111111111111111111", "So11111111111111111111111111111111111111112"
+    monkeypatch.setenv("RIPCORD_WATCHLIST_REFS", f"{a}:0:4, {b}\n")
+    refs = at_risk.load_watchlist()
+    assert [(r.authority, r.pda_index, r.subaccount_index) for r in refs] == [(a, 0, 4), (b, 0, 0)]
+    assert at_risk.parse_refs(at_risk.refs_text(refs)) == refs
