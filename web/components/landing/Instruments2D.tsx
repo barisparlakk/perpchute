@@ -7,10 +7,7 @@ import { Readout, ReadoutRows, Status } from "@/components/ui/Readout";
 import { perpSymbol, shortAddr, usd } from "@/lib/format";
 import type { ReplayData } from "@/lib/replay";
 
-/**
- * 2D (SVG) versions of the hero instrument. They are the server-rendered poster under the 3D cockpit:
- * shown while WebGL loads, and for good when WebGL isn't available.
- */
+/** Landing instruments (SVG, server-rendered): the riskiest watched account, or the replay of real liquidations. */
 
 export const TRIGGER = PRESETS.conservative.triggerScore; // 700: the preset the replay headline uses
 export const LIQUIDATION_SCORE = 1000;
@@ -163,7 +160,7 @@ export function ReplayInstrument({ replay, open12h }: { replay: ReplayData; open
 
 export function ReplayBadge({ replay }: { replay: ReplayData }) {
   if (replay.source !== "live") return <DataBadge source={replay.source} />;
-  return <DataBadge source="live" label="Real liquidations" title="Replayed on real Phoenix liquidation records (backtest, not a live feed)" />;
+  return <DataBadge source="live" label="Replay · real liquidations" title="Replayed on real Phoenix liquidation records (backtest, not a live feed)" />;
 }
 
 // ---------- helpers ----------
