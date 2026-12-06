@@ -86,7 +86,7 @@ export function RescueTimeline({ highlight }: { highlight?: string | null }) {
 
       {!latest ? (
         <div className="border-line mt-5 flex items-center gap-3 rounded-2xl border border-dashed p-6">
-          <ParachuteMark className="text-mute h-6 w-6" />
+          <ParachuteMark mono className="text-label h-7 w-5" />
           <p className="text-mute text-sm">
             {conn === "connecting" ? "Connecting to the rescuer…" : "Waiting for rescues. They appear here the moment the rescuer deploys the chute."}
           </p>
@@ -121,7 +121,7 @@ function HeroRescue({ ev, now, mine }: { ev: RescueEvent; now: number; mine: boo
     <div className="border-chute/40 bg-chute/5 mt-5 rounded-2xl border p-5" aria-live="polite">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="flex items-center gap-2">
-          <ParachuteMark className="text-chute h-4 w-4" />
+          <ParachuteMark className="text-text h-4 w-3" />
           <span className="text-chute font-medium">{ev.mode === "shadow" ? "PerpChute would deploy (simulated)" : ev.mode === "replay" ? "PerpChute deployed (replay)" : "PerpChute deployed"}</span>
           <KindChip kind={ev.kind} />
           <ModeChip mode={ev.mode} />

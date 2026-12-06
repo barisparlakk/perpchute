@@ -3,14 +3,16 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { NavLinks } from "./NavLinks";
+import { NetworkSwitch } from "./NetworkSwitch";
+import { WalletButton } from "./WalletButton";
 
-/** Phone navigation: one menu button in the header pill instead of a second sticky row. */
+/** Menu button below xl. On phones the menu also holds the wallet and network, so the centred logo has room. */
 export function MobileNav() {
   const [open, setOpen] = useState(false);
   const path = usePathname();
   useEffect(() => setOpen(false), [path]);
   return (
-    <div className="md:hidden">
+    <div className="xl:hidden">
       <button
         type="button"
         aria-expanded={open}
@@ -27,9 +29,13 @@ export function MobileNav() {
         <nav
           id="mobile-nav"
           aria-label="Main"
-          className="bg-panel absolute inset-x-3 top-[4.5rem] rounded-3xl border border-white/[0.08] p-2 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.8)] backdrop-blur-xl"
+          className="bg-panel absolute inset-x-3 top-[4.5rem] sm:left-auto sm:w-72 rounded-3xl border border-white/[0.08] p-2 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.8)] backdrop-blur-xl"
         >
           <NavLinks className="flex flex-col gap-0.5 [&_a]:h-11" />
+          <div className="border-line mt-2 flex flex-wrap items-center gap-2 border-t px-1.5 pt-3 pb-1 md:hidden">
+            <WalletButton />
+            <NetworkSwitch inMenu />
+          </div>
         </nav>
       )}
     </div>

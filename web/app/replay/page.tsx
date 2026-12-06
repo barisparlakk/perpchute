@@ -22,7 +22,7 @@ function badgeProps(d: ReplayData) {
   if (d.source === "live")
     return {
       source: "live" as const,
-      label: "Real Phoenix data",
+      label: "Replay · real Phoenix data",
       title: d.origin === "risk-api" ? "Replay of real Phoenix liquidations, served by the risk engine" : "Replay of real Phoenix liquidations (committed results)",
     };
   return { source: d.source };
