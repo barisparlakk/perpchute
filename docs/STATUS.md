@@ -179,23 +179,20 @@ _Last human sync: —_
   - **Humans:** root README heading → PerpChute (outside D's lane). Paste `NEXT_PUBLIC_SITE_URL` + the `GUARD_PROGRAM_ID` comment change into `web/.env.example`.
 - **Preview URL:** — (Barış creates the Vercel project)
 
-## E — Cockpit UI (web/ visuals) · owner Barış
-- **Branch:** `agent/e-ui`, PR barisparlakk/perpchute#25 to main (deploys production on merge). D is paused for `web/` visuals while E runs.
+## E — Web visuals (theme A "Dawn sky") · owner Barış
+- **Branch:** `agent/e-ui`, PR for issue #28 (reskin) to main. D is paused for `web/` visuals while E runs.
 - **Done:**
-  - E1 design system: graphite tokens with **signal orange `#FF6A1A`** as the brand accent (same as the icon and OG image; replaced amber on Barış's call), **Geist / Geist Mono** (replaced IBM Plex), rounded frosted chrome (floating pill header, menu button on phones, pill buttons), Gauge / Readout / ScoreTape / DataBadge / TierPill.
-  - Cockpit v2: bloom pass (three's own postprocessing, no new deps) with backlit gauges, screen, lamps and a HUD; the parachute now deploys on the HUD instead of a model outside the nose; ripcord D-ring lies in its well and comes out on a cable; graphite powder-coat and carbon-weave finishes with soft reflections. Bloom drops automatically if the frame rate falls. 60 fps at 1440 and 390 (emulated).
-  - E2 landing `/`: 3D night cockpit (three + R3F + drei, lazy chunk ≈171 KB gz after idle), scroll tour with 4 stations: hero → watchlist → ripcord rescue (recorded fork rescue, canopy deploys) → replay (42.8% / 33.2%). 2D SVG poster is the SSR fallback (no WebGL, chunk or GL failure is caught by an error boundary).
-  - Honesty: with no live account (empty watchlist or demo data) the panel, hero line and badge read the replay set; ARMED lights only in the fork rescue; DataBadge stays visible whenever the source isn't live.
-  - Reduced motion: camera snaps, needles and rescue states jump, no sway/tremor/scan.
-  - Perf (Mac, Chrome, emulated): 1440×900 idle 60 fps; 390×844 scroll and rescue 60 fps, p95 ≈17.5 ms, ≤95 draw calls, ≈10.7k tris, DPR 1 on phones (≤1.5 desktop). **No real phone tested yet.**
-  - Typecheck and `next build` pass (`/` first load 110 kB).
-  - E3: OG image in the orange style, error and 404 pages on the new buttons, the loading poster sits above the hero copy on phones, PerformanceMonitor starts 2.5 s after the first frame and drops bloom before resolution. iOS Simulator (Safari, iPhone 17): scene loads, scrolls and runs the rescue. Root `pnpm-lock.yaml` committed (`9fe78e4`).
-- **Next:** test on a real phone (iPhone Safari + a mid Android). The scene error boundary has never been triggered in a test.
+  - **Issue #28 reskin:** theme A tokens (night navy ground, white type, `#C3CEEE` body copy, `#8E9CC6` labels, `#B8CEFF` headline accent, `#5BE3A6` safe, orange `#FF6A1A` for brand and the primary action). Dawn glow on the `/` hero and behind the top of every inner page. Glass cards (`Card` and `.glass`), white secondary buttons, orange primary with white text, eyebrow pill. Geist kept.
+  - **P-chute monogram:** in the header (centred, 3-column grid; on phones the logo stays centred and the wallet and network move into the menu), footer, rescue timeline, `app/icon.svg` and the OG image.
+  - **Landing `/`:** centred hero ("Sleep through the crash. Wake up with your position."), 4-card stats strip (42.8% not liquidated within 4h, 2,771 replayed, $0.05 base bounty from the shared policy, 2 on-chain checks), then watchlist, recorded fork rescue, replay with the 2D gauge, how it works.
+  - **3D cockpit removed** on Barış's call (no plane, no scroll tour). `components/cockpit/` deleted; three, @react-three/fiber, @react-three/drei and @types/three removed from `web/package.json` and the lockfile. `/` first load 107 kB.
+  - **Copy:** replay badges read "Replay · …"; fork data reads "Recorded · fork demo"; no "Live · mainnet" next to replay or fork numbers; footer keeps the not-on-mainnet notice. The 12h figure comes from the replay summary (D-014), 33.2% only as fallback.
+  - Typecheck, frozen-lockfile install and `next build` pass.
+- **Next:** test on a real phone. White on orange (`btn-primary`) is about 2.9:1 contrast, as the issue specifies; text is weight 600.
 - **Note (lib, D's lane):** after the local Risk API was stopped, `/` kept showing the last live response labelled live for 30 s+ (likely Next's fetch cache keeping the stale entry when revalidation fails; not confirmed); `getAtRisk` itself labels failures as fixture correctly.
 - **Blocked:** —
 - **Needs from others:**
-  - **Barış:** the Risk API behind Vercel's `RISK_API_URL` needs a watchlist (`RIPCORD_WATCHLIST`). Today production's at-risk feed is live but empty, so the hero shows replay gauges, not a live account.
-  - **C** (sent to C's session): expose the still-open-at-12h % in the replay summary. `STILL_OPEN_12H_PCT = 33.2` is hard-coded from D-013 in `web/components/landing/Instruments2D.tsx` (`// INTEGRATION:`). Also check sigma: P(liq) was 0.0 for every account in one run, then 3.1% later.
+  - **Barış:** the Risk API behind Vercel's `RISK_API_URL` needs a watchlist (`RIPCORD_WATCHLIST` or C's `RIPCORD_WATCHLIST_REFS` secret). Until then the watchlist is empty and the hero numbers come from the replay.
 
 ## Humans
 - [ ] Barış: log in + register on hackathons.solana.com (submissions hidden until close)
