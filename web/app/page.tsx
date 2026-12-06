@@ -10,8 +10,7 @@ import {
   ReplayBadge,
   ReplayInstrument,
   riskiest,
-  STILL_OPEN_12H_EPISODES,
-  STILL_OPEN_12H_PCT,
+  stillOpen12h,
   TRIGGER,
   windowText,
 } from "@/components/landing/Instruments2D";
@@ -59,7 +58,7 @@ function toAccount(s: RiskSnapshot): CockpitAccount {
 export default async function Home() {
   const [atRisk, replay, recorded, horizon] = await Promise.all([getAtRisk(12), getReplay("conservative"), recordedEvents(), solHorizon()]);
   const s = replay.summary;
-  const has12h = replay.origin !== "fixture" && s.preset === "conservative" && s.liquidationsInWindow === STILL_OPEN_12H_EPISODES;
+  const open12h = stillOpen12h(replay);
   const lead = atRisk.source === "live" ? riskiest(atRisk.data) : null;
 
   // Accounts for the panel: real positions first (dust under $100 reads as noise), riskiest first.
@@ -89,7 +88,7 @@ export default async function Home() {
     replay: {
       episodes: s.liquidationsInWindow,
       notLiq4hPct: s.preventedPct,
-      stillOpen12hPct: has12h ? STILL_OPEN_12H_PCT : null,
+      stillOpen12hPct: open12h,
       tooLate: replay.extra?.tooLate ?? null,
       medianWarningMin: replay.extra?.medianLeadMin ?? null,
       windowText: windowText(s.window),
@@ -102,7 +101,7 @@ export default async function Home() {
     <div className="mx-auto flex h-full max-w-6xl items-center justify-end px-4 max-md:items-start max-md:justify-center max-md:pt-6 sm:px-6">
       {/* Phones: a dim, small backdrop above the hero copy, never behind the heading. */}
       <div className="w-full max-w-[560px] max-md:origin-top max-md:scale-[0.46] max-md:opacity-60">
-        {lead ? <AccountInstrument snap={lead} /> : <ReplayInstrument replay={replay} has12h={has12h} />}
+        {lead ? <AccountInstrument snap={lead} /> : <ReplayInstrument replay={replay} open12h={open12h} />}
       </div>
     </div>
   );
@@ -242,10 +241,10 @@ export default async function Home() {
               </dd>
               <dt className="text-mute mt-2 text-sm">not liquidated within 4 hours</dt>
             </div>
-            {has12h && (
+            {open12h != null && (
               <div>
                 <dd className="readout text-5xl">
-                  {STILL_OPEN_12H_PCT.toFixed(1)}
+                  {open12h.toFixed(1)}
                   <span className="text-mute ml-1 text-lg">%</span>
                 </dd>
                 <dt className="text-mute mt-2 text-sm">still open 12 hours after the trigger</dt>

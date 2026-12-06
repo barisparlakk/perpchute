@@ -17,11 +17,20 @@ export const LIQUIDATION_SCORE = 1000;
 
 /**
  * Share of all 2,771 conservative-preset episodes still open 12h after the trigger (D-013).
- * INTEGRATION: not in ReplaySummary or `extra` yet; ask Agent C to expose it (e.g. extra.stillOpenPct.h12h).
- * Shown only next to the exact result set it was computed from.
+ * Fallback only: the Risk API sends `stillOpen12hPct` in the replay summary (D-014). The constant is shown only next to
+ * the exact result set it was computed from.
  */
 export const STILL_OPEN_12H_PCT = 33.2;
 export const STILL_OPEN_12H_EPISODES = 2771;
+
+/** Share still open 12h after the trigger: the Risk API's figure, else the D-013 constant for its own result set, else none. */
+export function stillOpen12h(replay: ReplayData): number | null {
+  // Optional field (D-014); read structurally so this builds before and after the shared type has it.
+  const s = replay.summary as ReplayData["summary"] & { stillOpen12hPct?: number | null };
+  if (typeof s.stillOpen12hPct === "number" && Number.isFinite(s.stillOpen12hPct)) return s.stillOpen12hPct;
+  const same = replay.origin !== "fixture" && s.preset === "conservative" && s.liquidationsInWindow === STILL_OPEN_12H_EPISODES;
+  return same ? STILL_OPEN_12H_PCT : null;
+}
 
 // ---------- hero instruments ----------
 
@@ -96,7 +105,7 @@ export function AccountInstrument({ snap }: { snap: RiskSnapshot }) {
   );
 }
 
-export function ReplayInstrument({ replay, has12h }: { replay: ReplayData; has12h: boolean }) {
+export function ReplayInstrument({ replay, open12h }: { replay: ReplayData; open12h: number | null }) {
   const s = replay.summary;
   const x = replay.extra;
   return (
@@ -120,14 +129,14 @@ export function ReplayInstrument({ replay, has12h }: { replay: ReplayData; has12
         minorStep={5}
         labelStep={25}
         format={(v) => `${v}`}
-        marks={has12h ? [{ value: STILL_OPEN_12H_PCT, label: "12h", tone: "mute" }] : []}
+        marks={open12h != null ? [{ value: open12h, label: "12h", tone: "mute" }] : []}
         title={`${s.preventedPct.toFixed(1)} percent of replayed liquidations were not liquidated within 4 hours of the trigger`}
       />
 
       <div className="mt-2 grid grid-cols-2 items-end gap-6">
         <Readout size="xl" value={s.preventedPct.toFixed(1)} unit="%" label="Not liquidated within 4h" tone="chute" />
-        {has12h ? (
-          <Readout size="lg" value={STILL_OPEN_12H_PCT.toFixed(1)} unit="%" label="Still open after 12h" className="text-right" />
+        {open12h != null ? (
+          <Readout size="lg" value={open12h.toFixed(1)} unit="%" label="Still open after 12h" className="text-right" />
         ) : (
           <Readout size="lg" value={s.liquidationsPrevented.toLocaleString("en-US")} label="Episodes" className="text-right" />
         )}
