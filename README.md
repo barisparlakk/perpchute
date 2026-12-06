@@ -1,6 +1,8 @@
-# 🪂 PerpChute
+<p align="center"><img src="docs/media/brand/perpchute-app-icon.svg" width="96" alt="PerpChute logo"></p>
 
-**Liquidators get paid when you lose. Rescuers get paid when you don't.**
+<h1 align="center">PerpChute</h1>
+
+<p align="center"><b>Liquidators get paid when you lose. Rescuers get paid when you don't.</b></p>
 
 PerpChute is a parachute for your perp: liquidation rescue for [Phoenix](https://phoenix.trade) perpetuals on Solana. Before your account is liquidated, PerpChute cancels the orders that add risk or trims the position just enough to get back to safety. An on-chain Guard program checks every rescue, before and after, and pays the rescuer a small bounty. You keep the trade.
 
