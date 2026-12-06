@@ -73,5 +73,7 @@ jobs:
           echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
       - name: Build the Guard (.so used by the LiteSVM tests)
         run: cargo build-sbf --manifest-path ripcord-guard/Cargo.toml
+      - name: Put the committed IDL where the tests read it (anchor build would write it there)
+        run: mkdir -p target/idl && cp ../packages/shared/idl/ripcord_guard.json target/idl/
       # Fork-snapshot tests need a local mainnet snapshot (not committed); without it they print SKIP and pass.
       - run: cargo test -p ripcord-guard -- --test-threads=1
