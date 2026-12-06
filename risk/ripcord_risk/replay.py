@@ -379,6 +379,8 @@ def summarize(preset: str, policy: Policy, results: list[EpisodeResult], start: 
             for s, xs in sorted(by.items())
         ],
         "dataSource": "phoenix-rest",
+        "stillOpen12hPct": round(100 * sum(1 for x in prevented if x.reliquidated_at is None) / n,
+                                 2) if n else 0.0,
     }
     leads = [x.lead_min for x in results if x.lead_min is not None]
     extra = {

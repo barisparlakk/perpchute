@@ -43,8 +43,19 @@ def load(preset: str) -> dict:
     return json.loads(p.read_text())
 
 
+def still_open_12h_pct(d: dict) -> float:
+    """% of all episodes prevented and never liquidated within the 12h replay horizon."""
+    ev = d["events"]
+    n = sum(1 for e in ev if e["prevented"] and e["reliquidated_at"] is None)
+    return round(100 * n / len(ev), 2) if ev else 0.0
+
+
 def summary(preset: str) -> ReplaySummary:
-    return ReplaySummary.model_validate(load(preset)["summary"])
+    d = load(preset)
+    s = ReplaySummary.model_validate(d["summary"])
+    if s.still_open_12h_pct is None:
+        s = s.model_copy(update={"still_open_12h_pct": still_open_12h_pct(d)})
+    return s
 
 
 def data_source(preset: str) -> str:

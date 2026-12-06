@@ -6,6 +6,11 @@ PDA → authority): people who were liquidated recently and still trade with lev
 
     uv run python -m ripcord_risk.at_risk build     # data/liq/trader_pdas.json → watchlist.json
     uv run python -m ripcord_risk.at_risk scan      # print the current top 20
+    uv run python -m ripcord_risk.at_risk refs      # data/watchlist_refs.txt for a host secret
+
+Watchlist source, first match: env RIPCORD_WATCHLIST_REFS ("authority:pdaIndex:subaccountIndex"
+comma-separated, e.g. a Hugging Face Space secret, so real wallets never sit in a public repo),
+then the file RIPCORD_WATCHLIST / data/watchlist.json. No watchlist → the route returns [].
 
 The scan is cached (TTL) and fans out over a small thread pool so a page load costs nothing.
 """
@@ -22,12 +27,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .data.phoenix import RISK_DIR, PhoenixClient, PhoenixUnavailable, trader_pda
-from .engine import fetch_sigma, lot_decimals, snapshot_from_trader_view
+from .engine import SIGMA_STALE, fetch_sigma, lot_decimals, snapshot_from_trader_view
 from .schemas import RiskSnapshot, TraderRef
 
 DEFAULT_WATCHLIST = RISK_DIR / "data" / "watchlist.json"
 TTL_S = 60.0
 SIGMA_TTL_S = 300.0
+SIGMA_RETRY_S = 30.0  # how long a fallback σ (failed fetch) is reused before trying again
 MAX_WATCH = 300
 WORKERS = 3  # Phoenix answers 429 above a few req/s
 
@@ -36,7 +42,24 @@ def watchlist_path() -> Path:
     return Path(os.environ.get("RIPCORD_WATCHLIST", DEFAULT_WATCHLIST))
 
 
+def parse_refs(text: str) -> list[TraderRef]:
+    out = []
+    for item in text.replace("\n", ",").split(","):
+        parts = item.strip().split(":")
+        if parts[0]:
+            out.append(TraderRef(authority=parts[0],
+                                 pda_index=int(parts[1]) if len(parts) > 1 else 0,
+                                 subaccount_index=int(parts[2]) if len(parts) > 2 else 0))
+    return out[:MAX_WATCH]
+
+
+def refs_text(refs: list[TraderRef]) -> str:
+    return ",".join(f"{r.authority}:{r.pda_index}:{r.subaccount_index}" for r in refs)
+
+
 def load_watchlist() -> list[TraderRef]:
+    if inline := os.environ.get("RIPCORD_WATCHLIST_REFS", "").strip():
+        return parse_refs(inline)
     p = watchlist_path()
     if not p.exists():
         return []
@@ -106,7 +129,9 @@ class AtRiskScanner:
         if hit and time.time() - hit[1] < SIGMA_TTL_S:
             return hit[0]
         s = fetch_sigma(self.client, sym)
-        self._sigma[sym] = (s, time.time())
+        # A fallback σ (fetch failed) is cached only briefly, so a fresh one replaces it soon.
+        ttl_start = time.time() - (SIGMA_TTL_S - SIGMA_RETRY_S if SIGMA_STALE.get(sym) else 0)
+        self._sigma[sym] = (s, ttl_start)
         return s
 
     def _one(self, ref: TraderRef) -> RiskSnapshot | None:
@@ -188,6 +213,12 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "scan"
     if cmd == "build":
         print(f"watchlist: {build_watchlist()} traders → {watchlist_path()}")
+    elif cmd == "refs":
+        n = int(sys.argv[2]) if len(sys.argv) > 2 else MAX_WATCH
+        out = RISK_DIR / "data" / "watchlist_refs.txt"  # gitignored (real wallets)
+        refs = load_watchlist()[:n]
+        out.write_text(refs_text(refs))
+        print(f"{len(refs)} refs, {out.stat().st_size / 1e3:.1f} kB → {out}")
     else:
         t0 = time.time()
         res = AtRiskScanner().scan(load_watchlist())

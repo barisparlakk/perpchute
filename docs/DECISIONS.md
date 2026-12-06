@@ -649,3 +649,18 @@ That is a design change, not a field, so it is out of scope for M6.
 **Replay figures (M4).** `risk/notebooks/replay.ipynb` and three PNGs in `risk/notebooks/figures/` (outcomes per preset with the D-009 proposal hatched, position kept, warning time). They are rebuilt from the committed `risk/data/sample/replay/` files. $ saved is not shown.
 - **New caveat, now in the figures:** "prevented" means not liquidated within **4h** of the trigger. Of those, 22%, 25% and 35% (conservative, balanced, aggressive) are liquidated 4–12h later, once the Guard's 75%-per-24h cap is used up.
 - Still open after 12h: **33.2% / 24.9% / 9.3%** of all 2,771 episodes. The pitch should say "42.8% not liquidated within 4h (33.2% still open after 12h)" or use the 12h number.
+
+## D-014 · 2026-12-06 · Agent C · `ReplaySummary.stillOpen12hPct` (optional, shared types); σ fallback fix; watchlist as a host secret
+Requests from Agent E (landing page, barisparlakk/perpchute#25).
+- **Shared contract change (backward compatible).** `packages/shared/src/types.ts` `ReplaySummary` gains `stillOpen12hPct?: number`: the % of **all** episodes that were prevented **and** are still open at the end of the 12h replay horizon (D-013). Conservative 33.24, balanced 24.94, aggressive 9.28.
+  - `/replay/summary` computes it from the committed episodes, so no re-run is needed.
+  - It is optional: fixtures and fixtures mode omit it (never `null`).
+  - The web can replace the hard-coded `STILL_OPEN_12H_PCT = 33.2` with `summary.stillOpen12hPct`.
+- **Bug fix: P(liq) 0.0 for every account.**
+  - **Cause:** when the 5m candle fetch failed (e.g. Phoenix HTTP 429, which the snapshot logger and the at-risk scan can trigger together), σ was NaN. The baseline floored it at 1e-4 per √h, so every account got P(liq) ≈ 0, and the at-risk scanner cached that σ for 5 minutes.
+  - **Evidence:** in the logger's data, 625 of 2,685 snapshots (23%) were affected, and 9 of 126 scans had every account at 0. The other zeros are real: accounts more than 6σ from liquidation.
+  - **Now:** a failed fetch uses the last good σ for that market. Without one, it uses a per-market default, the p90 of the 30-day 24h σ: SOL 0.0098, BTC 0.0078, ETH 0.0095 per √h, and 0.02 for other markets. All of these err towards warning early. A fallback σ is cached for 30 s only. A test covers it.
+- **Watchlist for a public host.** `/markets/at-risk` needs real trader addresses. Committing `data/watchlist.json` to a public Space repo would publish 1,421 liquidated wallets.
+  - `load_watchlist` now reads `RIPCORD_WATCHLIST_REFS` first: a comma-separated list of `authority:pdaIndex:subaccountIndex`, meant to be set as a host **secret**.
+  - `uv run python -m ripcord_risk.at_risk refs [n]` writes it to `risk/data/watchlist_refs.txt` (gitignored): 300 refs, 14.7 kB.
+  - Whether production gets a watchlist at all is Barış's call. Without one, the route returns `[]` and the hero falls back to the replay.

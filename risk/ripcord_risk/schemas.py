@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_serializer
 from pydantic.alias_generators import to_camel
 
 RiskTier = Literal[
@@ -180,6 +180,17 @@ class ReplaySummary(Wire):
     false_positive_cost_usd: float
     by_market: list[MarketReplay]
     data_source: DataSource
+    # Optional (D-014): % of all episodes prevented and still open at the end of the 12h horizon.
+    still_open_12h_pct: float | None = Field(default=None, alias="stillOpen12hPct")
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_optional(self, handler):
+        # Optional in types.ts (`stillOpen12hPct?`): omit it rather than send null.
+        d = handler(self)
+        for k in ("stillOpen12hPct", "still_open_12h_pct"):
+            if k in d and d[k] is None:
+                del d[k]
+        return d
 
 
 class ReplayEvent(Wire):

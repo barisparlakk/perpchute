@@ -29,6 +29,15 @@ CANDLE_TIMEFRAME = "5m"
 CANDLE_BAR_SECONDS = 300
 CANDLE_LOOKBACK_BARS = 288  # 24h of 5m bars
 
+# When the candle fetch fails (e.g. Phoenix 429), σ must never fall to the 1e-4 floor: that turned
+# every P(liq) into 0.0. Fallback order: the last good σ for the market, then a default = p90 of
+# the 24h σ over 2026-11-03 → 12-03 (per √h, from real 5m candles), then a high generic value.
+# All of them err towards higher P(liq), i.e. warning early.
+DEFAULT_SIGMA = {"SOL": 0.0098, "BTC": 0.0078, "ETH": 0.0095}
+FALLBACK_SIGMA = 0.02
+_SIGMA_GOOD: dict[str, float] = {}  # symbol → last σ fetched successfully (process lifetime)
+SIGMA_STALE: dict[str, bool] = {}  # symbol → True when the last fetch failed and σ is a fallback
+
 
 def tok(x: Any) -> float:
     """Phoenix TokenAmount {value, decimals, ui} → float in human units.
@@ -211,8 +220,19 @@ def fetch_sigma(client: PhoenixClient, symbol: str, now_ms: int | None = None) -
         except Exception:  # noqa: BLE001, S112 — try the next symbol form
             continue
         if isinstance(c, list) and c:
-            return vol_from_candles(c, CANDLE_BAR_SECONDS)
-    return float("nan")
+            s = vol_from_candles(c, CANDLE_BAR_SECONDS)
+            if math.isfinite(s) and s > 0:
+                _SIGMA_GOOD[symbol] = s
+                SIGMA_STALE[symbol] = False
+                return s
+    SIGMA_STALE[symbol] = True
+    return fallback_sigma(symbol)
+
+
+def fallback_sigma(symbol: str) -> float:
+    if symbol in _SIGMA_GOOD:
+        return _SIGMA_GOOD[symbol]
+    return DEFAULT_SIGMA.get(base_symbol(symbol), FALLBACK_SIGMA)
 
 
 def live_snapshot(

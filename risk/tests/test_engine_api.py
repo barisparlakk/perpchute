@@ -167,6 +167,7 @@ def test_replay_routes_serve_committed_results(monkeypatch):
     s = r.json()
     assert s["preset"] == "balanced" and s["liquidationsInWindow"] == 2771
     assert s["dataSource"] == "phoenix-rest"
+    assert s["stillOpen12hPct"] == pytest.approx(24.94)  # balanced: prevented and still open after 12h (D-014)
     r = c.get("/replay/events?preset=balanced&limit=3000")
     assert r.status_code == 200 and r.headers["x-total-count"] == "2771"
     ev = r.json()
@@ -195,3 +196,37 @@ def test_replay_routes_default_to_conservative(monkeypatch):
     assert sum(e["prevented"] for e in r.json()) == 1186
     monkeypatch.setenv("RIPCORD_RISK_MODE", "fixtures")
     assert c.get("/replay/summary").json()["preset"] == "conservative"
+
+
+def test_sigma_fetch_failure_never_gives_zero_risk(monkeypatch):
+    """A failed candle fetch (e.g. Phoenix 429) used to give σ = NaN → 1e-4 floor → P(liq) = 0.
+    Now: last good σ for the market, else a conservative per-market default."""
+
+    class Down:
+        def candles(self, *a, **k):
+            raise PhoenixUnavailable("HTTP 429")
+
+    class Up:
+        def candles(self, *a, **k):
+            return [{"markHigh": 101.0, "markLow": 99.0, "markClose": 100.0}] * 288
+
+    monkeypatch.setattr(engine, "_SIGMA_GOOD", {})
+    s = engine.fetch_sigma(Down(), "SOL")
+    assert s == engine.DEFAULT_SIGMA["SOL"] and engine.SIGMA_STALE["SOL"]
+    assert engine.fetch_sigma(Down(), "XYZ") == engine.FALLBACK_SIGMA
+    good = engine.fetch_sigma(Up(), "SOL")
+    assert math.isfinite(good) and good > 0 and not engine.SIGMA_STALE["SOL"]
+    assert engine.fetch_sigma(Down(), "SOL") == good  # last good σ wins over the default
+    # 2% from liquidation with the default σ is a real, non-zero 1h risk
+    from ripcord_risk.models import baseline
+    assert baseline.p_first_passage(0.02, engine.DEFAULT_SIGMA["SOL"], 1.0) > 0.01
+
+
+def test_watchlist_from_env_refs(monkeypatch):
+    from ripcord_risk import at_risk
+
+    a, b = "11111111111111111111111111111111", "So11111111111111111111111111111111111111112"
+    monkeypatch.setenv("RIPCORD_WATCHLIST_REFS", f"{a}:0:4, {b}\n")
+    refs = at_risk.load_watchlist()
+    assert [(r.authority, r.pda_index, r.subaccount_index) for r in refs] == [(a, 0, 4), (b, 0, 0)]
+    assert at_risk.parse_refs(at_risk.refs_text(refs)) == refs
