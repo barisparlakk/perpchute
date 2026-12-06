@@ -16,7 +16,7 @@ const nextConfig: NextConfig = {
     "/api/rescues/stream": ["./data/**"],
     "/rescuers": ["./data/**"],
     "/replay": ["../risk/data/sample/replay/*.json"],
-    "/": ["../risk/data/sample/replay/*.json"],
+    "/": ["../risk/data/sample/replay/*.json", "./data/**"],
   },
   reactStrictMode: true,
 };

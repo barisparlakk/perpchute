@@ -1,80 +1,259 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { PRESETS, type RiskSnapshot } from "@ripcord/shared";
+import type { RiskSnapshot } from "@ripcord/shared";
+import { CockpitTour, PullButton } from "@/components/cockpit/CockpitTour";
+import type { CockpitAccount, CockpitData, CockpitRescue } from "@/components/cockpit/types";
+import {
+  AccountInstrument,
+  distance,
+  pctText,
+  ReplayBadge,
+  ReplayInstrument,
+  riskiest,
+  STILL_OPEN_12H_EPISODES,
+  STILL_OPEN_12H_PCT,
+  TRIGGER,
+  windowText,
+} from "@/components/landing/Instruments2D";
 import { DataBadge } from "@/components/ui/DataBadge";
-import { Gauge } from "@/components/ui/Gauge";
-import { Readout, ReadoutRows, Status } from "@/components/ui/Readout";
-import { ScoreTape } from "@/components/ui/ScoreTape";
-import { TierPill } from "@/components/ui/TierPill";
 import { perpSymbol, shortAddr, usd } from "@/lib/format";
-import { getReplay, type ReplayData } from "@/lib/replay";
+import { phoenix } from "@/lib/phoenix";
+import { getReplay } from "@/lib/replay";
+import { recordedEvents } from "@/lib/rescues";
 import { getAtRisk } from "@/lib/riskApi";
 
 export const revalidate = 30;
 
-const TRIGGER = PRESETS.conservative.triggerScore; // 700: the preset the replay headline uses
-const LIQUIDATION_SCORE = 1000;
+let horizonCache: { at: number; v: Promise<number[]> } | undefined;
+/** Last 7 days of hourly SOL closes from Phoenix, for the skyline outside the cockpit. Cached 10 min. */
+function solHorizon(): Promise<number[]> {
+  if (horizonCache && Date.now() - horizonCache.at < 10 * 60_000) return horizonCache.v;
+  const v = Promise.race([
+    phoenix()
+      .api.candles()
+      .getCandles("SOL", { timeframe: "1h", limit: 168 })
+      .then((cs) => cs.sort((a, b) => a.time - b.time).map((c) => c.close)),
+    new Promise<number[]>((r) => setTimeout(() => r([]), 3000)),
+  ]).catch(() => [] as number[]);
+  horizonCache = { at: Date.now(), v };
+  return v;
+}
 
-/**
- * Share of all 2,771 conservative-preset episodes still open 12h after the trigger (D-013).
- * INTEGRATION: not in ReplaySummary or `extra` yet; ask Agent C to expose it (e.g. extra.stillOpenPct.h12h).
- * Shown only next to the exact result set it was computed from.
- */
-const STILL_OPEN_12H_PCT = 33.2;
-const STILL_OPEN_12H_EPISODES = 2771;
+function toAccount(s: RiskSnapshot): CockpitAccount {
+  const p = [...s.positions].sort((a, b) => distance(a) - distance(b))[0];
+  const d = p ? distance(p) : Infinity;
+  return {
+    authority: s.trader.authority,
+    short: shortAddr(s.trader.authority),
+    market: p ? `${perpSymbol(p.symbol)} ${p.side}` : "no position",
+    score: s.score,
+    pLiq4h: s.pLiq.h4h,
+    pLiq1h: s.pLiq.h1h,
+    liqDistPct: Number.isFinite(d) ? d * 100 : null,
+    leverage: p?.leverage ?? 0,
+    notionalUsd: p?.notionalUsd ?? 0,
+    tier: s.tier,
+  };
+}
 
 export default async function Home() {
-  const [atRisk, replay] = await Promise.all([getAtRisk(8), getReplay("conservative")]);
+  const [atRisk, replay, recorded, horizon] = await Promise.all([getAtRisk(12), getReplay("conservative"), recordedEvents(), solHorizon()]);
   const s = replay.summary;
   const has12h = replay.origin !== "fixture" && s.preset === "conservative" && s.liquidationsInWindow === STILL_OPEN_12H_EPISODES;
   const lead = atRisk.source === "live" ? riskiest(atRisk.data) : null;
 
+  // Accounts for the panel: real positions first (dust under $100 reads as noise), riskiest first.
+  const watched = atRisk.data
+    .filter((x) => x.positions.some((p) => p.notionalUsd >= 100))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 6);
+  const rescueTrader = recorded?.[0]?.trader?.authority ?? null;
+  const rescues: CockpitRescue[] = (recorded ?? [])
+    .filter((e) => e.trader?.authority === rescueTrader)
+    .slice(0, 2)
+    .map((e) => ({
+      kind: e.kind,
+      market: perpSymbol(e.symbol),
+      preScore: e.preScore!,
+      postScore: e.postScore!,
+      bountyUsdc: Number(e.bountyUsdcAtoms) / 1e6,
+      sizeLots: e.sizeLots,
+    }));
+
+  const data: CockpitData = {
+    trigger: TRIGGER,
+    accountsSource: atRisk.source,
+    accounts: watched.map(toAccount),
+    rescues,
+    rescueTrader,
+    replay: {
+      episodes: s.liquidationsInWindow,
+      notLiq4hPct: s.preventedPct,
+      stillOpen12hPct: has12h ? STILL_OPEN_12H_PCT : null,
+      tooLate: replay.extra?.tooLate ?? null,
+      medianWarningMin: replay.extra?.medianLeadMin ?? null,
+      windowText: windowText(s.window),
+      real: replay.source === "live",
+    },
+    horizon,
+  };
+
+  const poster = (
+    <div className="mx-auto flex h-full max-w-6xl items-center justify-end px-4 sm:px-6">
+      <div className="w-full max-w-[560px] max-md:mt-[-30vh] max-md:scale-90">
+        {lead ? <AccountInstrument snap={lead} /> : <ReplayInstrument replay={replay} has12h={has12h} />}
+      </div>
+    </div>
+  );
+
+  const totalBounty = rescues.reduce((a, r) => a + r.bountyUsdc, 0);
+
   return (
     <main>
-      {/* Hero: the live instrument */}
-      <section aria-labelledby="hero-h" className="border-line border-b">
-        <div className="mx-auto grid max-w-6xl gap-12 px-4 pt-14 pb-16 sm:px-6 md:pt-20 md:pb-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] lg:items-center lg:gap-16">
-          <div>
-            <h1 id="hero-h" className="enter max-w-[13ch] text-[2.75rem] leading-[1.02] font-medium tracking-[-0.025em] sm:text-6xl">
-              Liquidation rescue for Phoenix perps
-            </h1>
-            <p className="enter text-mute mt-6 max-w-[34rem] text-lg leading-relaxed" style={{ ["--i" as string]: 1 }}>
-              Before Phoenix liquidates your position, PerpChute cancels the orders that add risk or trims just enough of it to get
-              back under your trigger. You keep the trade, and your funds never leave Phoenix.
-            </p>
-            <div className="enter mt-9 flex flex-wrap gap-3" style={{ ["--i" as string]: 2 }}>
-              <Link href="/protect" className="btn btn-primary">
-                Protect an account
-              </Link>
-              <Link href="/shadow" className="btn btn-quiet">
-                Check any trader
-              </Link>
-            </div>
+      <CockpitTour data={data} poster={poster}>
+        {/* 0 · hero */}
+        <Station index={0} labelledBy="hero-h">
+          <h1 id="hero-h" className="enter max-w-[13ch] text-[2.4rem] leading-[1.02] font-medium tracking-[-0.025em] sm:text-6xl">
+            Liquidation rescue for Phoenix perps
+          </h1>
+          <p className="enter text-mute mt-6 max-w-[30rem] text-lg leading-relaxed" style={{ ["--i" as string]: 1 }}>
+            Before Phoenix liquidates your position, PerpChute cancels the orders that add risk or trims just enough of it to get back
+            under your trigger. You keep the trade, and your funds never leave Phoenix.
+          </p>
+          <div className="enter mt-9 flex flex-wrap gap-3" style={{ ["--i" as string]: 2 }}>
+            <Link href="/protect" className="btn btn-primary">
+              Protect an account
+            </Link>
+            <Link href="/shadow" className="btn btn-quiet bg-ink/60">
+              Check any trader
+            </Link>
           </div>
+          {data.accounts[0] && (
+            <p className="enter text-mute mt-10 flex flex-wrap items-center gap-3 text-sm" style={{ ["--i" as string]: 3 }}>
+              <DataBadge source={atRisk.source} />
+              <span>
+                Panel reading: <span className="readout text-text">{data.accounts[0].short}</span>, {data.accounts[0].market}, margin
+                score <span className="readout text-text">{Math.round(data.accounts[0].score)}</span> of 1000
+              </span>
+            </p>
+          )}
+        </Station>
 
-          {lead ? <AccountInstrument snap={lead} /> : <ReplayInstrument replay={replay} has12h={has12h} />}
-        </div>
-      </section>
-
-      {/* Closest to liquidation */}
-      <section aria-labelledby="risk-h" className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h2 id="risk-h" className="text-3xl font-medium tracking-[-0.015em]">
+        {/* 1 · at risk */}
+        <Station index={1} labelledBy="risk-h">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 id="risk-h" className="text-3xl font-medium tracking-[-0.015em] sm:text-4xl">
               Closest to liquidation on Phoenix
             </h2>
-            <p className="text-mute mt-2 max-w-xl">
-              Phoenix traders on the PerpChute watchlist, ranked by the chance of liquidation in the next hour. Score 1000 is where
-              Phoenix liquidates.
-            </p>
           </div>
-          <DataBadge source={atRisk.source} />
-        </div>
-        <AtRiskTable items={atRisk.data.slice(0, 6)} />
-      </section>
+          <p className="text-mute mt-4 max-w-[30rem] leading-relaxed">
+            The panel cycles through the Phoenix accounts on the PerpChute watchlist with the highest margin score. Phoenix liquidates at
+            1000; the conservative preset steps in above {TRIGGER}.
+          </p>
+          <div className="border-line bg-ink/80 mt-7 max-w-[30rem] rounded-lg border">
+            <div className="label-inst border-line flex items-center justify-between border-b px-4 py-2.5">
+              <span>Watchlist</span>
+              <DataBadge source={atRisk.source} />
+            </div>
+            {data.accounts.length === 0 ? (
+              <p className="text-mute px-4 py-5 text-sm">No account on the watchlist has a reading right now. The scanner refreshes every minute.</p>
+            ) : (
+              <ul>
+                {data.accounts.slice(0, 4).map((a) => (
+                  <li key={a.authority} className="border-line border-b last:border-b-0">
+                    <Link href={`/shadow/${a.authority}`} className="hover:bg-panel grid grid-cols-[1fr_auto_auto] items-center gap-4 px-4 py-3 transition-colors">
+                      <span className="min-w-0">
+                        <span className="readout block text-sm">{a.short}</span>
+                        <span className="text-mute block truncate text-xs">
+                          {a.market} · {usd(a.notionalUsd)}
+                        </span>
+                      </span>
+                      <span className={`readout text-sm ${a.score >= TRIGGER ? "text-chute" : ""}`}>{Math.round(a.score)}</span>
+                      <span className="readout text-mute w-16 text-right text-sm">{pctText(a.pLiq1h)}% 1h</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Station>
+
+        {/* 2 · rescue */}
+        <Station index={2} labelledBy="rescue-h">
+          <h2 id="rescue-h" className="text-3xl font-medium tracking-[-0.015em] sm:text-4xl">
+            A rescue, recorded on a mainnet fork
+          </h2>
+          <p className="text-mute mt-4 max-w-[30rem] leading-relaxed">
+            The Guard holds your Phoenix position authority: it can cancel orders and place reduce-only orders, never withdraw. When the
+            score crosses the trigger, a rescuer pulls the cord, the Guard checks you came out safer, then pays the bounty.
+          </p>
+          {rescues.length > 0 && (
+            <ol className="border-line bg-ink/80 mt-7 max-w-[30rem] rounded-lg border">
+              {rescues.map((r, i) => (
+                <li key={i} className="border-line flex items-baseline justify-between gap-4 border-b px-4 py-3 text-sm last:border-b-0">
+                  <span>
+                    <span className="readout text-chute mr-3">{i + 1}</span>
+                    {r.kind === "CancelRiskIncreasing" ? "Risky orders cancelled" : `Trimmed ${r.sizeLots} lots`}, {r.market}
+                  </span>
+                  <span className="readout whitespace-nowrap">
+                    {r.preScore} → <span className="text-safe">{r.postScore}</span>
+                  </span>
+                </li>
+              ))}
+              <li className="text-mute flex justify-between px-4 py-3 text-sm">
+                <span>Bounty paid from escrow</span>
+                <span className="readout text-text">{totalBounty.toFixed(2)} USDC</span>
+              </li>
+            </ol>
+          )}
+          <div className="mt-6 flex flex-wrap items-center gap-4">
+            <PullButton />
+            <Link href="/rescuers" className="link-inst text-sm">
+              See the rescuer leaderboard
+            </Link>
+          </div>
+        </Station>
+
+        {/* 3 · replay */}
+        <Station index={3} labelledBy="replay-h">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 id="replay-h" className="text-3xl font-medium tracking-[-0.015em] sm:text-4xl">
+              Replayed on {s.liquidationsInWindow.toLocaleString("en-US")} real liquidations
+            </h2>
+          </div>
+          <p className="text-mute mt-4 max-w-[30rem] leading-relaxed">
+            The Guard&apos;s rules over every Phoenix liquidation from {windowText(s.window)}, conservative preset: trigger at {TRIGGER},
+            at most 75% of a position trimmed per day.
+          </p>
+          <dl className="mt-7 grid max-w-[30rem] grid-cols-2 gap-6">
+            <div>
+              <dd className="readout text-chute text-5xl">
+                {s.preventedPct.toFixed(1)}
+                <span className="text-mute ml-1 text-lg">%</span>
+              </dd>
+              <dt className="text-mute mt-2 text-sm">not liquidated within 4 hours</dt>
+            </div>
+            {has12h && (
+              <div>
+                <dd className="readout text-5xl">
+                  {STILL_OPEN_12H_PCT.toFixed(1)}
+                  <span className="text-mute ml-1 text-lg">%</span>
+                </dd>
+                <dt className="text-mute mt-2 text-sm">still open 12 hours after the trigger</dt>
+              </div>
+            )}
+          </dl>
+          <div className="mt-7 flex flex-wrap items-center gap-4">
+            <ReplayBadge replay={replay} />
+            <Link href="/replay" className="link-inst text-sm">
+              See every replayed liquidation
+            </Link>
+          </div>
+        </Station>
+      </CockpitTour>
 
       {/* How it works */}
-      <section aria-labelledby="how-h" className="border-line border-y">
+      <section aria-labelledby="how-h" className="border-line bg-ink relative border-y">
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
           <h2 id="how-h" className="text-3xl font-medium tracking-[-0.015em]">
             How a rescue works
@@ -91,11 +270,8 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* Replay proof */}
-      <ReplayProof replay={replay} has12h={has12h} />
-
       {/* Close */}
-      <section aria-labelledby="close-h" className="border-line border-t">
+      <section aria-labelledby="close-h" className="bg-ink relative">
         <div className="mx-auto grid max-w-6xl gap-8 px-4 py-20 sm:px-6 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:items-end">
           <h2 id="close-h" className="text-4xl leading-[1.08] font-medium tracking-[-0.02em] sm:text-5xl">
             Liquidators get paid when you lose. Rescuers get paid when you don&apos;t.
@@ -114,6 +290,20 @@ export default async function Home() {
   );
 }
 
+function Station({ index, labelledBy, children }: { index: number; labelledBy: string; children: ReactNode }) {
+  return (
+    <section
+      data-station={index}
+      aria-labelledby={labelledBy}
+      className={`flex items-end md:items-center ${index === 0 ? "min-h-[100svh]" : "min-h-[115svh]"}`}
+    >
+      <div className="mx-auto w-full max-w-6xl px-4 pt-24 pb-14 sm:px-6 md:py-24">
+        <div className="max-w-[32rem]">{children}</div>
+      </div>
+    </section>
+  );
+}
+
 const STEPS = [
   {
     title: "Delegate the position, not the funds",
@@ -128,304 +318,3 @@ const STEPS = [
     body: "In one transaction the Guard confirms the risk, acts, confirms you are safer and pays a small bounty. If any check fails, nothing happens.",
   },
 ];
-
-// ---------- hero instruments ----------
-
-function InstrumentFrame({ children, label }: { children: ReactNode; label: string }) {
-  return (
-    <figure aria-label={label} className="border-line bg-panel enter relative rounded-lg border p-5 sm:p-7" style={{ ["--i" as string]: 1 }}>
-      {children}
-    </figure>
-  );
-}
-
-function AccountInstrument({ snap }: { snap: RiskSnapshot }) {
-  const p = [...snap.positions].sort((a, b) => distance(a) - distance(b))[0];
-  const dist = p ? distance(p) : Infinity;
-  const above = snap.score >= TRIGGER;
-  const p4h = snap.pLiq.h4h;
-  return (
-    <InstrumentFrame label="Live margin reading of the riskiest watched Phoenix account">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="label-inst">Highest score on the watchlist</p>
-          <p className="readout mt-1.5 text-sm">
-            {shortAddr(snap.trader.authority)}
-            {p && (
-              <span className="text-mute">
-                {" "}
-                · {perpSymbol(p.symbol)} {p.side} {p.leverage.toFixed(1)}×
-              </span>
-            )}
-          </p>
-        </div>
-        <DataBadge source="live" />
-      </div>
-
-      <Gauge
-        className="mx-auto mt-2 max-w-[480px]"
-        min={0}
-        max={LIQUIDATION_SCORE}
-        value={Math.min(snap.score, LIQUIDATION_SCORE)}
-        majorStep={250}
-        minorStep={50}
-        labelStep={250}
-        bands={[{ from: 900, to: 1000, tone: "danger" }]}
-        marks={[{ value: TRIGGER, label: `Trigger ${TRIGGER}` }]}
-        title={`Margin score ${Math.round(snap.score)} of ${LIQUIDATION_SCORE}; the conservative trigger is ${TRIGGER}`}
-      />
-
-      <div className="mt-2 grid grid-cols-2 items-end gap-6">
-        <Readout size="xl" value={Math.round(snap.score)} label={`Margin score · liq at ${LIQUIDATION_SCORE}`} tone={above ? "chute" : "text"} />
-        <Readout size="lg" value={pctText(p4h)} unit="%" label="P(liq) · next 4h" className="text-right" />
-      </div>
-
-      <ReadoutRows
-        className="mt-6"
-        rows={[
-          { label: "Liq distance", value: Number.isFinite(dist) ? `−${(dist * 100).toFixed(2)}%` : "—", tone: dist < 0.05 ? "danger" : "text" },
-          { label: "Trigger", value: `score > ${TRIGGER}` },
-          { label: "Position", value: p ? usd(p.notionalUsd) : "—" },
-        ]}
-      />
-
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
-        <Status tone={above ? "chute" : "mute"}>{above ? "Above trigger" : "Watching"}</Status>
-        <Link href={`/shadow/${snap.trader.authority}`} className="btn btn-signal">
-          Simulate the rescue
-        </Link>
-      </div>
-      <p className="label-inst text-faint mt-4 normal-case tracking-normal">
-        Read {timeUtc(snap.ts)} UTC · positions over $100 · shadow mode, nothing is sent
-      </p>
-    </InstrumentFrame>
-  );
-}
-
-function ReplayInstrument({ replay, has12h }: { replay: ReplayData; has12h: boolean }) {
-  const s = replay.summary;
-  const x = replay.extra;
-  return (
-    <InstrumentFrame label="Replay of real Phoenix liquidations with the conservative preset">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="label-inst">Replay · conservative preset</p>
-          <p className="readout mt-1.5 text-sm">
-            {s.liquidationsInWindow.toLocaleString("en-US")} liquidations <span className="text-mute">· {windowText(s.window)}</span>
-          </p>
-        </div>
-        <ReplayBadge replay={replay} />
-      </div>
-
-      <Gauge
-        className="mx-auto mt-2 max-w-[480px]"
-        min={0}
-        max={100}
-        value={s.preventedPct}
-        majorStep={25}
-        minorStep={5}
-        labelStep={25}
-        format={(v) => `${v}`}
-        marks={has12h ? [{ value: STILL_OPEN_12H_PCT, label: "12h", tone: "mute" }] : []}
-        title={`${s.preventedPct.toFixed(1)} percent of replayed liquidations were not liquidated within 4 hours of the trigger`}
-      />
-
-      <div className="mt-2 grid grid-cols-2 items-end gap-6">
-        <Readout size="xl" value={s.preventedPct.toFixed(1)} unit="%" label="Not liquidated within 4h" tone="chute" />
-        {has12h ? (
-          <Readout size="lg" value={STILL_OPEN_12H_PCT.toFixed(1)} unit="%" label="Still open after 12h" className="text-right" />
-        ) : (
-          <Readout size="lg" value={s.liquidationsPrevented.toLocaleString("en-US")} label="Episodes" className="text-right" />
-        )}
-      </div>
-
-      <ReadoutRows
-        className="mt-6"
-        rows={[
-          { label: "Trigger", value: `score > ${TRIGGER}` },
-          ...(x?.medianLeadMin != null ? [{ label: "Median warning", value: `${x.medianLeadMin.toFixed(1)} min` }] : []),
-          ...(x?.tooLate != null ? [{ label: "Triggered too late", value: x.tooLate.toLocaleString("en-US") }] : []),
-        ]}
-      />
-
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
-        <Status tone="mute">No watched account near liquidation now</Status>
-        <Link href="/replay" className="btn btn-signal">
-          Open the replay lab
-        </Link>
-      </div>
-    </InstrumentFrame>
-  );
-}
-
-function ReplayBadge({ replay }: { replay: ReplayData }) {
-  if (replay.source !== "live") return <DataBadge source={replay.source} />;
-  return <DataBadge source="live" label="Real liquidations" title="Replayed on real Phoenix liquidation records (backtest, not a live feed)" />;
-}
-
-// ---------- at-risk table ----------
-
-function AtRiskTable({ items }: { items: RiskSnapshot[] }) {
-  if (items.length === 0) {
-    return (
-      <div className="border-line mt-8 flex flex-col gap-4 rounded-lg border border-dashed p-8 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-mute">No account on the watchlist has a reading right now. The scanner refreshes every minute.</p>
-        <Link href="/shadow" className="btn btn-quiet">
-          Check any trader
-        </Link>
-      </div>
-    );
-  }
-  return (
-    <div className="mt-8">
-      <div className="label-inst border-line hidden grid-cols-[9rem_minmax(0,1fr)_6.5rem_6.5rem_7rem_2rem] gap-6 border-b pb-3 md:grid">
-        <span>Account</span>
-        <span>Margin score</span>
-        <span className="text-right">P(liq) · 1h</span>
-        <span className="text-right">Liq dist</span>
-        <span>Tier</span>
-        <span />
-      </div>
-      <ul>
-        {items.map((s) => {
-          const p = [...s.positions].sort((a, b) => distance(a) - distance(b))[0];
-          const d = p ? distance(p) : Infinity;
-          return (
-            <li key={`${s.trader.authority}-${s.trader.pdaIndex}-${s.trader.subaccountIndex}`} className="border-line border-b">
-              <Link
-                href={`/shadow/${s.trader.authority}`}
-                className="group hover:bg-panel grid grid-cols-2 items-center gap-x-6 gap-y-3 py-4 transition-colors duration-150 md:grid-cols-[9rem_minmax(0,1fr)_6.5rem_6.5rem_7rem_2rem] md:px-0"
-              >
-                <span className="min-w-0">
-                  <span className="readout block text-sm">{shortAddr(s.trader.authority)}</span>
-                  {p && (
-                    <span className="text-mute mt-0.5 block truncate text-xs">
-                      {perpSymbol(p.symbol)} {p.side} · {usd(p.notionalUsd)}
-                    </span>
-                  )}
-                </span>
-                <span className="justify-self-end md:hidden">
-                  <TierPill tier={s.tier} />
-                </span>
-                <ScoreTape className="col-span-2 md:col-span-1" score={s.score} trigger={TRIGGER} max={LIQUIDATION_SCORE} />
-                <span className="readout text-sm md:text-right">
-                  <span className="label-inst mr-2 md:hidden">P(liq) 1h</span>
-                  {pctText(s.pLiq.h1h)}%
-                </span>
-                <span className={`readout text-right text-sm ${d < 0.05 ? "text-danger" : ""}`}>
-                  <span className="label-inst mr-2 md:hidden">Liq dist</span>
-                  {Number.isFinite(d) ? `−${(d * 100).toFixed(1)}%` : "—"}
-                </span>
-                <span className="hidden md:block">
-                  <TierPill tier={s.tier} />
-                </span>
-                <span aria-hidden className="text-mute group-hover:text-chute hidden text-right transition-colors md:block">
-                  ›
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
-// ---------- replay proof ----------
-
-function ReplayProof({ replay, has12h }: { replay: ReplayData; has12h: boolean }) {
-  const s = replay.summary;
-  const total = s.liquidationsInWindow;
-  const kept4h = s.preventedPct;
-  return (
-    <section aria-labelledby="replay-h" className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 id="replay-h" className="text-3xl font-medium tracking-[-0.015em]">
-            Replayed on {total.toLocaleString("en-US")} real liquidations
-          </h2>
-          <p className="text-mute mt-2 max-w-2xl">
-            We ran the Guard&apos;s rules over every Phoenix liquidation from {windowText(s.window)}, with the conservative preset
-            (trigger at score {TRIGGER}, at most 75% of a position trimmed per day).
-          </p>
-        </div>
-        <ReplayBadge replay={replay} />
-      </div>
-
-      {/* Outcome tape: the whole set as one scale */}
-      <div className="mt-10" role="img" aria-label={`${kept4h.toFixed(1)}% not liquidated within 4 hours${has12h ? `, ${STILL_OPEN_12H_PCT}% still open after 12 hours` : ""}`}>
-        <div className="bg-line relative h-3 overflow-hidden rounded-sm">
-          <div className="bg-chute/35 absolute inset-y-0 left-0" style={{ width: `${kept4h}%` }} />
-          {has12h && <div className="bg-chute absolute inset-y-0 left-0" style={{ width: `${STILL_OPEN_12H_PCT}%` }} />}
-        </div>
-        <div className="readout text-faint mt-2 flex justify-between text-[11px]">
-          <span>0</span>
-          <span>{total.toLocaleString("en-US")} episodes</span>
-        </div>
-      </div>
-
-      <dl className="mt-8 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
-        {has12h && (
-          <div>
-            <dd className="readout text-chute text-4xl">
-              {STILL_OPEN_12H_PCT.toFixed(1)}
-              <span className="text-mute ml-1 text-base">%</span>
-            </dd>
-            <dt className="text-mute mt-2 text-sm">still open 12 hours after the trigger</dt>
-          </div>
-        )}
-        <div>
-          <dd className="readout text-4xl">
-            {kept4h.toFixed(1)}
-            <span className="text-mute ml-1 text-base">%</span>
-          </dd>
-          <dt className="text-mute mt-2 text-sm">
-            not liquidated within 4 hours ({s.liquidationsPrevented.toLocaleString("en-US")} of {total.toLocaleString("en-US")})
-          </dt>
-        </div>
-        {replay.extra?.medianKeptFractionPrevented != null && (
-          <div>
-            <dd className="readout text-4xl">
-              {(replay.extra.medianKeptFractionPrevented * 100).toFixed(0)}
-              <span className="text-mute ml-1 text-base">%</span>
-            </dd>
-            <dt className="text-mute mt-2 text-sm">of the position kept, median, where it held</dt>
-          </div>
-        )}
-        <div>
-          <dd className="readout text-4xl">{usd(s.bountiesPaidUsd)}</dd>
-          <dt className="text-mute mt-2 text-sm">paid to rescuers in bounties</dt>
-        </div>
-      </dl>
-
-      <Link href="/replay" className="link-inst mt-10 inline-flex h-11 items-center text-sm">
-        See every replayed liquidation
-      </Link>
-    </section>
-  );
-}
-
-// ---------- helpers ----------
-
-function distance(p: RiskSnapshot["positions"][number]): number {
-  if (p.liqPrice == null || p.markPrice <= 0) return Infinity;
-  return Math.abs(p.markPrice - p.liqPrice) / p.markPrice;
-}
-
-/** Probability as a percent with one decimal; "<0.1" instead of a flat 0.0 the model never means. */
-const pctText = (p: number) => (p < 0.001 ? "<0.1" : (p * 100).toFixed(1));
-
-/** Hero account: highest margin score among positions worth at least $100 (dust accounts read as noise). */
-function riskiest(items: RiskSnapshot[]): RiskSnapshot | null {
-  const real = items.filter((s) => s.positions.some((p) => p.notionalUsd >= 100));
-  return real.sort((a, b) => b.score - a.score)[0] ?? null;
-}
-
-function timeUtc(ts: number): string {
-  return new Date(ts).toISOString().slice(11, 19);
-}
-
-function windowText(w: { from: number; to: number }): string {
-  const f = (t: number) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-  return `${f(w.from)} to ${f(w.to)}`;
-}

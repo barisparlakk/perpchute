@@ -1,0 +1,151 @@
+"use client";
+
+import { PerformanceMonitor } from "@react-three/drei";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as THREE from "three";
+import { Cockpit } from "./Cockpit";
+import { frame } from "./Instruments";
+import { Canopy, Outside } from "./Outside";
+import { computeFrame } from "./state";
+import { cockpit, RESCUE_TIMELINE as T } from "./store";
+import { readFonts } from "./textures";
+import type { CockpitData } from "./types";
+
+type V3 = [number, number, number];
+interface Shot {
+  pos: V3;
+  look: V3;
+}
+
+/** Camera stops for the four tour stations (desktop framing; phones pull back). */
+const STATIONS: Shot[] = [
+  { pos: [0.6, 1.46, 2.35], look: [0.02, 0.9, -0.3] }, // 0 hero: the whole panel and the night outside
+  { pos: [-0.4, 1.12, 0.98], look: [-0.5, 0.88, 0.0] }, // 1 at risk: the primary gauges
+  { pos: [0.28, 1.08, 1.12], look: [0.0, 0.6, 0.22] }, // 2 rescue: the ripcord on the console
+  { pos: [0.0, 1.38, 2.15], look: [0.0, 1.62, -3.0] }, // 3 replay: out through the windshield, chute overhead
+];
+/** Portrait phones: tighter on the centre of the panel (sides crop), copy sits below. */
+const PHONE_STATIONS: Shot[] = [
+  { pos: [0.0, 1.34, 1.75], look: [-0.04, 0.9, 0.0] },
+  { pos: [-0.36, 1.12, 1.0], look: [-0.45, 0.88, 0.0] },
+  { pos: [0.12, 1.12, 1.25], look: [0.0, 0.6, 0.25] },
+  { pos: [0.0, 1.4, 2.0], look: [0.0, 1.75, -3.0] },
+];
+const CANOPY_SHOT: Shot = { pos: [0.1, 1.14, 1.0], look: [0.0, 3.1, -9.0] };
+const SCORE_SHOT: Shot = { pos: [0.0, 1.1, 1.08], look: [-0.12, 0.86, 0.0] };
+
+const v = (a: V3) => new THREE.Vector3(...a);
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+function lerpShot(a: Shot, b: Shot, t: number, outPos: THREE.Vector3, outLook: THREE.Vector3) {
+  outPos.copy(v(a.pos)).lerp(v(b.pos), t);
+  outLook.copy(v(a.look)).lerp(v(b.look), t);
+}
+
+function Driver({ data, onFirstFrame }: { data: CockpitData; onFirstFrame: () => void }) {
+  const bootStart = useRef(-1);
+  const fired = useRef(false);
+  useFrame(() => {
+    const now = performance.now();
+    if (bootStart.current < 0) bootStart.current = now;
+    frame.t = now / 1000;
+    frame.s = computeFrame(data, now, cockpit.reducedMotion ? now - 5000 : bootStart.current);
+    if (!fired.current) {
+      fired.current = true;
+      requestAnimationFrame(onFirstFrame);
+    }
+  });
+  return null;
+}
+
+function CameraRig({ phone }: { phone: boolean }) {
+  const { camera, size } = useThree();
+  const pos = useMemo(() => new THREE.Vector3(...STATIONS[0].pos), []);
+  const look = useMemo(() => new THREE.Vector3(...STATIONS[0].look), []);
+  const tPos = useMemo(() => new THREE.Vector3(), []);
+  const tLook = useMemo(() => new THREE.Vector3(), []);
+  const sPos = useMemo(() => new THREE.Vector3(), []);
+  const sLook = useMemo(() => new THREE.Vector3(), []);
+  const first = useRef(true);
+
+  useEffect(() => {
+    const cam = camera as THREE.PerspectiveCamera;
+    cam.fov = phone ? 62 : 44;
+    // Desktop: push the cockpit to the right so the copy on the left has room. Phone: lift it above the copy.
+    if (phone) cam.setViewOffset(size.width, size.height, 0, size.height * 0.27, size.width, size.height);
+    else cam.setViewOffset(size.width, size.height, -size.width * 0.17, 0, size.width, size.height);
+    cam.updateProjectionMatrix();
+  }, [camera, size, phone]);
+
+  useFrame((_, dt) => {
+    const p = Math.min(3, Math.max(0, cockpit.progress));
+    const i = Math.min(2, Math.floor(p));
+    const st = phone ? PHONE_STATIONS : STATIONS;
+    lerpShot(st[i], st[i + 1], smooth(p - i), tPos, tLook);
+
+    // During the rescue the camera follows the action: handle → canopy → score gauge.
+    const s = frame.s;
+    const near2 = Math.max(0, 1 - Math.abs(p - 2) * 2.5);
+    if (s && s.rescueMs >= 0 && near2 > 0) {
+      const r = s.rescueMs;
+      const up = smooth(Math.min(1, Math.max(0, (r - T.canopyStart + 200) / 700))) * (1 - smooth(Math.min(1, Math.max(0, (r - T.canopyOpen - 300) / 900))));
+      const toScore = smooth(Math.min(1, Math.max(0, (r - T.canopyOpen - 300) / 900)));
+      lerpShot(st[2], SCORE_SHOT, toScore, sPos, sLook);
+      sPos.lerp(v(CANOPY_SHOT.pos), up);
+      sLook.lerp(v(CANOPY_SHOT.look), up);
+      tPos.lerp(sPos, near2);
+      tLook.lerp(sLook, near2);
+    }
+
+    if (!cockpit.reducedMotion) {
+      tPos.x += cockpit.pointer.x * 0.05 + Math.sin(frame.t * 0.37) * 0.008;
+      tPos.y += cockpit.pointer.y * 0.03 + Math.sin(frame.t * 0.53) * 0.006;
+    }
+    const k = cockpit.reducedMotion || first.current ? 1 : 1 - Math.exp(-dt * 3.2);
+    first.current = false;
+    pos.lerp(tPos, k);
+    look.lerp(tLook, k);
+    camera.position.copy(pos);
+    camera.lookAt(look);
+  });
+  return null;
+}
+
+export default function Scene({ data, phone, active, onReady }: { data: CockpitData; phone: boolean; active: boolean; onReady: () => void }) {
+  const [dpr, setDpr] = useState(phone ? 1 : Math.min(1.5, typeof window !== "undefined" ? window.devicePixelRatio : 1));
+  useEffect(() => {
+    readFonts();
+    // Faces drawn before Plex finished loading get redrawn once it is in.
+    document.fonts?.ready.then(() => readFonts());
+  }, []);
+  return (
+    <Canvas
+      dpr={dpr}
+      frameloop={active ? "always" : "never"}
+      gl={{ antialias: !phone, powerPreference: "high-performance", alpha: false, stencil: false }}
+      camera={{ fov: 44, near: 0.02, far: 400, position: STATIONS[0].pos }}
+      onCreated={({ gl }) => {
+        gl.setClearColor("#0e1012");
+        gl.toneMapping = THREE.ACESFilmicToneMapping;
+        gl.toneMappingExposure = 1.05;
+      }}
+    >
+      <PerformanceMonitor
+        onDecline={() => setDpr((d) => Math.max(0.75, Math.round((d - 0.25) * 100) / 100))}
+        onIncline={() => setDpr((d) => Math.min(phone ? 1.25 : 1.75, d + 0.25))}
+        flipflops={3}
+        onFallback={() => setDpr(0.75)}
+      />
+      <Driver data={data} onFirstFrame={onReady} />
+      <CameraRig phone={phone} />
+      <ambientLight intensity={0.22} color="#9aa6b8" />
+      <hemisphereLight args={["#34404f", "#120d08", 0.6]} />
+      {/* moonlight from outside, cold, through the windshield */}
+      <directionalLight position={[-3, 6, -8]} intensity={0.35} color="#a9bbd6" />
+      <Cockpit data={data} />
+      <Outside prices={data.horizon} light={phone} />
+      <Canopy />
+    </Canvas>
+  );
+}
