@@ -99,8 +99,9 @@ export default async function Home() {
   };
 
   const poster = (
-    <div className="mx-auto flex h-full max-w-6xl items-center justify-end px-4 sm:px-6">
-      <div className="w-full max-w-[560px] max-md:mt-[-30vh] max-md:scale-90">
+    <div className="mx-auto flex h-full max-w-6xl items-center justify-end px-4 max-md:items-start max-md:justify-center max-md:pt-6 sm:px-6">
+      {/* Phones: a dim, small backdrop above the hero copy, never behind the heading. */}
+      <div className="w-full max-w-[560px] max-md:origin-top max-md:scale-[0.46] max-md:opacity-60">
         {lead ? <AccountInstrument snap={lead} /> : <ReplayInstrument replay={replay} has12h={has12h} />}
       </div>
     </div>

@@ -187,7 +187,10 @@ export default function Scene({
 }) {
   // Phones render at DPR 1 (a 390×844 canvas is cheap; lower looks soft). Desktops adapt between 0.75 and 1.5.
   const maxDpr = lowPower ? 1 : 1.5;
-  const minDpr = lowPower ? 1 : 0.75;
+  // Weak devices shed the bloom pass first, then resolution (phones bottom out at 0.85, desktops at 0.75).
+  const minDpr = lowPower ? 0.85 : 0.75;
+  // Start measuring only after the scene has settled, so the load stall doesn't count as a slow device.
+  const [monitor, setMonitor] = useState(false);
   const [bloom, setBloom] = useState(true);
   const [dpr, setDpr] = useState(Math.min(maxDpr, typeof window !== "undefined" ? window.devicePixelRatio : 1));
   useEffect(() => {
@@ -208,22 +211,27 @@ export default function Scene({
         if (process.env.NODE_ENV !== "production") Object.assign(window, { __cockpitGl: gl, __cockpit: cockpit });
       }}
     >
-      <PerformanceMonitor
-        onDecline={() =>
-          setDpr((d) => {
-            // At the lowest resolution, drop the bloom pass next.
-            if (d <= minDpr) setBloom(false);
-            return Math.max(minDpr, Math.round((d - 0.25) * 100) / 100);
-          })
-        }
-        onIncline={() => setDpr((d) => Math.min(maxDpr, d + 0.25))}
-        flipflops={3}
-        onFallback={() => {
-          setDpr(minDpr);
-          setBloom(false);
+      {monitor && (
+        <PerformanceMonitor
+          onDecline={() => {
+            if (bloom) setBloom(false);
+            else setDpr((d) => Math.max(minDpr, Math.round((d - 0.25) * 100) / 100));
+          }}
+          onIncline={() => setDpr((d) => Math.min(maxDpr, d + 0.25))}
+          flipflops={3}
+          onFallback={() => {
+            setDpr(minDpr);
+            setBloom(false);
+          }}
+        />
+      )}
+      <Driver
+        data={data}
+        onFirstFrame={() => {
+          onReady();
+          setTimeout(() => setMonitor(true), 2500);
         }}
       />
-      <Driver data={data} onFirstFrame={onReady} />
       {bloom && <Bloom msaa={!lowPower} />}
       <Env />
       <CameraRig phone={phone} />
