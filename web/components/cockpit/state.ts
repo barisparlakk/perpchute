@@ -41,6 +41,8 @@ export interface FrameState {
   boot: number;
   /** Rescue time in ms (−1 = not pulled). */
   rescueMs: number;
+  /** The account the panel is reading (live mode), for click-through to shadow mode. */
+  account: string | null;
 }
 
 let scoreSpecCache: { trigger: number; spec: GaugeSpec } | null = null;
@@ -119,12 +121,14 @@ export function computeFrame(data: CockpitData, now: number, bootStart: number):
   let g3: GaugeTarget;
   let mfd: MfdContent;
   let mfdKey: string;
+  let account: string | null = null;
 
   if (mode === "live") {
     const n = data.accounts.length;
     const idx = n === 0 ? -1 : p < 0.5 ? 0 : Math.floor(now / 3200) % n;
     const a = idx >= 0 ? data.accounts[idx] : null;
     const demo = data.accountsSource !== "live";
+    account = a?.authority ?? null;
     g1 = { spec: SCORE_SPEC(data.trigger), specKey: "score", value: a?.score ?? 0, readout: a ? String(Math.round(a.score)) : "---", tone: a && a.score >= data.trigger ? "amber" : "paper" };
     g2 = { spec: PLIQ_SPEC, specKey: "pliq", value: a ? a.pLiq4h * 100 : 0, readout: a ? fmtPct(a.pLiq4h) : "---" };
     g3 = { spec: LEV_SPEC, specKey: "lev", value: a?.leverage ?? 0, readout: a ? a.leverage.toFixed(1) : "---" };
@@ -209,12 +213,29 @@ export function computeFrame(data: CockpitData, now: number, bootStart: number):
     mfdKey = "replay";
   }
 
-  // Self-test on power-up: every lamp lights once, then settles.
+  // Self-test on power-up: every lamp lights once, the display runs its checks, then settles.
   if (boot > 0.5 && boot < 1.3) {
     lamps.shadow = lamps.fork = lamps.watching = lamps.armed = lamps.deployed = lamps.liq = true;
   }
+  if (boot < 1.9) {
+    const live = data.accountsSource === "live";
+    const step = Math.floor(boot / 0.3);
+    mfd = {
+      title: "PC-1 self test",
+      lines: [
+        { k: "Gauges", v: step >= 1 ? "sweep ok" : "…", tone: step >= 1 ? "safe" : "mute" },
+        { k: "Lamps", v: step >= 2 ? "test ok" : "…", tone: step >= 2 ? "safe" : "mute" },
+        { k: "Phoenix link", v: step >= 3 ? (live ? "live" : "demo data") : "…", tone: step >= 3 ? (live ? "safe" : "amber") : "mute" },
+        { k: "Replay set", v: step >= 4 ? `${data.replay.episodes.toLocaleString("en-US")} ep` : "…", tone: step >= 4 ? "safe" : "mute" },
+        { k: "Mode", v: step >= 5 ? "shadow, read-only" : "…", tone: step >= 5 ? "amber" : "mute" },
+      ],
+      tape: null,
+      footer: "perpchute guard panel",
+    };
+    mfdKey = `boot:${step}`;
+  }
 
-  return { mode, g1, g2, g3, mfd, mfdKey, lamps, cover, handle, canopy, boot, rescueMs };
+  return { mode, g1, g2, g3, mfd, mfdKey, lamps, cover, handle, canopy, boot, rescueMs, account };
 }
 
 function kindText(kind: string, lots?: string) {

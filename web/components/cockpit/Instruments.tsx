@@ -144,8 +144,23 @@ export function RoundGauge({ which, index }: { which: "g1" | "g2" | "g3"; index:
     faceMat.color.setScalar(pw);
   });
 
+  const clickable = which === "g1";
   return (
-    <group position={[x, y, 0.031]}>
+    <group
+      position={[x, y, 0.031]}
+      onPointerOver={(e) => {
+        if (!clickable || !frame.s?.account) return;
+        e.stopPropagation();
+        document.body.style.cursor = "pointer";
+      }}
+      onPointerOut={() => (document.body.style.cursor = "")}
+      onClick={(e) => {
+        const a = frame.s?.account;
+        if (!clickable || !a) return;
+        e.stopPropagation();
+        window.location.assign(`/shadow/${a}`);
+      }}
+    >
       {/* mounting plate */}
       <mesh position={[0, 0, -0.002]} material={darkMetal}>
         <boxGeometry args={[r * 2.55, r * 2.55, 0.006]} />
@@ -313,7 +328,8 @@ export function Lamps({ index }: { index: number }) {
     if (!s) return;
     const pw = powerAt(s.boot, index);
     for (const it of items) {
-      const on = s.lamps[it.k] ? 1 : 0;
+      // WATCHING breathes slowly; the rest are on or off.
+      const on = s.lamps[it.k] ? (it.k === "watching" && !cockpit.reducedMotion ? 0.62 + 0.38 * Math.sin(frame.t * 2.2) : 1) : 0;
       // Incandescent-ish: lights up fast, fades slower.
       it.level += (on - it.level) * Math.min(1, dt * (on ? 28 : 9));
       const l = 0.16 + it.level * 0.84;

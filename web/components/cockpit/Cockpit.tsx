@@ -4,6 +4,7 @@ import { RoundedBox } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { Compass, Dust, GaugeHoods, Ribs, Sidestick, Windshield } from "./Details";
 import { Clock, frame, Lamps, LinkLamps, Mfd, powerAt, PresetKnob, RoundGauge, Switches } from "./Instruments";
 import { GAUGES, LAMPS, LINK_LAMPS, MFD, PANEL, SWITCHES, toPx } from "./layout";
 import { cockpit, pullRipcord } from "./store";
@@ -254,7 +255,7 @@ function Ripcord() {
 
 // ---------------------------------------------------------------- the cockpit
 
-export function Cockpit({ data }: { data: CockpitData }) {
+export function Cockpit({ data, light }: { data: CockpitData; light: boolean }) {
   const panelMap = useMemo(() => panelTexture(), []);
   const panelMat = useMemo(() => new THREE.MeshStandardMaterial({ map: panelMap, roughness: 0.72, metalness: 0.25 }), [panelMap]);
   const glow = useMemo(() => glowTexture(), []);
@@ -322,12 +323,19 @@ export function Cockpit({ data }: { data: CockpitData }) {
         <RoundGauge which="g3" index={5} />
         <Clock index={6} />
         <PresetKnob />
+        <GaugeHoods />
         <Switches />
         <LinkLamps live={[data.accountsSource === "live", data.accountsSource === "live", data.replay.real]} />
         <instancedMesh ref={screws} args={[undefined, undefined, screwPositions.length]} material={screwMat}>
           <cylinderGeometry args={[0.0065, 0.0065, 0.004, 12]} />
         </instancedMesh>
       </group>
+
+      <Compass />
+      <Ribs />
+      <Windshield />
+      <Sidestick />
+      <Dust count={light ? 120 : 360} />
 
       {/* ---------- glare shield with the amber flood strip ---------- */}
       <RoundedBox args={[2.62, 0.075, 0.42]} radius={0.03} smoothness={3} position={[0, 1.19, -0.03]} material={fabric} />

@@ -20,7 +20,7 @@ interface Shot {
 
 /** Camera stops for the four tour stations (desktop framing; phones pull back). */
 const STATIONS: Shot[] = [
-  { pos: [0.6, 1.46, 2.35], look: [0.02, 0.9, -0.3] }, // 0 hero: the whole panel and the night outside
+  { pos: [0.5, 1.4, 1.95], look: [0.04, 0.93, -0.25] }, // 0 hero: the whole panel and the night outside
   { pos: [-0.4, 1.12, 0.98], look: [-0.5, 0.88, 0.0] }, // 1 at risk: the primary gauges
   { pos: [0.28, 1.08, 1.12], look: [0.0, 0.6, 0.22] }, // 2 rescue: the ripcord on the console
   { pos: [0.0, 1.38, 2.15], look: [0.0, 1.62, -3.0] }, // 3 replay: out through the windshield, chute overhead
@@ -129,6 +129,7 @@ export default function Scene({ data, phone, active, onReady }: { data: CockpitD
         gl.setClearColor("#0e1012");
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = 1.05;
+        if (process.env.NODE_ENV !== "production") (window as unknown as { __cockpitGl: THREE.WebGLRenderer }).__cockpitGl = gl;
       }}
     >
       <PerformanceMonitor
@@ -143,7 +144,7 @@ export default function Scene({ data, phone, active, onReady }: { data: CockpitD
       <hemisphereLight args={["#34404f", "#120d08", 0.6]} />
       {/* moonlight from outside, cold, through the windshield */}
       <directionalLight position={[-3, 6, -8]} intensity={0.35} color="#a9bbd6" />
-      <Cockpit data={data} />
+      <Cockpit data={data} light={phone} />
       <Outside prices={data.horizon} light={phone} />
       <Canopy />
     </Canvas>
