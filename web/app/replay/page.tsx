@@ -87,11 +87,14 @@ export default async function ReplayPage({ searchParams }: { searchParams: Promi
           </h2>
           <DataBadge {...badgeProps(sel)} />
         </div>
-        <dl className="mt-5 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
-          <Fact k="Saved for traders (net, 4h)" v={usd(s.usdSaved)} />
-          <Fact k="Bounties + slippage" v={usd(s.bountiesPaidUsd + s.slippageCostUsd)} />
+        {/* Percent and episode counts first (#28); the dollar figures follow. */}
+        <dl className="mt-5 grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+          <Fact k="Not liquidated within 4h" v={`${s.preventedPct.toFixed(1)}%`} />
+          <Fact k="Prevented episodes" v={`${s.liquidationsPrevented.toLocaleString("en-US")} of ${s.liquidationsInWindow.toLocaleString("en-US")}`} />
           <Fact k="Median warning before liquidation" v={sel.extra?.medianLeadMin != null ? `${sel.extra.medianLeadMin.toFixed(0)} min` : "—"} />
           <Fact k="Trigger came too late" v={sel.extra?.tooLate != null ? `${sel.extra.tooLate.toLocaleString("en-US")} episodes` : "—"} />
+          <Fact k="Saved for traders (net, 4h)" v={usd(s.usdSaved)} />
+          <Fact k="Bounties + slippage" v={usd(s.bountiesPaidUsd + s.slippageCostUsd)} />
         </dl>
         {sel.origin === "fixture" && <p className="text-warn mt-4 text-xs">The replay results are not available, so these are demo numbers.</p>}
       </Card>

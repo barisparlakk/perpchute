@@ -11,7 +11,7 @@ import {
   TRIGGER,
   windowText,
 } from "@/components/landing/Instruments2D";
-import { DataBadge } from "@/components/ui/DataBadge";
+import { DataBadge, type DataSource } from "@/components/ui/DataBadge";
 import { perpSymbol, shortAddr, usd } from "@/lib/format";
 import { getReplay } from "@/lib/replay";
 import { recordedEvents } from "@/lib/rescues";
@@ -90,7 +90,7 @@ export default async function Home() {
 
           <dl className="enter mt-20 grid w-full grid-cols-2 gap-3 text-left sm:mt-28 lg:grid-cols-4" style={{ ["--i" as string]: 4 }}>
             {NUMBERS(s).map((x) => (
-              <div key={x.k} className="glass flex flex-col-reverse px-4 py-4 sm:px-6 sm:py-5">
+              <div key={x.k} className="glass flex flex-col-reverse justify-end px-4 py-4 sm:px-6 sm:py-5">
                 <dt className="text-mute mt-1.5 text-[13px] leading-snug sm:text-sm">{x.k}</dt>
                 <dd className="text-2xl font-bold tracking-[-0.03em] sm:text-3xl">{x.v}</dd>
               </div>
@@ -106,60 +106,32 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* At risk now */}
-      <section aria-labelledby="risk-h" className="relative">
-        <div className={`mx-auto grid max-w-6xl gap-10 px-4 py-24 sm:px-6 ${lead ? "md:grid-cols-2 md:items-center" : ""}`}>
-          <div className={lead ? "" : "max-w-[34rem]"}>
-            <h2 id="risk-h" className="text-balance text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">
-              Closest to liquidation on Phoenix
-            </h2>
-            <p className="text-mute mt-4 leading-relaxed">
-              {watched.length > 0
-                ? "The Phoenix accounts on the PerpChute watchlist with the highest margin score."
-                : "When the watchlist has readings, the accounts with the highest margin score show here."}{" "}
-              Phoenix liquidates at 1000; the conservative preset steps in above {TRIGGER}.
-            </p>
-            <div className="glass mt-7 overflow-hidden">
-              <div className="label-inst flex items-center justify-between border-b border-white/10 px-4 py-2.5">
-                <span>Watchlist</span>
-                <DataBadge source={atRisk.source} />
-              </div>
-              {watched.length === 0 ? (
-                <p className="text-mute px-4 py-5 text-sm">No account on the watchlist has a reading right now.</p>
-              ) : (
-                <ul>
-                  {watched.map((a) => (
-                    <li key={a.authority} className="border-b border-white/10 last:border-b-0">
-                      <Link
-                        href={`/shadow/${a.authority}`}
-                        className="grid grid-cols-[1fr_auto_auto] items-center gap-4 px-4 py-3 transition-colors hover:bg-white/[0.05]"
-                      >
-                        <span className="min-w-0">
-                          <span className="readout block text-sm">{a.short}</span>
-                          <span className="text-mute block truncate text-xs">
-                            {a.market} · {usd(a.notionalUsd)}
-                          </span>
-                        </span>
-                        <span className={`readout text-sm ${a.score >= TRIGGER ? "text-chute" : ""}`}>{Math.round(a.score)}</span>
-                        <span className="readout text-mute w-16 text-right text-sm">{pctText(a.pLiq1h)}% 1h</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
+      {/* At risk now: only when the watchlist has rows, so an empty feed never shows as a broken panel (#28). */}
+      {watched.length > 0 && (
+        <section aria-labelledby="risk-h" className="relative">
+          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-24 sm:px-6 md:grid-cols-2 md:items-center">
+            <div>
+              <h2 id="risk-h" className="text-balance text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">
+                Closest to liquidation on Phoenix
+              </h2>
+              <p className="text-mute mt-4 leading-relaxed">
+                The Phoenix accounts on the PerpChute watchlist with the highest margin score. Phoenix liquidates at 1000; the conservative
+                preset steps in above {TRIGGER}.
+              </p>
+              {lead && <WatchList rows={watched} source={atRisk.source} className="mt-7" />}
+              <Link href="/shadow" className="link-inst mt-5 inline-block text-sm">
+                Check any trader in shadow mode
+              </Link>
             </div>
-            <Link href="/shadow" className="link-inst mt-5 inline-block text-sm">
-              Check any trader in shadow mode
-            </Link>
+            {lead ? <AccountInstrument snap={lead} /> : <WatchList rows={watched} source={atRisk.source} />}
           </div>
-          {lead && <AccountInstrument snap={lead} />}
-        </div>
-      </section>
+        </section>
+      )}
 
-      {/* A recorded rescue */}
+      {/* A recorded rescue: copy left, the rescue card right. */}
       <section aria-labelledby="rescue-h" className="relative">
-        <div className="mx-auto max-w-6xl px-4 pb-24 sm:px-6">
-          <div className="max-w-[34rem]">
+        <div className={`mx-auto grid max-w-6xl gap-10 px-4 pb-24 sm:px-6 md:grid-cols-2 md:items-center ${watched.length > 0 ? "" : "pt-24"}`}>
+          <div>
             <h2 id="rescue-h" className="text-balance text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">
               A rescue, recorded on a mainnet fork
             </h2>
@@ -167,29 +139,6 @@ export default async function Home() {
               The Guard holds your Phoenix position authority: it can cancel orders and place reduce-only orders, never withdraw. When the
               score crosses the trigger, a rescuer pulls the cord, the Guard checks you came out safer, then pays the bounty.
             </p>
-            {rescues.length > 0 && (
-              <ol className="glass mt-7 overflow-hidden">
-                <li className="label-inst flex items-center justify-between border-b border-white/10 px-4 py-2.5">
-                  <span>Rescue</span>
-                  <DataBadge source="synthetic" label="Recorded · fork demo" title="Real rescues recorded on the local mainnet fork, replayed here" />
-                </li>
-                {rescues.map((r, i) => (
-                  <li key={i} className="flex items-baseline justify-between gap-4 border-b border-white/10 px-4 py-3 text-sm last:border-b-0">
-                    <span>
-                      <span className="readout text-chute mr-3">{i + 1}</span>
-                      {r.kind === "CancelRiskIncreasing" ? "Risky orders cancelled" : `Trimmed ${r.sizeLots} lots`}, {r.market}
-                    </span>
-                    <span className="readout whitespace-nowrap">
-                      {r.preScore} → <span className="text-safe">{r.postScore}</span>
-                    </span>
-                  </li>
-                ))}
-                <li className="text-mute flex justify-between px-4 py-3 text-sm">
-                  <span>Bounty paid from escrow</span>
-                  <span className="readout text-text">{totalBounty.toFixed(2)} USDC</span>
-                </li>
-              </ol>
-            )}
             <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
               <Link href="/dashboard" className="link-inst text-sm">
                 Watch the rescue timeline
@@ -197,8 +146,37 @@ export default async function Home() {
               <Link href="/rescuers" className="link-inst text-sm">
                 See the rescuer leaderboard
               </Link>
+              {watched.length === 0 && (
+                <Link href="/shadow" className="link-inst text-sm">
+                  Check any trader in shadow mode
+                </Link>
+              )}
             </div>
           </div>
+          {rescues.length > 0 && (
+            <ol className="glass overflow-hidden">
+              <li className="label-inst flex items-center justify-between border-b border-white/10 px-4 py-2.5">
+                <span>Rescue</span>
+                <DataBadge source="synthetic" label="Recorded · fork demo" title="Real rescues recorded on the local mainnet fork, replayed here" />
+              </li>
+              {rescues.map((r, i) => (
+                <li key={i} className="flex items-baseline justify-between gap-4 border-b border-white/10 px-4 py-3.5 text-sm last:border-b-0">
+                  <span>
+                    <span className="readout text-chute mr-3">{i + 1}</span>
+                    {r.kind === "CancelRiskIncreasing" ? "Risky orders cancelled" : `Trimmed ${r.sizeLots} lots`},{" "}
+                    <span className="whitespace-nowrap">{r.market}</span>
+                  </span>
+                  <span className="readout whitespace-nowrap">
+                    {r.preScore} → <span className="text-safe">{r.postScore}</span>
+                  </span>
+                </li>
+              ))}
+              <li className="text-mute flex justify-between px-4 py-3.5 text-sm">
+                <span>Bounty paid from escrow</span>
+                <span className="readout text-text">{totalBounty.toFixed(2)} USDC</span>
+              </li>
+            </ol>
+          )}
         </div>
       </section>
 
@@ -266,6 +244,39 @@ export default async function Home() {
         </div>
       </section>
     </main>
+  );
+}
+
+type WatchRow = ReturnType<typeof watchRow>;
+
+/** The watchlist panel. Only rendered with rows, under the feed's own badge (live, demo or offline). */
+function WatchList({ rows, source, className = "" }: { rows: WatchRow[]; source: DataSource; className?: string }) {
+  return (
+    <div className={`glass overflow-hidden ${className}`}>
+      <div className="label-inst flex items-center justify-between border-b border-white/10 px-4 py-2.5">
+        <span>Watchlist</span>
+        <DataBadge source={source} />
+      </div>
+      <ul>
+        {rows.map((a) => (
+          <li key={a.authority} className="border-b border-white/10 last:border-b-0">
+            <Link
+              href={`/shadow/${a.authority}`}
+              className="grid grid-cols-[1fr_auto_auto] items-center gap-4 px-4 py-3 transition-colors hover:bg-white/[0.05]"
+            >
+              <span className="min-w-0">
+                <span className="readout block text-sm">{a.short}</span>
+                <span className="text-mute block truncate text-xs">
+                  {a.market} · {usd(a.notionalUsd)}
+                </span>
+              </span>
+              <span className={`readout text-sm ${a.score >= TRIGGER ? "text-chute" : ""}`}>{Math.round(a.score)}</span>
+              <span className="readout text-mute w-20 text-right text-sm whitespace-nowrap">{pctText(a.pLiq1h)}% 1h</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
