@@ -168,7 +168,7 @@ _Last human sync: —_
 - **Preview URL:** — (Barış creates the Vercel project)
 
 ## E — Cockpit UI (web/ visuals) · owner Barış
-- **Branch:** `agent/e-ui` (pushed; based on `4214e2c`, merges cleanly into current main `49efa37`). D is paused for `web/` visuals while E runs.
+- **Branch:** `agent/e-ui`, PR barisparlakk/perpchute#25 to main (deploys production on merge). D is paused for `web/` visuals while E runs.
 - **Done:**
   - E1 design system: graphite tokens with **signal orange `#FF6A1A`** as the brand accent (same as the icon and OG image; replaced amber on Barış's call), **Geist / Geist Mono** (replaced IBM Plex), rounded frosted chrome (floating pill header, menu button on phones, pill buttons), Gauge / Readout / ScoreTape / DataBadge / TierPill.
   - Cockpit v2: bloom pass (three's own postprocessing, no new deps) with backlit gauges, screen, lamps and a HUD; the parachute now deploys on the HUD instead of a model outside the nose; ripcord D-ring lies in its well and comes out on a cable; graphite powder-coat and carbon-weave finishes with soft reflections. Bloom drops automatically if the frame rate falls. 60 fps at 1440 and 390 (emulated).
@@ -177,13 +177,13 @@ _Last human sync: —_
   - Reduced motion: camera snaps, needles and rescue states jump, no sway/tremor/scan.
   - Perf (Mac, Chrome, emulated): 1440×900 idle 60 fps; 390×844 scroll and rescue 60 fps, p95 ≈17.5 ms, ≤95 draw calls, ≈10.7k tris, DPR 1 on phones (≤1.5 desktop). **No real phone tested yet.**
   - Typecheck and `next build` pass (`/` first load 110 kB).
-- **Next:** E3 not done: OG image in the new style, loading/error states for the other pages. Test on a real phone (iPhone Safari + a mid Android). Phones are pinned at DPR 1 (no lower fallback); start PerformanceMonitor after the scene is ready if weak phones stutter. The scene error boundary is in place but was never triggered in a test.
+  - E3: OG image in the orange style, error and 404 pages on the new buttons, the loading poster sits above the hero copy on phones, PerformanceMonitor starts 2.5 s after the first frame and drops bloom before resolution. iOS Simulator (Safari, iPhone 17): scene loads, scrolls and runs the rescue. Root `pnpm-lock.yaml` committed (`9fe78e4`).
+- **Next:** test on a real phone (iPhone Safari + a mid Android). The scene error boundary has never been triggered in a test.
 - **Note (lib, D's lane):** after the local Risk API was stopped, `/` kept showing the last live response labelled live for 30 s+ (likely Next's fetch cache keeping the stale entry when revalidation fails; not confirmed); `getAtRisk` itself labels failures as fixture correctly.
 - **Blocked:** —
 - **Needs from others:**
-  - **Barış (blocks Vercel):** `web/package.json` adds three / @react-three/fiber / @react-three/drei / @types/three, but the matching root `pnpm-lock.yaml` is not committed (agents don't commit it). Before (or in the same PR as) merging `agent/e-ui`, run `pnpm install` at the repo root and commit `pnpm-lock.yaml`, or Vercel's frozen install fails. A ready copy is in the worktree `perpchute-e/pnpm-lock.yaml`.
   - **Barış:** the Risk API behind Vercel's `RISK_API_URL` needs a watchlist (`RIPCORD_WATCHLIST`). Today production's at-risk feed is live but empty, so the hero shows replay gauges, not a live account.
-  - **C:** expose the still-open-at-12h % in the replay summary. `STILL_OPEN_12H_PCT = 33.2` is hard-coded from D-013 in `web/components/landing/Instruments2D.tsx` (`// INTEGRATION:`). Also check sigma: P(liq) was 0.0 for every account in one run, then 3.1% later.
+  - **C** (sent to C's session): expose the still-open-at-12h % in the replay summary. `STILL_OPEN_12H_PCT = 33.2` is hard-coded from D-013 in `web/components/landing/Instruments2D.tsx` (`// INTEGRATION:`). Also check sigma: P(liq) was 0.0 for every account in one run, then 3.1% later.
 
 ## Humans
 - [ ] Barış: log in + register on hackathons.solana.com (submissions hidden until close)
