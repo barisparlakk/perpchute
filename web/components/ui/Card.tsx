@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** Instrument panel: one step lighter than the ground, hairline edge, machined corners. */
+/** Glass panel (theme A): translucent white over the navy ground, hairline edge, 18px corners. */
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`border-line bg-panel rounded-lg border ${className}`}>{children}</div>;
+  return <div className={`glass ${className}`}>{children}</div>;
 }

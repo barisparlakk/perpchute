@@ -1,25 +1,25 @@
 @import "tailwindcss";
 
 /*
- * PerpChute · cockpit instrument. Brand accent: signal orange #FF6A1A.
- * Near-black ground, panels one step lighter, hairline rules. One signal colour (amber) for
- * "watching / armed" and the primary action; red only for liquidation, muted green only for safe.
- * Token names are the ones every page already uses (ink, panel, line, mute, text, chute, ...),
- * so pages that haven't been redesigned yet pick up the new values.
+ * PerpChute · theme A "Dawn sky" (issue #28): night navy ground, a blue glow rising from the bottom of the hero,
+ * white type, orange (#FF6A1A) only for the brand and the main action. Red only for liquidation, green only for safe.
+ * Token names are the ones every page already uses (ink, panel, line, mute, text, chute, ...).
  */
 @theme {
-  --color-ink: #0e1012; /* ground */
-  --color-panel: #14171a; /* instrument face, one step up */
-  --color-panel-2: #1a1e22; /* raised control, hover */
-  --color-line: #24282d; /* hairline */
-  --color-line-strong: #353b42; /* tick marks, hovered borders */
-  --color-mute: #8b9097; /* labels, secondary copy */
-  --color-faint: #5d636b; /* minor ticks, disabled */
-  --color-text: #e6e3dc; /* warm off-white, easier than pure white on near-black */
-  --color-chute: #ff6a1a; /* signal orange (ripcord orange): watching, armed, the primary action */
+  --color-ink: #060a18; /* ground: night navy (theme A, Dawn sky) */
+  --color-panel: #0c1430; /* raised surface */
+  --color-panel-2: #121c40; /* raised control, hover */
+  --color-line: #1e2a52; /* hairline */
+  --color-line-strong: #2e3d70; /* tick marks, hovered borders */
+  --color-mute: #c3ceee; /* secondary body copy */
+  --color-label: #8e9cc6; /* small labels */
+  --color-faint: #56638f; /* minor ticks, disabled */
+  --color-text: #ffffff;
+  --color-sky: #b8ceff; /* the highlighted half of a headline */
+  --color-chute: #ff6a1a; /* brand orange: the mark and the primary action */
   --color-chute-soft: #ff6a1a1f;
-  --color-warn: #d9973a; /* the same amber family, one step darker: "at risk", demo data */
-  --color-safe: #74a98a; /* muted green, only for "safe" */
+  --color-warn: #d9973a; /* at risk, demo data */
+  --color-safe: #5be3a6; /* only for "safe" and the status dot */
   --color-danger: #e5534b; /* only for liquidation */
 
   /* Soft, rounded chrome around hard-edged instruments. */
@@ -72,7 +72,7 @@ body {
   line-height: 1.2;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--color-mute);
+  color: var(--color-label);
 }
 
 /* Numeric readout: mono, tabular, slashed zero. */
@@ -106,19 +106,32 @@ body {
   }
 }
 
-/* Primary: solid amber. One per screen. */
+/* Primary: brand orange, white type (theme A). One per screen. */
 @utility btn-primary {
   background: var(--color-chute);
-  color: #1a0c04;
+  color: #ffffff;
+  font-weight: 600;
   box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.12) inset,
-    0 8px 28px -8px rgb(255 106 26 / 0.5);
+    0 0 0 1px rgb(255 255 255 / 0.14) inset,
+    0 8px 28px -8px rgb(255 106 26 / 0.55);
   @media (hover: hover) and (pointer: fine) {
     &:hover {
-      background: #ff8240;
+      background: #ff7a30;
       box-shadow:
-        0 0 0 1px rgb(255 255 255 / 0.18) inset,
-        0 10px 34px -8px rgb(255 106 26 / 0.65);
+        0 0 0 1px rgb(255 255 255 / 0.2) inset,
+        0 10px 34px -8px rgb(255 106 26 / 0.7);
+    }
+  }
+}
+
+/* Secondary: white with navy type (theme A). */
+@utility btn-light {
+  background: #ffffff;
+  color: #0a1230;
+  font-weight: 600;
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background: #e6edff;
     }
   }
 }
@@ -149,6 +162,23 @@ body {
       border-color: rgb(255 255 255 / 0.18);
     }
   }
+}
+
+/* Eyebrow pill above a headline, with a status dot. */
+@utility eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 30px;
+  padding: 0 0.85rem;
+  border-radius: 9999px;
+  border: 1px solid rgb(255 255 255 / 0.165);
+  /* #ffffff0d over a navy backing, so it stays legible over the 3D panel too */
+  background: linear-gradient(rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.05)), rgb(6 10 24 / 0.6);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  font-size: 13px;
+  color: var(--color-mute);
 }
 
 /* Text link with a drawn hairline. */
@@ -232,7 +262,7 @@ body {
   }
 }
 
-/* wallet-adapter-react-ui button: match the instrument palette */
+/* wallet-adapter-react-ui button: glass pill */
 .wallet-adapter-button-trigger {
   background: rgb(255 255 255 / 0.06) !important;
   border: 1px solid rgb(255 255 255 / 0.1) !important;
@@ -252,3 +282,38 @@ body {
   width: 16px !important;
   height: 16px !important;
 }
+
+/* ---------- theme A surfaces ---------- */
+
+@layer components {
+  /* Glass card (issue #28). Nested glass drops its own blur and most of its tint so layers don't stack up. */
+  .glass {
+    background: rgb(255 255 255 / 0.07);
+    border: 1px solid rgb(255 255 255 / 0.15);
+    border-radius: 18px;
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+  .glass .glass {
+    background: rgb(255 255 255 / 0.035);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  /* The dawn glow: a soft blue light rising from the bottom of the hero, like the sky before sunrise. */
+  .dawn {
+    background:
+      linear-gradient(to bottom, rgb(6 10 24 / 0) 78%, #060a18 100%),
+      radial-gradient(ellipse 60% 55% at 50% 108%, #9cc3ff 0%, #4a7be0 22%, #1d3478 48%, rgb(6 10 24 / 0) 75%),
+      radial-gradient(ellipse 40% 30% at 80% 10%, rgb(60 90 180 / 0.25), rgb(6 10 24 / 0) 70%),
+      #060a18;
+  }
+  /* Behind the top of every inner page: the same glow, faded out before the content gets dense. */
+  .page-glow {
+    background:
+      radial-gradient(ellipse 58% 42% at 50% 74%, rgb(156 195 255 / 0.55) 0%, rgb(74 123 224 / 0.45) 22%, rgb(29 52 120 / 0.4) 48%, rgb(6 10 24 / 0) 75%),
+      radial-gradient(ellipse 40% 30% at 80% 10%, rgb(60 90 180 / 0.25), rgb(6 10 24 / 0) 70%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 70%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 70%, transparent 100%);
+  }
+}
+

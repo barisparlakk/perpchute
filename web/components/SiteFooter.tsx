@@ -1,13 +1,13 @@
 import Link from "next/link";
-import { ParachuteMark } from "./ParachuteMark";
+import { Logo } from "./ParachuteMark";
 
 export function SiteFooter() {
   return (
     <footer className="border-line mt-24 border-t">
       <div className="text-mute mx-auto grid max-w-6xl gap-6 px-4 py-10 text-sm sm:px-6 md:grid-cols-[1fr_auto] md:items-end">
         <div>
-          <p className="text-text flex items-center gap-2 font-medium">
-            <ParachuteMark className="text-chute h-5 w-5" /> PerpChute
+          <p className="text-[17px]">
+            <Logo markClass="h-6 w-[1.1rem]" />
           </p>
           <p className="mt-2 max-w-md">
             Liquidation rescue for Phoenix perps on Solana. Hackathon build: the Guard is not deployed to mainnet, and this site

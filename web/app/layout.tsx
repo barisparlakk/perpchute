@@ -27,7 +27,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: "PerpChute · a parachute for your perp", description: DESCRIPTION },
 };
 
-export const viewport: Viewport = { themeColor: "#0e1012", colorScheme: "dark" };
+export const viewport: Viewport = { themeColor: "#060a18", colorScheme: "dark" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -36,7 +36,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Providers>
           <SiteHeader />
           <DemoBanner />
-          <div className="flex-1">{children}</div>
+          <div className="relative isolate flex-1">
+            <div aria-hidden className="page-glow pointer-events-none absolute inset-x-0 top-0 -z-10 h-[620px]" />
+            {children}
+          </div>
           <SiteFooter />
         </Providers>
       </body>
