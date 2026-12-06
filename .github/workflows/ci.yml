@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rescuer:
+    name: Rescuer (typecheck + tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version from package.json "packageManager"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @ripcord/rescuer typecheck
+      - run: pnpm --filter @ripcord/rescuer test
+
+  web:
+    name: Web (typecheck + build)
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @ripcord/web typecheck
+      - run: pnpm --filter @ripcord/web build
+
+  risk:
+    name: Risk API (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: risk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen  # the dev group (pytest) is included by default
+      - run: uv run pytest -q
+
+  guard:
+    name: Guard program (build-sbf + tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: programs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: programs
+      - name: Install the Solana CLI (Agave 3.1.10, as used locally)
+        run: |
+          sh -c "$(curl -sSfL https://release.anza.xyz/v3.1.10/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      - name: Build the Guard (.so used by the LiteSVM tests)
+        run: cargo build-sbf --manifest-path ripcord-guard/Cargo.toml
+      - name: Put the committed IDL where the tests read it (anchor build would write it there)
+        run: mkdir -p target/idl && cp ../packages/shared/idl/ripcord_guard.json target/idl/
+      # Fork-snapshot tests need a local mainnet snapshot (not committed); without it they print SKIP and pass.
+      - run: cargo test -p ripcord-guard -- --test-threads=1
