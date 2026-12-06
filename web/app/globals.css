@@ -1,19 +1,42 @@
 @import "tailwindcss";
 
-/* PerpChute: dark, calm, safety-orange accent. Not a trading terminal. */
+/*
+ * PerpChute · cockpit instrument. Brand accent: signal orange #FF6A1A.
+ * Near-black ground, panels one step lighter, hairline rules. One signal colour (amber) for
+ * "watching / armed" and the primary action; red only for liquidation, muted green only for safe.
+ * Token names are the ones every page already uses (ink, panel, line, mute, text, chute, ...),
+ * so pages that haven't been redesigned yet pick up the new values.
+ */
 @theme {
-  --color-ink: #0b0d10;
-  --color-panel: #12161b;
-  --color-line: #232a32;
-  --color-mute: #8b95a1;
-  --color-text: #e6e9ed;
-  --color-chute: #ff6a1a; /* safety orange */
-  --color-chute-soft: #ff6a1a22;
-  --color-safe: #3ecf8e;
-  --color-warn: #f5b942;
-  --color-danger: #ef4f4f;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --color-ink: #0e1012; /* ground */
+  --color-panel: #14171a; /* instrument face, one step up */
+  --color-panel-2: #1a1e22; /* raised control, hover */
+  --color-line: #24282d; /* hairline */
+  --color-line-strong: #353b42; /* tick marks, hovered borders */
+  --color-mute: #8b9097; /* labels, secondary copy */
+  --color-faint: #5d636b; /* minor ticks, disabled */
+  --color-text: #e6e3dc; /* warm off-white, easier than pure white on near-black */
+  --color-chute: #ff6a1a; /* signal orange (ripcord orange): watching, armed, the primary action */
+  --color-chute-soft: #ff6a1a1f;
+  --color-warn: #d9973a; /* the same amber family, one step darker: "at risk", demo data */
+  --color-safe: #74a98a; /* muted green, only for "safe" */
+  --color-danger: #e5534b; /* only for liquidation */
+
+  /* Soft, rounded chrome around hard-edged instruments. */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-2xl: 22px;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* next/font sets --font-geist-* on <html>; inline so utilities read them directly. */
+@theme inline {
+  --font-sans: var(--font-geist-sans), "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
 }
 
 html,
@@ -21,12 +44,211 @@ body {
   background: var(--color-ink);
   color: var(--color-text);
 }
+a,
+button {
+  touch-action: manipulation;
+}
 
-/* wallet-adapter-react-ui button: match the palette */
+body {
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-chute);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-chute);
+  outline-offset: 2px;
+}
+
+/* ---------- instrument type ---------- */
+
+/* Small instrument label (LIQ DIST, P(LIQ) · 4H). Only for labels on instruments, never headings. */
+@utility label-inst {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-mute);
+}
+
+/* Numeric readout: mono, tabular, slashed zero. */
+@utility readout {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums slashed-zero;
+  letter-spacing: -0.01em;
+}
+
+/* ---------- buttons ---------- */
+
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 1.35rem;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out),
+    color 150ms var(--ease-out),
+    transform 120ms var(--ease-out);
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
+/* Primary: solid amber. One per screen. */
+@utility btn-primary {
+  background: var(--color-chute);
+  color: #1a0c04;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.12) inset,
+    0 8px 28px -8px rgb(255 106 26 / 0.5);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background: #ff8240;
+      box-shadow:
+        0 0 0 1px rgb(255 255 255 / 0.18) inset,
+        0 10px 34px -8px rgb(255 106 26 / 0.65);
+    }
+  }
+}
+
+/* Instrument action: amber outline with a soft glow (the ripcord). */
+@utility btn-signal {
+  border-color: color-mix(in srgb, var(--color-chute) 55%, transparent);
+  background: color-mix(in srgb, var(--color-chute) 8%, transparent);
+  color: var(--color-chute);
+  box-shadow: 0 0 24px -6px rgb(255 106 26 / 0.45);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background: color-mix(in srgb, var(--color-chute) 16%, transparent);
+      border-color: var(--color-chute);
+    }
+  }
+}
+
+/* Secondary: frosted. */
+@utility btn-quiet {
+  border-color: rgb(255 255 255 / 0.1);
+  background: rgb(255 255 255 / 0.04);
+  color: var(--color-text);
+  backdrop-filter: blur(12px);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background: rgb(255 255 255 / 0.08);
+      border-color: rgb(255 255 255 / 0.18);
+    }
+  }
+}
+
+/* Text link with a drawn hairline. */
+@utility link-inst {
+  color: var(--color-text);
+  text-decoration-line: underline;
+  text-decoration-color: var(--color-line-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition: text-decoration-color 150ms var(--ease-out), color 150ms var(--ease-out);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      text-decoration-color: var(--color-chute);
+    }
+  }
+}
+
+/* ---------- motion ---------- */
+
+/* Needle settles once from rest to its reading. The final angle is server-rendered in --to. */
+@keyframes needle-settle {
+  from {
+    transform: rotate(var(--from, -90deg));
+  }
+  to {
+    transform: rotate(var(--to, 0deg));
+  }
+}
+
+@keyframes arc-draw {
+  from {
+    stroke-dashoffset: var(--len);
+  }
+}
+
+@keyframes enter-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes status-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.needle {
+  transform-box: view-box;
+  transform: rotate(var(--to, 0deg));
+  animation: needle-settle 1100ms var(--ease-settle) 200ms both;
+}
+
+.arc-value {
+  animation: arc-draw 1100ms var(--ease-settle) 200ms both;
+}
+
+.enter {
+  animation: enter-rise 600ms var(--ease-settle) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+.status-dot {
+  animation: status-blink 2.4s steps(2, jump-none) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .needle,
+  .arc-value,
+  .enter,
+  .status-dot {
+    animation: none;
+  }
+  .btn:active {
+    transform: none;
+  }
+}
+
+/* wallet-adapter-react-ui button: match the instrument palette */
 .wallet-adapter-button-trigger {
-  background: var(--color-chute) !important;
-  color: #111 !important;
+  background: rgb(255 255 255 / 0.06) !important;
+  border: 1px solid rgb(255 255 255 / 0.1) !important;
+  color: var(--color-text) !important;
   border-radius: 9999px !important;
-  height: 40px !important;
-  font-size: 14px !important;
+  height: 38px !important;
+  padding: 0 16px !important;
+  font-family: var(--font-geist-sans), sans-serif !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+}
+.wallet-adapter-button-trigger:not([disabled]):hover {
+  background: rgb(255 255 255 / 0.1) !important;
+  border-color: rgb(255 255 255 / 0.2) !important;
+}
+.wallet-adapter-button-start-icon {
+  width: 16px !important;
+  height: 16px !important;
 }

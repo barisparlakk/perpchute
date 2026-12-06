@@ -8,13 +8,14 @@ export default function Error({ reset }: { error: Error & { digest?: string }; r
   return (
     <main className="mx-auto max-w-2xl px-4 py-16">
       <Card className="p-8 text-center">
-        <p className="text-lg">Something went wrong loading this page.</p>
+        <p className="label-inst text-chute">Instrument fault</p>
+        <p className="mt-3 text-lg font-semibold tracking-[-0.02em]">Something went wrong loading this page.</p>
         <p className="text-mute mt-2 text-sm">A data source (Phoenix, the RPC or the risk engine) may be slow or down. Nothing was sent.</p>
         <div className="mt-6 flex justify-center gap-3 text-sm">
-          <button onClick={reset} className="bg-chute rounded-full px-5 py-2 font-medium text-black hover:brightness-110">
+          <button type="button" onClick={reset} className="btn btn-primary">
             Try again
           </button>
-          <Link href="/" className="border-line hover:border-mute rounded-full border px-5 py-2">
+          <Link href="/" className="btn btn-quiet">
             Home
           </Link>
         </div>
