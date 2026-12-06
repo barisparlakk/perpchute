@@ -25,6 +25,9 @@ import {
 export const frame: { s: FrameState | null; t: number } = { s: null, t: 0 };
 
 /** Panel lights come up one instrument after another, with a short flicker. */
+/** Brightness for a backlit part: 1 without bloom; above 1 with bloom so it glows (k = how much it shines). */
+export const lit = (k = 1) => 1 + (cockpit.glow - 1) * k;
+
 export function powerAt(boot: number, index: number) {
   const t = boot - 0.15 - index * 0.11;
   if (t <= 0) return 0.04;
@@ -141,7 +144,11 @@ export function RoundGauge({ which, index }: { which: "g1" | "g2" | "g3"; index:
     const tremor = cockpit.reducedMotion ? 0 : Math.sin(now * 37 + index) * 0.0025 + Math.sin(now * 11.3 + index * 2) * 0.0015;
     if (needleRef.current) needleRef.current.rotation.z = -gaugeAngle(target.spec, v) + tremor;
     const pw = powerAt(s.boot, index);
-    faceMat.color.setScalar(pw);
+    faceMat.color.setScalar(pw * lit(0.28));
+    if (index === 1) {
+      needleMat.color.set(PAPER).multiplyScalar(lit(0.12));
+      needleTipMat.color.set(AMBER).multiplyScalar(lit(0.6));
+    }
   });
 
   const clickable = which === "g1";
@@ -232,7 +239,7 @@ export function Clock({ index }: { index: number }) {
     if (hour.current) hour.current.rotation.z = -(h / 12) * Math.PI * 2;
     if (min.current) min.current.rotation.z = -(m / 60) * Math.PI * 2;
     if (sec.current) sec.current.rotation.z = -(Math.floor(s) / 60) * Math.PI * 2;
-    if (frame.s) faceMat.color.setScalar(powerAt(frame.s.boot, index));
+    if (frame.s) faceMat.color.setScalar(powerAt(frame.s.boot, index) * lit(0.5));
   });
   const bezel = useMemo(() => bezelGeometry(r), [r]);
   return (
@@ -279,7 +286,7 @@ export function Mfd({ index }: { index: number }) {
       tex.needsUpdate = true;
       drawnKey.current = s.mfdKey;
     }
-    mat.color.setScalar(powerAt(s.boot, index));
+    mat.color.setScalar(powerAt(s.boot, index) * lit(0.45));
     if (band.current) {
       band.current.visible = !cockpit.reducedMotion;
       const f = (frame.t * 0.25) % 1;
@@ -347,7 +354,7 @@ export function Lamps({ index }: { index: number }) {
       // Incandescent-ish: lights up fast, fades slower.
       it.level += (on - it.level) * Math.min(1, dt * (on ? 28 : 9));
       const l = 0.16 + it.level * 0.84;
-      it.mat.color.setScalar(l * Math.max(pw, 0.3));
+      it.mat.color.setScalar(l * Math.max(pw, 0.3) * (l > 0.5 ? lit(1.2) : 1));
       it.glowMat.opacity = it.level * 0.55 * pw;
     }
   });

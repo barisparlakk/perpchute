@@ -11,7 +11,7 @@ const NAV = [
   { href: "/rescuers", label: "Rescuers" },
 ];
 
-/** Header nav. The current section gets a 2px amber rule under its word. */
+/** Header nav: soft pills; the current section is lifted with a frosted fill and an amber dot. */
 export function NavLinks({ className = "" }: { className?: string }) {
   const path = usePathname();
   return (
@@ -23,12 +23,12 @@ export function NavLinks({ className = "" }: { className?: string }) {
             <Link
               href={n.href}
               aria-current={current ? "page" : undefined}
-              className={`relative flex h-11 items-center text-sm transition-colors duration-150 ${
-                current ? "text-text" : "text-mute hover:text-text"
+              className={`flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm transition-colors duration-150 ${
+                current ? "text-text bg-white/[0.08]" : "text-mute hover:text-text hover:bg-white/[0.04]"
               }`}
             >
+              {current && <span aria-hidden className="bg-chute h-1.5 w-1.5 rounded-full" />}
               {n.label}
-              {current && <span aria-hidden className="bg-chute absolute inset-x-0 bottom-0 h-0.5" />}
             </Link>
           </li>
         );

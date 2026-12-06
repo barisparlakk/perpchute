@@ -15,12 +15,12 @@ export const SAFE = "#74a98a";
 let monoFamily = "ui-monospace, Menlo, monospace";
 let sansFamily = "Helvetica Neue, Arial, sans-serif";
 
-/** Reads the next/font family names off <html> so canvas text uses IBM Plex like the page. */
+/** Reads the next/font family names off <html> so canvas text uses the page fonts (Geist). */
 export function readFonts() {
   if (typeof document === "undefined") return;
   const cs = getComputedStyle(document.documentElement);
-  const m = cs.getPropertyValue("--font-plex-mono").trim();
-  const s = cs.getPropertyValue("--font-plex-sans").trim();
+  const m = cs.getPropertyValue("--font-geist-mono").trim();
+  const s = cs.getPropertyValue("--font-geist-sans").trim();
   if (m) monoFamily = `${m}, ui-monospace, monospace`;
   if (s) sansFamily = `${s}, sans-serif`;
 }
@@ -363,4 +363,174 @@ export function placardTexture(lines: string[], opts: { w?: number; h?: number; 
     spaced(ctx, l, w / 2, lh * (i + 0.8), 3);
   });
   return canvasTexture(c);
+}
+
+// ---------------------------------------------------------------- head-up display
+
+export interface HudContent {
+  /** Status line across the top, e.g. "SHADOW · WATCHING". */
+  top: string;
+  /** Big number on the left and its caption. */
+  big: string;
+  bigLabel: string;
+  /** Second, smaller value under the big one (e.g. "→ 472"). */
+  after?: string;
+  /** Score 0..1000 for the right-hand tape (null = no tape). */
+  tape: number | null;
+  trigger: number;
+  /** Parachute symbol: 0 packed, 1 fully open. */
+  chute: number;
+  bottom: string;
+}
+
+/**
+ * HUD symbology: amber line art on a transparent canvas, shown on the combiner glass. Strokes carry a
+ * canvas shadow so they read as light even where the bloom pass is off.
+ */
+export function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, d: HudContent) {
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = AMBER;
+  ctx.fillStyle = AMBER;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.shadowColor = "rgba(242,169,59,.85)";
+  ctx.shadowBlur = 10;
+
+  // frame corners
+  ctx.lineWidth = 3;
+  const m = 18;
+  const c = 34;
+  for (const [x, y, sx, sy] of [
+    [m, m, 1, 1],
+    [w - m, m, -1, 1],
+    [m, h - m, 1, -1],
+    [w - m, h - m, -1, -1],
+  ] as const) {
+    ctx.beginPath();
+    ctx.moveTo(x, y + sy * c);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x + sx * c, y);
+    ctx.stroke();
+  }
+
+  // status line
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = mono(30, 500);
+  ctx.fillText(d.top, w / 2, 52);
+
+  // left: the big reading
+  ctx.textAlign = "left";
+  ctx.font = mono(76, 500);
+  ctx.fillText(d.big, 52, h * 0.47);
+  ctx.font = mono(24, 400);
+  ctx.globalAlpha = 0.85;
+  ctx.fillText(d.bigLabel, 56, h * 0.47 + 54);
+  ctx.globalAlpha = 1;
+  if (d.after) {
+    ctx.font = mono(34, 500);
+    ctx.fillText(d.after, 56, h * 0.47 + 96);
+  }
+
+  // right: score tape with the trigger notch and a caret at the reading
+  if (d.tape != null) {
+    const x = w - 70;
+    const top = 100;
+    const bot = h - 90;
+    const yOf = (v: number) => bot - (Math.max(0, Math.min(1000, v)) / 1000) * (bot - top);
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x, bot);
+    ctx.stroke();
+    for (let v = 0; v <= 1000; v += 100) {
+      const y = yOf(v);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (v % 500 === 0 ? 22 : 12), y);
+      ctx.stroke();
+    }
+    ctx.font = mono(18, 500);
+    ctx.textAlign = "right";
+    ctx.fillText("1000", x + 22, top - 20);
+    // trigger notch
+    const ty = yOf(d.trigger);
+    ctx.beginPath();
+    ctx.moveTo(x + 4, ty);
+    ctx.lineTo(x + 26, ty - 10);
+    ctx.lineTo(x + 26, ty + 10);
+    ctx.closePath();
+    ctx.fill();
+    // caret
+    const cy = yOf(d.tape);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x - 8, cy);
+    ctx.lineTo(x - 30, cy - 12);
+    ctx.lineTo(x - 30, cy + 12);
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  // centre: the parachute, packed or opening
+  drawChute(ctx, w * 0.6, h * 0.5, Math.min(w, h) * 0.3, d.chute);
+
+  // bottom line
+  ctx.textAlign = "center";
+  ctx.font = mono(26, 400);
+  ctx.fillText(d.bottom, w / 2, h - 44);
+  ctx.shadowBlur = 0;
+}
+
+/** Parachute glyph. o = 0: a packed container with a pull ring; o = 1: an open canopy on its lines. */
+function drawChute(ctx: CanvasRenderingContext2D, cx: number, cy: number, R: number, o: number) {
+  const e = Math.max(0, Math.min(1, o));
+  ctx.lineWidth = 3;
+  const packY = cy + R * 0.95;
+  if (e < 0.02) {
+    // packed: container + ring
+    ctx.strokeRect(cx - R * 0.28, packY - R * 0.36, R * 0.56, R * 0.36);
+    ctx.beginPath();
+    ctx.arc(cx, packY + R * 0.1, R * 0.08, 0, Math.PI * 2);
+    ctx.stroke();
+    return;
+  }
+  // canopy: width and height grow, the skirt scallops between the line points
+  const halfW = R * (0.18 + 0.82 * e);
+  const top = packY - R * (0.6 + 1.25 * e);
+  const skirt = top + R * (0.35 + 0.35 * e);
+  const gores = 8;
+  ctx.beginPath();
+  ctx.moveTo(cx - halfW, skirt);
+  ctx.bezierCurveTo(cx - halfW, top - R * 0.12 * e, cx + halfW, top - R * 0.12 * e, cx + halfW, skirt);
+  for (let i = gores; i > 0; i--) {
+    const x0 = cx - halfW + (2 * halfW * i) / gores;
+    const x1 = cx - halfW + (2 * halfW * (i - 1)) / gores;
+    ctx.quadraticCurveTo((x0 + x1) / 2, skirt - R * 0.09 * e, x1, skirt);
+  }
+  ctx.stroke();
+  // gore seams
+  ctx.lineWidth = 1.5;
+  ctx.globalAlpha = 0.7;
+  for (let i = 1; i < gores; i++) {
+    const x = cx - halfW + (2 * halfW * i) / gores;
+    const k = (x - cx) / halfW;
+    ctx.beginPath();
+    ctx.moveTo(x, skirt);
+    ctx.quadraticCurveTo(cx + k * halfW * 0.6, top + R * 0.02, cx + k * halfW * 0.25, top - R * 0.04 * e);
+    ctx.stroke();
+  }
+  // suspension lines to the riser
+  const rise = packY - R * 0.12;
+  for (let i = 0; i <= gores; i++) {
+    const x = cx - halfW + (2 * halfW * i) / gores;
+    ctx.beginPath();
+    ctx.moveTo(x, skirt);
+    ctx.lineTo(cx, rise);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  // the position hanging under it
+  ctx.lineWidth = 3;
+  ctx.strokeRect(cx - R * 0.12, rise, R * 0.24, R * 0.2);
 }

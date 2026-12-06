@@ -12,6 +12,8 @@ export const cockpit = {
   /** Whether the tour is on screen (the scene stops rendering when it isn't). */
   visible: true,
   reducedMotion: false,
+  /** Brightness multiplier for backlit instruments. >1 when the bloom pass is on, so their light spills. */
+  glow: 1,
   /** Listeners for HTML readouts that mirror the scene (rescue step changes). */
   listeners: new Set<() => void>(),
 };

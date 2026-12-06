@@ -3,7 +3,7 @@
  * Computed once per frame by <Driver/>, read by every instrument in its own useFrame.
  */
 import { cockpit, RESCUE_TIMELINE as T } from "./store";
-import type { GaugeSpec, MfdContent } from "./textures";
+import type { GaugeSpec, HudContent, MfdContent } from "./textures";
 import type { CockpitData } from "./types";
 
 export type Mode = "live" | "rescue" | "replay";
@@ -32,6 +32,8 @@ export interface FrameState {
   g3: GaugeTarget;
   mfd: MfdContent;
   mfdKey: string;
+  hud: HudContent;
+  hudKey: string;
   lamps: Lamps;
   /** 0..1 how far the guard cover is open, the handle pulled, the canopy deployed. */
   cover: number;
@@ -133,7 +135,9 @@ export function computeFrame(data: CockpitData, now: number, bootStart: number):
   let g3: GaugeTarget;
   let mfd: MfdContent;
   let mfdKey: string;
+  let hud: HudContent;
   let account: string | null = null;
+  const rp = data.replay;
 
   if (mode === "live" && !hasLive(data, p)) {
     // No live reading for this station (empty watchlist, demo data on the hero): the panel shows the replay set.
@@ -151,6 +155,15 @@ export function computeFrame(data: CockpitData, now: number, bootStart: number):
       footer: "shadow mode · nothing sent",
     };
     mfdKey = `live-fallback:${empty}`;
+    hud = {
+      top: "SHADOW · NO LIVE READING",
+      big: rp.notLiq4hPct.toFixed(1),
+      bigLabel: "% NOT LIQ ≤4H · REPLAY",
+      tape: null,
+      trigger: data.trigger,
+      chute: 0,
+      bottom: `${rp.episodes.toLocaleString("en-US")} REAL LIQUIDATIONS`,
+    };
   } else if (mode === "live") {
     const n = data.accounts.length;
     const idx = n === 0 ? -1 : p < 0.5 ? 0 : Math.floor(now / 3200) % n;
@@ -177,6 +190,15 @@ export function computeFrame(data: CockpitData, now: number, bootStart: number):
         }
       : { title: "Watchlist", lines: [{ k: "Status", v: "No readings", tone: "mute" }], tape: null, footer: "shadow mode · nothing sent" };
     mfdKey = `live:${idx}:${a?.score}:${a?.pLiq1h}`;
+    hud = {
+      top: demo ? "SHADOW · DEMO DATA" : "SHADOW · WATCHING",
+      big: a ? String(Math.round(a.score)) : "---",
+      bigLabel: "MARGIN SCORE",
+      tape: a ? a.score : null,
+      trigger: data.trigger,
+      chute: 0,
+      bottom: a ? `${a.market.toUpperCase()} · TRIGGER ${data.trigger}` : `TRIGGER ${data.trigger}`,
+    };
   } else if (mode === "rescue") {
     const r0 = data.rescues[0];
     const r1 = data.rescues[1];
@@ -218,6 +240,16 @@ export function computeFrame(data: CockpitData, now: number, bootStart: number):
     if (rescueMs < 0) lines.push({ k: "Ripcord", v: "ready", tone: "mute" });
     mfd = { title: "Rescue log · fork", lines, tape: null, footer: "recorded on a mainnet fork" };
     mfdKey = `rescue:${step}:${rescueMs < 0}`;
+    const deployed = rescueMs >= T.canopyStart;
+    hud = {
+      top: rescueMs < 0 ? "FORK · RIPCORD READY" : deployed ? "CHUTE DEPLOYED" : "RIPCORD PULLED",
+      big: String(Math.round(score)),
+      bigLabel: "MARGIN SCORE",
+      tape: score,
+      trigger: data.trigger,
+      chute: canopy,
+      bottom: step >= 1 ? `BOUNTY ${bounty.toFixed(2)} USDC · RECORDED ON A FORK` : "RECORDED ON A MAINNET FORK",
+    };
   } else {
     const r = data.replay;
     ({ g1, g2, g3 } = replayGauges(data));
@@ -235,6 +267,16 @@ export function computeFrame(data: CockpitData, now: number, bootStart: number):
       footer: r.real ? "real phoenix liquidations · backtest" : "demo data",
     };
     mfdKey = "replay";
+    hud = {
+      top: "REPLAY · CONSERVATIVE",
+      big: r.notLiq4hPct.toFixed(1),
+      bigLabel: "% NOT LIQ ≤4H",
+      after: r.stillOpen12hPct != null ? `${r.stillOpen12hPct.toFixed(1)}% OPEN AT 12H` : undefined,
+      tape: null,
+      trigger: data.trigger,
+      chute: 1,
+      bottom: `${r.episodes.toLocaleString("en-US")} REAL LIQUIDATIONS`,
+    };
   }
 
   // Self-test on power-up: every lamp lights once, the display runs its checks, then settles.
@@ -259,7 +301,8 @@ export function computeFrame(data: CockpitData, now: number, bootStart: number):
     mfdKey = `boot:${step}`;
   }
 
-  return { mode, g1, g2, g3, mfd, mfdKey, lamps, cover, handle, canopy, boot, rescueMs, account };
+  const hudKey = `${hud.top}|${hud.big}|${hud.after ?? ""}|${hud.tape == null ? "" : Math.round(hud.tape)}|${Math.round(hud.chute * 40)}|${hud.bottom}`;
+  return { mode, g1, g2, g3, mfd, mfdKey, hud, hudKey, lamps, cover, handle, canopy, boot, rescueMs, account };
 }
 
 function replayGauges(data: CockpitData): { g1: GaugeTarget; g2: GaugeTarget; g3: GaugeTarget } {

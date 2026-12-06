@@ -153,7 +153,7 @@ export function Gauge({
               textAnchor="middle"
               dominantBaseline="middle"
               fill="var(--color-mute)"
-              style={{ font: "500 11px var(--font-plex-mono), monospace", fontVariantNumeric: "tabular-nums" }}
+              style={{ font: "500 11px var(--font-geist-mono), monospace", fontVariantNumeric: "tabular-nums" }}
             >
               {format(t.v)}
             </text>
@@ -178,7 +178,7 @@ export function Gauge({
               textAnchor={anchor}
               dominantBaseline="middle"
               fill={color}
-              style={{ font: "500 10px var(--font-plex-mono), monospace", letterSpacing: "0.06em", textTransform: "uppercase" }}
+              style={{ font: "500 10px var(--font-geist-mono), monospace", letterSpacing: "0.06em", textTransform: "uppercase" }}
             >
               {m.label}
             </text>

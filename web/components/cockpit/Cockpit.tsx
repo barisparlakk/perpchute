@@ -5,7 +5,9 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Compass, Dust, GaugeHoods, Ribs, Sidestick, Windshield } from "./Details";
-import { Clock, frame, Lamps, LinkLamps, Mfd, powerAt, PresetKnob, RoundGauge, Switches } from "./Instruments";
+import { Hud } from "./Hud";
+import { carbonTop, graphite, graphiteDeep } from "./materials";
+import { Clock, frame, Lamps, LinkLamps, lit, Mfd, powerAt, PresetKnob, RoundGauge, Switches } from "./Instruments";
 import { GAUGES, LAMPS, LINK_LAMPS, MFD, PANEL, SWITCHES, toPx } from "./layout";
 import { cockpit, pullRipcord } from "./store";
 import { AMBER, canvasTexture, glowTexture, makeCanvas, mono, MUTE, PAPER, placardTexture, stripeTexture } from "./textures";
@@ -13,8 +15,8 @@ import type { CockpitData } from "./types";
 
 // ---------------------------------------------------------------- materials
 
-const shell = new THREE.MeshStandardMaterial({ color: "#121417", metalness: 0.35, roughness: 0.7 });
-const shellDark = new THREE.MeshStandardMaterial({ color: "#0b0c0e", metalness: 0.2, roughness: 0.9 });
+const shell = graphite;
+const shellDark = graphiteDeep;
 const fabric = new THREE.MeshStandardMaterial({ color: "#0f1113", metalness: 0, roughness: 1 });
 const frameMetal = new THREE.MeshStandardMaterial({ color: "#1a1d21", metalness: 0.6, roughness: 0.45 });
 const screwMat = new THREE.MeshStandardMaterial({ color: "#5a6068", metalness: 0.9, roughness: 0.3 });
@@ -173,6 +175,11 @@ function Beam({ from, to, size = 0.06, material = frameMetal }: { from: [number,
 
 // ---------------------------------------------------------------- ripcord handle on the centre console
 
+const CABLE_FROM = new THREE.Vector3(0, 0.018, 0.0);
+const UP = new THREE.Vector3(0, 1, 0);
+const TMP = new THREE.Vector3();
+const cableMat = new THREE.MeshStandardMaterial({ color: "#b9b4aa", roughness: 0.35, metalness: 0.85 });
+
 function Ripcord() {
   const stripes = useMemo(() => {
     const t = stripeTexture();
@@ -186,6 +193,7 @@ function Ripcord() {
     [],
   );
   const handle = useRef<THREE.Group>(null);
+  const cable = useRef<THREE.Mesh>(null);
   const [hover, setHover] = useState(false);
   const glow = useMemo(() => glowTexture(), []);
   const glowMat = useMemo(
@@ -196,16 +204,31 @@ function Ripcord() {
     const s = frame.s;
     if (!s) return;
     // The cover swings up to stand behind the handle and turns more transparent, so the switches stay readable.
-    if (cover.current) cover.current.rotation.x = -s.cover * 1.5;
-    coverMat.opacity = 0.5 - s.cover * 0.32;
+    // The cover flips up and away and fades out, so it never sits in front of the switches.
+    if (cover.current) {
+      cover.current.rotation.x = -s.cover * 1.9;
+      cover.current.visible = s.cover < 0.98;
+    }
+    coverMat.opacity = 0.5 * (1 - s.cover);
+    // The D-ring lies flat in its well; pulled, it comes up and toward the pilot on a steel cable.
     if (handle.current) {
-      handle.current.position.z = 0.02 + s.handle * 0.13;
-      handle.current.position.y = 0.035 + s.handle * 0.05;
-      handle.current.rotation.x = -s.handle * 0.5;
+      const h = s.handle;
+      handle.current.position.set(0, 0.03 + h * 0.12, 0.03 + h * 0.15);
+      handle.current.rotation.x = -Math.PI / 2 + 0.22 + h * 0.95;
+      if (cable.current) {
+        const a = CABLE_FROM;
+        const b = handle.current.position;
+        const len = a.distanceTo(b);
+        cable.current.visible = h > 0.02;
+        cable.current.position.copy(a).add(b).multiplyScalar(0.5);
+        cable.current.scale.set(1, Math.max(len, 0.001), 1);
+        cable.current.quaternion.setFromUnitVectors(UP, TMP.copy(b).sub(a).normalize());
+      }
     }
     // The handle pulses while the rescue station waits for a pull.
     const waiting = s.mode === "rescue" && s.rescueMs < 0;
-    glowMat.opacity = waiting ? 0.35 + 0.25 * Math.sin(frame.t * 4) : hover ? 0.3 : 0.08;
+    const k = cockpit.glow > 1 ? 0.35 : 1; // the bloom pass already spreads the light
+    glowMat.opacity = (waiting ? 0.35 + 0.25 * Math.sin(frame.t * 4) : hover ? 0.3 : 0.08) * k;
   });
   const canPull = () => frame.s?.mode === "rescue" && cockpit.rescueAt < 0;
   return (
@@ -237,14 +260,17 @@ function Ripcord() {
       >
         <mesh rotation={[0, 0, Math.PI]} position={[0, 0.0, 0]}>
           <torusGeometry args={[0.055, 0.011, 14, 40, Math.PI]} />
-          <meshStandardMaterial map={stripes} roughness={0.45} metalness={0.1} />
+          <meshStandardMaterial map={stripes} color="#b8b8b8" roughness={0.6} metalness={0.1} />
         </mesh>
         <mesh rotation={[0, 0, Math.PI / 2]} position={[0, -0.055, 0]}>
           <cylinderGeometry args={[0.014, 0.014, 0.125, 20]} />
-          <meshStandardMaterial map={stripes} roughness={0.45} />
+          <meshStandardMaterial map={stripes} color="#b8b8b8" roughness={0.6} />
         </mesh>
         <sprite material={glowMat} scale={[0.32, 0.22, 1]} position={[0, -0.03, 0.02]} />
       </group>
+      <mesh ref={cable} visible={false} material={cableMat}>
+        <cylinderGeometry args={[0.0035, 0.0035, 1, 8]} />
+      </mesh>
       {/* hinged guard cover */}
       <group ref={cover} position={[0, 0.018, -0.1]}>
         <mesh position={[0, 0.04, 0.1]} material={coverMat}>
@@ -280,9 +306,9 @@ export function Cockpit({ data, light }: { data: CockpitData; light: boolean }) 
     const s = frame.s;
     if (!s) return;
     const pw = powerAt(s.boot, 0);
-    stripMat.color.set(AMBER).multiplyScalar(pw);
-    stripGlow.opacity = 0.22 * pw;
-    if (flood.current) flood.current.intensity = 5.5 * pw;
+    stripMat.color.set(AMBER).multiplyScalar(pw * lit(0.35));
+    stripGlow.opacity = (cockpit.glow > 1 ? 0.1 : 0.22) * pw;
+    if (flood.current) flood.current.intensity = 3.6 * pw;
   });
 
   const screwPositions = useMemo(() => {
@@ -354,9 +380,9 @@ export function Cockpit({ data, light }: { data: CockpitData; light: boolean }) 
         ref={flood}
         position={[0, 1.14, 0.2]}
         target={floodTarget}
-        color="#ffd9a3"
-        angle={1.05}
-        penumbra={0.9}
+        color="#ffe6c7"
+        angle={0.95}
+        penumbra={1}
         distance={2.2}
         decay={1.6}
         intensity={0}
@@ -367,9 +393,14 @@ export function Cockpit({ data, light }: { data: CockpitData; light: boolean }) 
       <mesh position={[0, 0.42, -0.02]} material={shellDark}>
         <boxGeometry args={[2.4, 0.5, 0.12]} />
       </mesh>
-      <mesh position={[0, 0.44, 0.32]} rotation={[-0.18, 0, 0]} material={shell}>
-        <boxGeometry args={[0.58, 0.2, 0.62]} />
-      </mesh>
+      <group position={[0, 0.44, 0.32]} rotation={[-0.18, 0, 0]}>
+        <mesh material={shell}>
+          <boxGeometry args={[0.58, 0.2, 0.62]} />
+        </mesh>
+        <mesh position={[0, 0.1006, 0]} rotation={[-Math.PI / 2, 0, 0]} material={carbonTop}>
+          <planeGeometry args={[0.56, 0.6]} />
+        </mesh>
+      </group>
       <Ripcord />
 
       {/* side consoles with thrust-style levers */}
@@ -377,6 +408,9 @@ export function Cockpit({ data, light }: { data: CockpitData; light: boolean }) 
         <group key={side} position={[side * 1.0, 0.56, 0.55]}>
           <mesh material={shell}>
             <boxGeometry args={[0.52, 0.12, 0.8]} />
+          </mesh>
+          <mesh position={[0, 0.0605, 0]} rotation={[-Math.PI / 2, 0, 0]} material={carbonTop}>
+            <planeGeometry args={[0.5, 0.78]} />
           </mesh>
           {[-0.08, 0.08].map((x, i) => (
             <group key={x} position={[x, 0.06, 0.05 - i * 0.04]} rotation={[0.35 - i * 0.2, 0, 0]}>
@@ -407,7 +441,7 @@ export function Cockpit({ data, light }: { data: CockpitData; light: boolean }) 
           <Beam from={[side * 1.36, 1.22, 0.35]} to={[side * 1.3, 1.95, 0.75]} size={0.07} />
         </group>
       ))}
-      <Beam from={[0, 1.23, -0.24]} to={[0, 1.96, 0.36]} size={0.05} />
+      <Hud />
       <mesh position={[0, 2.0, 0.75]} material={shellDark}>
         <boxGeometry args={[2.9, 0.1, 1.0]} />
       </mesh>

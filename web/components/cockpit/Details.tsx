@@ -55,7 +55,7 @@ export function Compass() {
     card.current.rotation.y = 2.1 + sway;
   });
   return (
-    <group position={[0.0, 1.27, 0.02]}>
+    <group position={[0.74, 1.27, 0.02]}>
       {/* housing */}
       <mesh position={[0, -0.02, 0]}>
         <boxGeometry args={[0.14, 0.05, 0.1]} />
