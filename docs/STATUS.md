@@ -92,6 +92,8 @@ _Last human sync: —_
   - `/replay/summary` now has `stillOpen12hPct` (optional in `packages/shared` types; conservative 33.24).
   - Fixed P(liq) = 0.0 for every account after a failed σ fetch (Phoenix 429): last good σ → per-market default.
   - `RIPCORD_WATCHLIST_REFS` lets a host get the watchlist as a secret.
+- **Next:** read the logger's first false positives (trigger crossed, no liquidation) on Monday for the pitch. M5 could be revisited with the logger's real-account labels after the hackathon.
+- **Blocked:** none.
 - **Needs from others:**
   - **Humans:** `packages/shared/src/types.ts` changed: optional `ReplaySummary.stillOpen12hPct` (D-014).
   - **Barış:** decide whether the production Risk API (HF Space) gets a watchlist for `/markets/at-risk`. If yes:
@@ -101,9 +103,6 @@ _Last human sync: —_
 
     [VERIFY] that HF accepts a 14.7 kB secret. If not, run `refs 100`.
     The first answer comes ~3 min after a start, and the scan uses Phoenix's rate limit from HF's IP.
-- **Next:** read the logger's first false positives (trigger crossed, no liquidation) on Monday for the pitch. M5 could be revisited with the logger's real-account labels after the hackathon.
-- **Blocked:** none.
-- **Needs from others:**
   - **Selim / B (bot leaderboard):**
     - The replay files are `risk/data/sample/replay/<preset>.json`. Under `pnpm --filter`, the cwd is `rescuer/`, so pass `../risk/data/sample/replay/<preset>.json` (verified).
     - Same format as before. Each step also has `step_bps` (of the current position); `frac_of_original` keeps its meaning.
