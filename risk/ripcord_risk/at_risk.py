@@ -22,12 +22,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .data.phoenix import RISK_DIR, PhoenixClient, PhoenixUnavailable, trader_pda
-from .engine import fetch_sigma, lot_decimals, snapshot_from_trader_view
+from .engine import SIGMA_STALE, fetch_sigma, lot_decimals, snapshot_from_trader_view
 from .schemas import RiskSnapshot, TraderRef
 
 DEFAULT_WATCHLIST = RISK_DIR / "data" / "watchlist.json"
 TTL_S = 60.0
 SIGMA_TTL_S = 300.0
+SIGMA_RETRY_S = 30.0  # how long a fallback σ (failed fetch) is reused before trying again
 MAX_WATCH = 300
 WORKERS = 3  # Phoenix answers 429 above a few req/s
 
@@ -106,7 +107,9 @@ class AtRiskScanner:
         if hit and time.time() - hit[1] < SIGMA_TTL_S:
             return hit[0]
         s = fetch_sigma(self.client, sym)
-        self._sigma[sym] = (s, time.time())
+        # A fallback σ (fetch failed) is cached only briefly, so a fresh one replaces it soon.
+        ttl_start = time.time() - (SIGMA_TTL_S - SIGMA_RETRY_S if SIGMA_STALE.get(sym) else 0)
+        self._sigma[sym] = (s, ttl_start)
         return s
 
     def _one(self, ref: TraderRef) -> RiskSnapshot | None:
