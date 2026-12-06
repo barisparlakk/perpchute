@@ -186,7 +186,7 @@ function Ripcord() {
     t.repeat.set(4, 1);
     return t;
   }, []);
-  const placard = useMemo(() => placardTexture(["RIPCORD", "PULL TO DEPLOY"], { w: 512, h: 160, color: "#111214", bg: "#e2a42e" }), []);
+  const placard = useMemo(() => placardTexture(["RIPCORD", "PULL TO DEPLOY"], { w: 512, h: 160, color: "#111214", bg: "#ff6a1a" }), []);
   const cover = useRef<THREE.Group>(null);
   const coverMat = useMemo(
     () => new THREE.MeshStandardMaterial({ color: "#8f2722", transparent: true, opacity: 0.5, roughness: 0.2, metalness: 0.2, depthWrite: false }),
@@ -292,7 +292,7 @@ export function Cockpit({ data, light }: { data: CockpitData; light: boolean }) 
   const glow = useMemo(() => glowTexture(), []);
   const stripMat = useMemo(() => new THREE.MeshBasicMaterial({ color: AMBER, toneMapped: false }), []);
   const stripGlow = useMemo(
-    () => new THREE.SpriteMaterial({ map: glow, color: "#ffb24a", transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending }),
+    () => new THREE.SpriteMaterial({ map: glow, color: "#ff8a4a", transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending }),
     [glow],
   );
   const flood = useRef<THREE.SpotLight>(null);

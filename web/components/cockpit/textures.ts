@@ -5,8 +5,9 @@
 import * as THREE from "three";
 
 export const INK = "#0e1012";
-export const AMBER = "#f2a93b";
-export const AMBER_DIM = "#a8742a";
+/** Brand accent (signal orange). Name kept so every instrument picks it up. */
+export const AMBER = "#ff6a1a";
+export const AMBER_DIM = "#a8461a";
 export const PAPER = "#e6e3dc";
 export const MUTE = "#8b9097";
 export const RED = "#e5534b";
@@ -314,7 +315,7 @@ export function annunciatorTexture(label: string, color: string) {
 
 export function stripeTexture() {
   const { c, ctx } = makeCanvas(128, 128);
-  ctx.fillStyle = "#e2a42e";
+  ctx.fillStyle = "#ff6a1a";
   ctx.fillRect(0, 0, 128, 128);
   ctx.fillStyle = "#111214";
   for (let i = -128; i < 256; i += 48) {
@@ -393,7 +394,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, d: 
   ctx.fillStyle = AMBER;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  ctx.shadowColor = "rgba(242,169,59,.85)";
+  ctx.shadowColor = "rgba(255,106,26,.85)";
   ctx.shadowBlur = 10;
 
   // frame corners

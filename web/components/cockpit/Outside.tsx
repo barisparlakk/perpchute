@@ -203,7 +203,7 @@ export function Outside({ prices, light }: { prices: number[]; light: boolean })
       <Stars count={light ? 700 : 1600} />
       <group ref={drift}>
         <Ridge heights={far} z={-95} width={260} base={-3} amp={4.5} fill="#07080b" line="#5d636b" lineOpacity={0.25} />
-        <Ridge heights={near} z={-48} width={150} base={-3.4} amp={3.2} fill="#050608" line="#f2a93b" lineOpacity={0.5} />
+        <Ridge heights={near} z={-48} width={150} base={-3.4} amp={3.2} fill="#050608" line="#ff6a1a" lineOpacity={0.5} />
         <GroundLights count={light ? 120 : 320} />
       </group>
     </group>

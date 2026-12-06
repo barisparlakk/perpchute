@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * PerpChute · cockpit instrument.
+ * PerpChute · cockpit instrument. Brand accent: signal orange #FF6A1A.
  * Near-black ground, panels one step lighter, hairline rules. One signal colour (amber) for
  * "watching / armed" and the primary action; red only for liquidation, muted green only for safe.
  * Token names are the ones every page already uses (ink, panel, line, mute, text, chute, ...),
@@ -16,8 +16,8 @@
   --color-mute: #8b9097; /* labels, secondary copy */
   --color-faint: #5d636b; /* minor ticks, disabled */
   --color-text: #e6e3dc; /* warm off-white, easier than pure white on near-black */
-  --color-chute: #f2a93b; /* signal amber: watching, armed, the primary action */
-  --color-chute-soft: #f2a93b1f;
+  --color-chute: #ff6a1a; /* signal orange (ripcord orange): watching, armed, the primary action */
+  --color-chute-soft: #ff6a1a1f;
   --color-warn: #d9973a; /* the same amber family, one step darker: "at risk", demo data */
   --color-safe: #74a98a; /* muted green, only for "safe" */
   --color-danger: #e5534b; /* only for liquidation */
@@ -109,16 +109,16 @@ body {
 /* Primary: solid amber. One per screen. */
 @utility btn-primary {
   background: var(--color-chute);
-  color: #1a1408;
+  color: #1a0c04;
   box-shadow:
     0 0 0 1px rgb(255 255 255 / 0.12) inset,
-    0 8px 28px -8px rgb(242 169 59 / 0.55);
+    0 8px 28px -8px rgb(255 106 26 / 0.5);
   @media (hover: hover) and (pointer: fine) {
     &:hover {
-      background: #f6bb5e;
+      background: #ff8240;
       box-shadow:
         0 0 0 1px rgb(255 255 255 / 0.18) inset,
-        0 10px 34px -8px rgb(242 169 59 / 0.7);
+        0 10px 34px -8px rgb(255 106 26 / 0.65);
     }
   }
 }
@@ -128,7 +128,7 @@ body {
   border-color: color-mix(in srgb, var(--color-chute) 55%, transparent);
   background: color-mix(in srgb, var(--color-chute) 8%, transparent);
   color: var(--color-chute);
-  box-shadow: 0 0 24px -6px rgb(242 169 59 / 0.45);
+  box-shadow: 0 0 24px -6px rgb(255 106 26 / 0.45);
   @media (hover: hover) and (pointer: fine) {
     &:hover {
       background: color-mix(in srgb, var(--color-chute) 16%, transparent);

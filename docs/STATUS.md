@@ -170,7 +170,8 @@ _Last human sync: —_
 ## E — Cockpit UI (web/ visuals) · owner Barış
 - **Branch:** `agent/e-ui` (pushed; based on `4214e2c`, merges cleanly into current main `49efa37`). D is paused for `web/` visuals while E runs.
 - **Done:**
-  - E1 design system: ink/amber tokens, IBM Plex Sans/Mono, Gauge / Readout / ScoreTape / DataBadge / TierPill, restyled header, footer, nav.
+  - E1 design system: graphite tokens with **signal orange `#FF6A1A`** as the brand accent (same as the icon and OG image; replaced amber on Barış's call), **Geist / Geist Mono** (replaced IBM Plex), rounded frosted chrome (floating pill header, menu button on phones, pill buttons), Gauge / Readout / ScoreTape / DataBadge / TierPill.
+  - Cockpit v2: bloom pass (three's own postprocessing, no new deps) with backlit gauges, screen, lamps and a HUD; the parachute now deploys on the HUD instead of a model outside the nose; ripcord D-ring lies in its well and comes out on a cable; graphite powder-coat and carbon-weave finishes with soft reflections. Bloom drops automatically if the frame rate falls. 60 fps at 1440 and 390 (emulated).
   - E2 landing `/`: 3D night cockpit (three + R3F + drei, lazy chunk ≈171 KB gz after idle), scroll tour with 4 stations: hero → watchlist → ripcord rescue (recorded fork rescue, canopy deploys) → replay (42.8% / 33.2%). 2D SVG poster is the SSR fallback (no WebGL, chunk or GL failure is caught by an error boundary).
   - Honesty: with no live account (empty watchlist or demo data) the panel, hero line and badge read the replay set; ARMED lights only in the fork rescue; DataBadge stays visible whenever the source isn't live.
   - Reduced motion: camera snaps, needles and rescue states jump, no sway/tremor/scan.
