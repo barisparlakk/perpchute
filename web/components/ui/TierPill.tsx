@@ -1,12 +1,12 @@
 import type { RiskTier } from "@ripcord/shared";
 
 const TIER_STYLE: Record<RiskTier, string> = {
-  Safe: "text-safe bg-safe/10",
-  AtRisk: "text-warn bg-warn/10",
-  Cancellable: "text-chute bg-chute/10",
-  Liquidatable: "text-danger bg-danger/10",
-  BackstopLiquidatable: "text-danger bg-danger/15",
-  HighRisk: "text-danger bg-danger/20",
+  Safe: "text-safe border-safe/40",
+  AtRisk: "text-chute border-chute/50",
+  Cancellable: "text-chute border-chute/70 bg-chute/10",
+  Liquidatable: "text-danger border-danger/60 bg-danger/10",
+  BackstopLiquidatable: "text-danger border-danger/70 bg-danger/15",
+  HighRisk: "text-danger border-danger/80 bg-danger/20",
 };
 
 const TIER_LABEL: Record<RiskTier, string> = {
@@ -19,5 +19,5 @@ const TIER_LABEL: Record<RiskTier, string> = {
 };
 
 export function TierPill({ tier }: { tier: RiskTier }) {
-  return <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${TIER_STYLE[tier]}`}>{TIER_LABEL[tier]}</span>;
+  return <span className={`inline-flex items-center rounded-sm border px-2 py-1 font-mono text-[11px] leading-none tracking-[0.04em] whitespace-nowrap ${TIER_STYLE[tier]}`}>{TIER_LABEL[tier]}</span>;
 }

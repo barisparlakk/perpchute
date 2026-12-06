@@ -5,10 +5,13 @@ import { FORK_ENABLED, useNetwork } from "./NetworkProvider";
 export function NetworkSwitch() {
   const { network, setNetwork } = useNetwork();
   if (!FORK_ENABLED) {
-    return <span className="border-line text-mute hidden rounded-full border px-3 py-1 text-xs sm:inline">Mainnet · read-only</span>;
+    return <span className="label-inst border-line-strong hidden items-center gap-2 rounded-sm border px-2.5 py-1.5 sm:inline-flex">
+        <span aria-hidden className="bg-mute h-1.5 w-1.5 rounded-full" />
+        Mainnet · read-only
+      </span>;
   }
   return (
-    <div role="radiogroup" aria-label="Network" className="border-line hidden rounded-full border p-0.5 text-xs sm:flex">
+    <div role="radiogroup" aria-label="Network" className="border-line-strong hidden rounded-md border p-0.5 font-mono text-[11px] tracking-[0.04em] sm:flex">
       {(
         [
           ["fork", "Fork · local"],
@@ -20,7 +23,7 @@ export function NetworkSwitch() {
           role="radio"
           aria-checked={network === n}
           onClick={() => setNetwork(n)}
-          className={`rounded-full px-3 py-1 ${network === n ? (n === "fork" ? "bg-chute text-black" : "bg-line text-text") : "text-mute hover:text-text"}`}
+          className={`rounded-sm px-2.5 py-1 uppercase ${network === n ? (n === "fork" ? "bg-chute text-ink" : "bg-line text-text") : "text-mute hover:text-text"}`}
         >
           {label}
         </button>
