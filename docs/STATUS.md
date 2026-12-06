@@ -88,6 +88,19 @@ _Last human sync: —_
   - **Caveat for the pitch:** "prevented" = no liquidation within 4h. Of those, 22% / 25% / 35% are liquidated 4–12h later (the 24h cap is used up). Still open after 12h: **33.2% / 24.9% / 9.3%**. Suggested line: "42.8% not liquidated within 4h; 33.2% still open after 12h".
   - **M5 LightGBM: does not beat the baseline, so the baseline stays.** Test days Nov 26 – Dec 3: Brier 0.1424 vs 0.1433 (95% interval includes 0), AUC 0.875 for both. The baseline errs on the cautious side (warns a little early). Details and the plot (`figures/m5_reliability.png`) are in D-013. A good ML pitch line: "we tried to beat the closed form and couldn't; it's transparent, calibrated, and needs no training data".
 - **Done (Sun Dec 6):** `/replay/summary` and `/replay/events` now default to **conservative** (42.8%), the pitch headline; before, a bare request returned balanced (33.1%). Explicit `?preset=` still works. `/plan` keeps its balanced default because it is a live policy, not the replay headline. 50 tests pass. **The HF Space needs a redeploy** (step 6 below) after this merges to `main`.
+- **Done (Sun Dec 6, D-014, for Agent E / #25):**
+  - `/replay/summary` now has `stillOpen12hPct` (optional in `packages/shared` types; conservative 33.24).
+  - Fixed P(liq) = 0.0 for every account after a failed σ fetch (Phoenix 429): last good σ → per-market default.
+  - `RIPCORD_WATCHLIST_REFS` lets a host get the watchlist as a secret.
+- **Needs from others:**
+  - **Humans:** `packages/shared/src/types.ts` changed: optional `ReplaySummary.stillOpen12hPct` (D-014).
+  - **Barış:** decide whether the production Risk API (HF Space) gets a watchlist for `/markets/at-risk`. If yes:
+    1. `cd risk && uv run python -m ripcord_risk.at_risk refs` writes `risk/data/watchlist_refs.txt`.
+    2. In the Space, go to Settings → Variables and secrets → **New secret**, name `RIPCORD_WATCHLIST_REFS`, and paste the file content.
+    3. Restart the Space.
+
+    [VERIFY] that HF accepts a 14.7 kB secret. If not, run `refs 100`.
+    The first answer comes ~3 min after a start, and the scan uses Phoenix's rate limit from HF's IP.
 - **Next:** read the logger's first false positives (trigger crossed, no liquidation) on Monday for the pitch. M5 could be revisited with the logger's real-account labels after the hackathon.
 - **Blocked:** none.
 - **Needs from others:**
