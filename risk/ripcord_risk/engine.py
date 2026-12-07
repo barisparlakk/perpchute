@@ -209,6 +209,13 @@ def _fmt_num(x: float) -> str:
     return f"{x:.9f}".rstrip("0").rstrip(".") or "0"
 
 
+def held_symbols(tv: dict) -> set[str]:
+    """Markets with an open position. Phoenix's trader view can list every market it has ever
+    touched with positionSize 0 (one mainnet trader lists 94); reading σ or books for those cost
+    ~0.2 s each, hit Phoenix's rate limit and marked every answer stale (issue #35)."""
+    return {str(p.get("symbol")) for p in tv.get("positions", []) if tok(p.get("positionSize")) != 0}
+
+
 def fetch_sigma(client: PhoenixClient, symbol: str, now_ms: int | None = None) -> float:
     now_ms = now_ms or int(time.time() * 1000)
     start = now_ms - CANDLE_LOOKBACK_BARS * CANDLE_BAR_SECONDS * 1000
@@ -248,7 +255,7 @@ def live_snapshot(
     own = False
     try:
         tv = client.trader_view(trader_pda(authority, pda_index, sub))
-        syms = {str(p.get("symbol")) for p in tv.get("positions", [])}
+        syms = held_symbols(tv)
         sigma = {s: sigma_fn(client, s) for s in syms}
         return snapshot_from_trader_view(
             tv, sigma, TraderRef(authority=authority, pda_index=pda_index, subaccount_index=sub),
@@ -264,8 +271,8 @@ def _live_snapshot_cached(ref: TraderRef) -> RiskSnapshot:
     from . import live
 
     tv = live.trader_view(trader_pda(ref.authority, ref.pda_index, ref.subaccount_index))
-    syms = {str(p.get("symbol")) for p in tv.value.get("positions", [])}
-    sig = {s: live.sigma(s) for s in syms}
+    syms = held_symbols(tv.value)
+    sig = live.sigmas(syms)
     meta = live.market_meta()
     dec = {s: int(m["baseLotsDecimals"]) for s, m in meta.items()
            if m.get("baseLotsDecimals") is not None}

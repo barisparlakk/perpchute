@@ -6,7 +6,7 @@ became a 503 after ~3 s, so the web sat on skeletons. Now:
 
 * one shared client, no disk cache; at most 3 tries per read, never starting a retry later than
   3 s after the first one; Retry-After honoured, otherwise jittered exponential backoff;
-* per-key TTL caches: trader view 30 s, order book 10 s, σ 5 min, market meta 1 h;
+* per-key TTL caches: trader view 30 s, order book 30 s, σ 5 min, market meta 1 h;
 * when a refresh fails (429, 5xx, network), the last good value is served for up to 15 min and
   the snapshot says so (`stale: true`, `ageMs`). A 404 (no Phoenix account) is never masked.
 
@@ -18,15 +18,19 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import wait as wait_futures
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
 from .data.phoenix import PhoenixClient, PhoenixNotFound, PhoenixUnavailable
 
 TRADER_TTL_S = 30.0
-BOOK_TTL_S = 10.0
+BOOK_TTL_S = 30.0
 SIGMA_TTL_S = 300.0
+SIGMA_RETRY_S = 60.0  # after a failed σ read, use the fallback for this long before asking again
+SIGMA_BUDGET_S = 4.0  # /risk and /plan stop waiting for σ reads after this; slower ones fall back
 MAX_STALE_S = 900.0
 
 T = TypeVar("T")
@@ -80,6 +84,8 @@ class TTLCache:
 
 _lock = threading.Lock()
 _clients: dict[str, PhoenixClient] = {}
+_SIGMA_FAILED: dict[str, tuple[float, float]] = {}  # symbol → (fallback σ, when the read failed)
+_POOL: ThreadPoolExecutor | None = None
 TRADERS = TTLCache(TRADER_TTL_S)
 BOOKS = TTLCache(BOOK_TTL_S)
 SIGMAS = TTLCache(SIGMA_TTL_S)
@@ -107,6 +113,7 @@ def reset() -> None:
     for c in (TRADERS, BOOKS, SIGMAS):
         c.clear()
     with _lock:
+        _SIGMA_FAILED.clear()
         for c in _clients.values():
             c.close()
         _clients.clear()
@@ -118,6 +125,13 @@ def trader_view(pda: str) -> Read[dict]:
 
 def orderbook(symbol: str) -> Read[Any]:
     return BOOKS.get(symbol, lambda: client().orderbook(symbol))
+
+
+def orderbook_quick(symbol: str) -> Read[Any]:
+    """The order book with a single try (/plan, issue #35): the cached copy (fresh, or stale for up
+    to 15 min on a failed refresh), else one quick read. Raises PhoenixUnavailable when there is
+    nothing, so the planner can price at the mark and say so instead of failing."""
+    return BOOKS.get(symbol, lambda: quick_client().orderbook(symbol))
 
 
 class _SigmaFallback(PhoenixUnavailable):
@@ -137,10 +151,51 @@ def sigma(symbol: str) -> Read[float]:
             raise _SigmaFallback(v)
         return v
 
+    now = time.time()
+    with _lock:
+        failed = _SIGMA_FAILED.get(symbol)
+    if failed and now - failed[1] < SIGMA_RETRY_S:
+        with SIGMAS._lock:
+            hit = SIGMAS._d.get(symbol)
+        if hit and now - hit[1] < SIGMAS.max_stale_s:
+            return Read(hit[0], hit[1], stale=True)
+        return Read(failed[0], failed[1], stale=True)
     try:
-        return SIGMAS.get(symbol, fetch)
+        r = SIGMAS.get(symbol, fetch)
     except _SigmaFallback as e:
-        return Read(e.value, time.time(), stale=True)
+        with _lock:
+            _SIGMA_FAILED[symbol] = (e.value, now)
+        return Read(e.value, now, stale=True)
+    if r.stale:
+        with _lock:
+            _SIGMA_FAILED[symbol] = (r.value, now)
+    return r
+
+
+def sigmas(symbols: Iterable[str], budget_s: float = SIGMA_BUDGET_S) -> dict[str, Read[float]]:
+    """σ for many markets at once (issue #35: one mainnet trader holds ~97). Reads run in parallel;
+    whatever is not back within `budget_s` uses the fallback σ, marked stale, and keeps loading in
+    the background so the next request finds it cached."""
+    from . import engine
+
+    syms = list(dict.fromkeys(symbols))
+    futures = {s: _pool().submit(sigma, s) for s in syms}
+    wait_futures(futures.values(), timeout=budget_s)
+    out: dict[str, Read[float]] = {}
+    for s, f in futures.items():
+        if f.done() and f.exception() is None:
+            out[s] = f.result()
+        else:
+            out[s] = Read(engine.fallback_sigma(s), time.time(), stale=True)
+    return out
+
+
+def _pool() -> ThreadPoolExecutor:
+    global _POOL
+    with _lock:
+        if _POOL is None:
+            _POOL = ThreadPoolExecutor(max_workers=6, thread_name_prefix="sigma")
+        return _POOL
 
 
 def market_meta() -> dict[str, dict]:
