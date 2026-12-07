@@ -1,14 +1,20 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { FORK_ENABLED, useNetwork } from "./NetworkProvider";
+
+/** Pages that read live mainnet accounts. Elsewhere (replay, fork recordings) the badge drops its "live" dot. */
+const LIVE_PATHS = ["/shadow", "/protect"];
 
 /** Header pill from lg up; the phone menu shows it inline (`inMenu`). */
 export function NetworkSwitch({ inMenu = false }: { inMenu?: boolean }) {
   const { network, setNetwork } = useNetwork();
+  const path = usePathname();
+  const live = LIVE_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
   if (!FORK_ENABLED) {
     return (
       <span className={`text-mute ${inMenu ? "inline-flex" : "hidden lg:inline-flex"} h-[38px] items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3.5 text-xs`}>
-        <span aria-hidden className="bg-safe h-1.5 w-1.5 rounded-full shadow-[0_0_8px_var(--color-safe)]" />
+        {live && <span aria-hidden className="bg-safe h-1.5 w-1.5 rounded-full shadow-[0_0_8px_var(--color-safe)]" />}
         Mainnet · read-only
       </span>
     );

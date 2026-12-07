@@ -133,7 +133,7 @@ export function ReplayInstrument({ replay, open12h }: { replay: ReplayData; open
       <div className="mt-2 grid grid-cols-2 items-end gap-6">
         <Readout size="xl" value={s.preventedPct.toFixed(1)} unit="%" label="Not liquidated within 4h" tone="chute" />
         {open12h != null ? (
-          <Readout size="lg" value={open12h.toFixed(1)} unit="%" label="Still open after 12h" className="text-right" />
+          <Readout size="lg" value={open12h.toFixed(1)} unit="%" label="Still open 12h after trigger" className="text-right" />
         ) : (
           <Readout size="lg" value={s.liquidationsPrevented.toLocaleString("en-US")} label="Episodes" className="text-right" />
         )}
@@ -143,7 +143,7 @@ export function ReplayInstrument({ replay, open12h }: { replay: ReplayData; open
         className="mt-6"
         rows={[
           { label: "Trigger", value: `score > ${TRIGGER}` },
-          ...(x?.medianLeadMin != null ? [{ label: "Median warning", value: `${x.medianLeadMin.toFixed(1)} min` }] : []),
+          ...(x?.medianLeadMin != null ? [{ label: "Median warning", value: `${x.medianLeadMin.toFixed(0)} min` }] : []),
           ...(x?.tooLate != null ? [{ label: "Triggered too late", value: x.tooLate.toLocaleString("en-US") }] : []),
         ]}
       />

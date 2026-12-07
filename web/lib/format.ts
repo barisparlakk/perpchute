@@ -1,5 +1,9 @@
+/** Values that round to zero print as "$0", never "-$0.00". */
 export const usd = (n: number, digits = 0) =>
-  n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: digits, minimumFractionDigits: digits });
+  (Math.abs(n) < 0.5 * 10 ** -digits ? 0 : n).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: digits, minimumFractionDigits: digits });
+
+/** Dollars for account values: cents below $100, so a small account doesn't read as "$0". */
+export const usdAmount = (n: number) => usd(n, Math.abs(n) < 100 && n !== 0 ? 2 : 0);
 
 export const pct = (p: number, digits = 0) => `${(p * 100).toFixed(digits)}%`;
 
