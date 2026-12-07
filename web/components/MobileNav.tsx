@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { NavLinks } from "./NavLinks";
@@ -32,6 +33,12 @@ export function MobileNav() {
           className="bg-panel absolute inset-x-3 top-[4.5rem] sm:left-auto sm:w-72 rounded-3xl border border-white/[0.08] p-2 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.8)] backdrop-blur-xl"
         >
           <NavLinks className="flex flex-col gap-0.5 [&_a]:h-11" />
+          <Link
+            href="/feedback"
+            className="text-mute hover:text-text flex h-11 items-center rounded-full px-3.5 text-sm transition-colors hover:bg-white/[0.04]"
+          >
+            Feedback
+          </Link>
           <div className="border-line mt-2 flex flex-wrap items-center gap-2 border-t px-1.5 pt-3 pb-1 md:hidden">
             <WalletButton />
             <NetworkSwitch inMenu />
