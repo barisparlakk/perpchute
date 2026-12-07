@@ -69,6 +69,10 @@ export interface RiskSnapshot {
   /** Distance to liquidation in volatility units (d / σ√1h) for the riskiest position. */
   sigmaDistance: number | null;
   model: "baseline" | "lgbm-v1";
+  /** Present only when Phoenix could not be refreshed (e.g. HTTP 429) and this answer uses the
+   *  last good data (D-015). `ageMs` = age of that trader data. Omitted when fresh. */
+  stale?: boolean;
+  ageMs?: number;
 }
 
 export type RescueKind = "CancelRiskIncreasing" | "ReduceOnly";

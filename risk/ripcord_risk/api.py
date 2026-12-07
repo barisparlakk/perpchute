@@ -20,7 +20,7 @@ import time
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import __version__, at_risk, fixtures, planner, replay_store
+from . import __version__, at_risk, fixtures, live, planner, replay_store
 from .data.phoenix import PhoenixNotFound, PhoenixUnavailable
 from .engine import live_snapshot
 from .schemas import (
@@ -46,6 +46,7 @@ SOURCE_HEADER = "X-Ripcord-Source"
 def _warm_at_risk() -> None:
     # Start the first /markets/at-risk scan in the background so the landing page is warm.
     if os.environ.get("RIPCORD_RISK_MODE", "live").lower() == "live":
+        live.warm_up()  # market meta, so the first /risk does not pay for it
         at_risk.scanner().warm_up()
 
 

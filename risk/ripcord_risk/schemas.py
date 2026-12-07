@@ -102,6 +102,18 @@ class RiskSnapshot(Wire):
     p_liq: PLiq
     sigma_distance: float | None
     model: ModelName
+    # Optional (D-015): set only when Phoenix could not be refreshed (e.g. HTTP 429) and the
+    # answer uses the last good copy; ageMs = age of the trader data. Omitted when fresh.
+    stale: bool | None = None
+    age_ms: int | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_optional(self, handler):
+        d = handler(self)
+        for k in ("stale", "ageMs", "age_ms"):
+            if k in d and d[k] is None:
+                del d[k]
+        return d
 
 
 class RescueStep(Wire):
