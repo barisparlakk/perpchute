@@ -249,27 +249,44 @@ def live_plan(
     policy: Policy | None = None,
     client=None,
 ) -> RescuePlan:
-    from .data.phoenix import trader_pda
-    from .engine import fetch_sigma, lot_decimals, market_meta
+    from .data.phoenix import PhoenixUnavailable, trader_pda
+    from .engine import fetch_sigma, held_symbols, lot_decimals, market_meta
 
     if client is None:  # API path: shared client + TTL caches, last good data on a 429 (live.py)
         from . import live
 
+        policy = policy or PRESETS["balanced"]
         tv = live.trader_view(trader_pda(authority, pda_index, sub)).value
-        syms = {str(p.get("symbol")) for p in tv.get("positions", [])}
+        syms = held_symbols(tv)
         meta = live.market_meta()
-        return plan_from_trader_view(
-            tv, {s: live.sigma(s).value for s in syms}, {s: live.orderbook(s).value for s in syms},
-            policy or PRESETS["balanced"],
+        # The order book only matters when a reduce step is planned (score ≥ trigger). Most
+        # accounts are below it, so skip the read; a 429 on it used to turn the whole plan into a
+        # 503 (issue #35). When it is needed but unavailable, plan at the mark and say so.
+        pre = score_of(tok(tv.get("maintenanceMargin")), tok(tv.get("effectiveCollateral")))
+        books: dict[str, Any] = {}
+        missing: set[str] = set()
+        if pre >= policy.trigger_score:
+            for s in syms:
+                try:
+                    books[s] = live.orderbook_quick(s).value
+                except PhoenixUnavailable:
+                    missing.add(s)
+        plan = plan_from_trader_view(
+            tv, {s: r.value for s, r in live.sigmas(syms).items()}, books, policy,
             TraderRef(authority=authority, pda_index=pda_index, subaccount_index=sub),
             lot_dec={s: int(m["baseLotsDecimals"]) for s, m in meta.items()
                      if m.get("baseLotsDecimals") is not None},
             taker_fee={s: float(m.get("takerFee") or 0.0) for s, m in meta.items()},
         )
+        reduced = {st.symbol for st in plan.steps if st.kind == "ReduceOnly"}
+        if reduced & missing:
+            plan.reason += (f" The {', '.join(sorted(reduced & missing))} order book is unavailable"
+                            " right now, so this step is priced at the mark (slippage not modelled).")
+        return plan
     own = False
     try:
         tv = client.trader_view(trader_pda(authority, pda_index, sub))
-        syms = {str(p.get("symbol")) for p in tv.get("positions", [])}
+        syms = held_symbols(tv)
         sigma = {s: fetch_sigma(client, s) for s in syms}
         books = {s: client.orderbook(s) for s in syms}
         meta = market_meta(client)

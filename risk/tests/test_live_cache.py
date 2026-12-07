@@ -2,6 +2,8 @@
 stale-on-failure. httpx.MockTransport, no network, sleeps recorded instead of slept."""
 
 import json
+import threading
+import time
 from pathlib import Path
 
 import httpx
@@ -137,3 +139,102 @@ def test_sigma_failure_marks_snapshot_stale(mock_phoenix):
     install(NoCandles())
     snap = engine.live_snapshot(AUTH)
     assert snap.stale is True and snap.p_liq.h1h > 0  # default σ, never the 0.0 bug
+
+
+# --- /plan and the order book (issue #35): the book is read only when a reduce step is planned,
+# with one quick try; when it is unavailable the plan still answers, priced at the mark.
+BOOK = {"bids": [[255.0, 1000.0]], "asks": [[255.1, 1000.0]]}
+
+
+class WithBook(Phoenix):
+    def __init__(self, book_status=200, **kw):
+        super().__init__(**kw)
+        self.book_status = book_status
+
+    def __call__(self, req):
+        if req.url.path.startswith("/v1/view/orderbook/"):
+            self.calls["orderbook"] = self.calls.get("orderbook", 0) + 1
+            if self.book_status != 200:
+                return httpx.Response(self.book_status, json={"error": "rate limited"})
+            return httpx.Response(200, json=BOOK)
+        return super().__call__(req)
+
+
+def _plan(monkeypatch, preset):
+    monkeypatch.setenv("RIPCORD_RISK_MODE", "live")
+    return TestClient(api_mod.app).post("/plan", json={"authority": AUTH, "preset": preset})
+
+
+def test_plan_below_trigger_reads_no_order_book(mock_phoenix, monkeypatch):
+    install, _ = mock_phoenix
+    up = install(WithBook(book_status=429))
+    r = _plan(monkeypatch, "aggressive")  # sample score ≈ 862 < trigger 900
+    assert r.status_code == 200 and r.json()["needed"] is False
+    assert "orderbook" not in up.calls
+
+
+def test_plan_book_429_still_answers_priced_at_mark(mock_phoenix, monkeypatch):
+    install, sleeps = mock_phoenix
+    up = install(WithBook(book_status=429))
+    r = _plan(monkeypatch, "balanced")  # 862 ≥ trigger 800: a reduce step is planned
+    body = r.json()
+    assert r.status_code == 200 and body["needed"] is True
+    assert any(s["kind"] == "ReduceOnly" for s in body["steps"])
+    assert "slippage not modelled" in body["reason"]
+    assert up.calls["orderbook"] == 2 and sleeps == []  # one quick try per held market, no retries
+
+
+def test_plan_uses_and_caches_the_book(mock_phoenix, monkeypatch):
+    install, _ = mock_phoenix
+    up = install(WithBook())
+    a = _plan(monkeypatch, "balanced").json()
+    b = _plan(monkeypatch, "balanced").json()
+    assert "slippage not modelled" not in a["reason"] and a["steps"] == b["steps"]
+    assert up.calls["orderbook"] == 2 and up.calls["trader"] == 1  # both cached on the 2nd call
+
+
+def test_closed_markets_are_not_read(mock_phoenix):
+    """Phoenix lists markets a trader once touched with positionSize 0: no σ or book reads for them."""
+    install, _ = mock_phoenix
+    up = install(Phoenix())
+    closed = [{**TV["positions"][0], "symbol": f"X{i}", "positionSize": {"value": 0, "decimals": 9,
+                                                                         "ui": "0"}}
+              for i in range(5)]
+    live.TRADERS._d[PDA] = ({**TV, "positions": TV["positions"] + closed}, time.time())
+    snap = engine.live_snapshot(AUTH)
+    assert up.calls["candles"] == 2 and snap.stale is None  # SOL + BTC only
+
+
+def test_failed_sigma_is_not_retried_on_every_request(mock_phoenix):
+    install, _ = mock_phoenix
+
+    class NoCandles(Phoenix):
+        def __call__(self, req):
+            if req.url.path.startswith("/v1/candles/"):
+                self.calls["candles"] = self.calls.get("candles", 0) + 1
+                return httpx.Response(429, json={})
+            return super().__call__(req)
+
+    up = install(NoCandles())
+    a = engine.live_snapshot(AUTH)
+    n = up.calls["candles"]
+    b = engine.live_snapshot(AUTH)
+    assert a.stale is True and b.stale is True and b.p_liq.h1h > 0
+    assert up.calls["candles"] == n  # within SIGMA_RETRY_S the fallback is reused, no new reads
+
+
+def test_slow_sigma_falls_back_within_the_budget(mock_phoenix, monkeypatch):
+    install, _ = mock_phoenix
+    install(Phoenix())
+    gate = threading.Event()
+
+    def slow(symbol):
+        gate.wait(5)
+        return live.Read(1.0, time.time(), stale=False)
+
+    monkeypatch.setattr(live, "sigma", slow)
+    t = time.time()
+    out = live.sigmas(["SOL-PERP", "BTC-PERP"], budget_s=0.2)
+    gate.set()
+    assert time.time() - t < 1.0
+    assert all(r.stale and r.value > 0 for r in out.values())

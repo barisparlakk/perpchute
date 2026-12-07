@@ -679,3 +679,22 @@ Issue barisparlakk/perpchute#35, P0 item 1. From Hugging Face, `perp-api.phoenix
   - The at-risk scanner keeps its own client and caches; it does not share these.
   - Caches are per process (one uvicorn worker on HF).
 - **Tests:** `risk/tests/test_live_cache.py` (httpx `MockTransport`, no network): cache hit, 429 retry with Retry-After, backoff inside the deadline, stale-on-failure, API 200 with `stale` instead of 503, unknown trader still 503, σ failure marks stale.
+
+## D-016 · 2026-12-07 · Lead (for Agent C) · `/plan` and `/risk` on traders with many markets: book only when needed, parallel σ with a budget
+Issue barisparlakk/perpchute#35, live check after #38. On the HF Space, `POST /plan` still timed out (40 s) or answered 503 (a 429 on an order book), so the shadow panel's plan card always showed the local estimate. Profiled against real Phoenix on `BJsb…V4Ax`: its sub 0 holds about 97 small positions, and both routes read σ for every market one after another (~0.2 s each). Failed reads were not remembered, so every call repeated them, and `/plan` also read every market's book with retries.
+- **Order book only when a reduce step is planned** (score ≥ trigger), with one quick try (`live.orderbook_quick`). If it is still unavailable, the plan is priced at the mark and the reason says "slippage not modelled", instead of a 503. Book TTL is now 30 s (was 10 s).
+- **σ for many markets** (`live.sigmas`): up to 6 reads in parallel. Anything not back within 4 s uses the D-014 fallback, marked stale, and keeps loading in the background. A failed σ read is not retried for 60 s.
+- **Only markets with a non-zero position** are read (`engine.held_symbols`), in `/risk`, `/plan` and the at-risk scanner.
+- **Measured against real Phoenix (local, no scanner):**
+
+  | | before | after |
+  |---|---|---|
+  | `/risk` | 12–27 s | 1–8 s |
+  | `/plan` after `/risk` | 5–14 s, or 503 | 0.01 s |
+- **Tests:** 6 new tests in `risk/tests/test_live_cache.py` (no network):
+  - the plan below the trigger reads no book;
+  - a book 429 still answers, priced at the mark, with no retries;
+  - the book is used and cached;
+  - closed markets are not read;
+  - a failed σ is not re-read on the next call;
+  - a slow σ falls back within the budget.

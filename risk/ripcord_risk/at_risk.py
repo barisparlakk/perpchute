@@ -27,7 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .data.phoenix import RISK_DIR, PhoenixClient, PhoenixUnavailable, trader_pda
-from .engine import SIGMA_STALE, fetch_sigma, lot_decimals, snapshot_from_trader_view
+from .engine import SIGMA_STALE, fetch_sigma, held_symbols, lot_decimals, snapshot_from_trader_view
 from .schemas import RiskSnapshot, TraderRef
 
 DEFAULT_WATCHLIST = RISK_DIR / "data" / "watchlist.json"
@@ -142,7 +142,7 @@ class AtRiskScanner:
             return None
         if not any(_nonzero(p) for p in tv.get("positions", [])):
             return None
-        syms = {str(p.get("symbol")) for p in tv.get("positions", [])}
+        syms = held_symbols(tv)
         sigma = {s: self._sigma_for(s) for s in syms}
         try:
             dec = lot_decimals(self.client)
