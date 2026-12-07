@@ -8,7 +8,7 @@ PerpChute is a parachute for your perp: liquidation rescue for [Phoenix](https:/
 
 **Live site:** [perpchute.com](https://perpchute.com) · **Risk API:** [perpchute-risk on HF](https://barisparlak-perpchute-risk.hf.space/docs) · Built for the Solana *Perps and Prediction Markets* hackathon.
 
-![PerpChute homepage](docs/media/homepage.png)
+![PerpChute homepage](docs/media/homepage.jpg)
 
 ## The problem
 
