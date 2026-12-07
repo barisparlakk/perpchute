@@ -188,10 +188,13 @@ _Last human sync: —_
   - **3D cockpit removed** on Barış's call (no plane, no scroll tour). `components/cockpit/` deleted; three, @react-three/fiber, @react-three/drei and @types/three removed from `web/package.json` and the lockfile. `/` first load 107 kB.
   - **Copy:** replay badges read "Replay · …"; fork data reads "Recorded · fork demo"; no "Live · mainnet" next to replay or fork numbers; footer keeps the not-on-mainnet notice. The 12h figure comes from the replay summary (D-014), 33.2% only as fallback.
   - Typecheck, frozen-lockfile install and `next build` pass.
+  - **Issue #35 P0:** shadow mode reads calmly when Phoenix or the risk engine is slow (notice instead of "engine offline", a real loading state, no "0 positions" when only on-chain margin came back); `/replay` cards show median position kept; negative Saved on prevented rows is muted with a † note; no sideways scroll at 375.
 - **Next:** test on a real phone. White on orange (`btn-primary`) is about 2.9:1 contrast, as the issue specifies; text is weight 600.
 - **Note (lib, D's lane):** after the local Risk API was stopped, `/` kept showing the last live response labelled live for 30 s+ (likely Next's fetch cache keeping the stale entry when revalidation fails; not confirmed); `getAtRisk` itself labels failures as fixture correctly.
 - **Blocked:** —
 - **Needs from others:**
+  - **C (#35):** Risk API should cache Phoenix reads per trader (30–60 s), back off on 429 (honour `Retry-After`, 2–3 tries within ~3 s) and serve the last good σ/pLiq with a `stale` flag instead of a 503.
+  - **lib owner (#35):** `web/lib/traderView.ts` calls Phoenix REST directly and falls back to Hawkeye on 429; a short per-trader cache of the last good snapshot would keep positions and the plan on screen.
   - **Barış:** the Risk API behind Vercel's `RISK_API_URL` needs a watchlist (`RIPCORD_WATCHLIST` or C's `RIPCORD_WATCHLIST_REFS` secret). Until then the watchlist is empty and the hero numbers come from the replay.
 
 ## Humans

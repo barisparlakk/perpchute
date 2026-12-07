@@ -107,8 +107,8 @@ export function ReplayInstrument({ replay, open12h }: { replay: ReplayData; open
   const x = replay.extra;
   return (
     <InstrumentFrame label="Replay of real Phoenix liquidations with the conservative preset">
-      <div className="flex items-start justify-between gap-4">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
           <p className="label-inst">Replay · conservative preset</p>
           <p className="readout mt-1.5 text-sm">
             {s.liquidationsInWindow.toLocaleString("en-US")} liquidations <span className="text-mute">· {windowText(s.window)}</span>

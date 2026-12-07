@@ -3,14 +3,15 @@ import { DataBadge } from "./ui/DataBadge";
 
 function sourceLabel(plan: PlanView): string {
   if (plan.source !== "local-estimate") return plan.source === "risk-api" ? "PerpChute planner" : "Demo plan";
-  return `Estimate (${fallbackText(plan.fallback)}; slippage not modelled)`;
+  return `${fallbackText(plan.fallback)}; showing a local estimate (slippage not modelled)`;
 }
 
+/** Why the planner isn't answering, in words a trader can read without alarm (#35). */
 function fallbackText(f: PlanFallback | undefined): string {
-  if (!f || f.why === "offline") return "planner offline";
-  if (f.why === "timeout") return "planner too slow to answer";
-  if (f.why === "upstream") return "planner can't reach Phoenix right now";
-  return `planner error ${f.status}`;
+  if (!f || f.why === "offline") return "Planner unavailable";
+  if (f.why === "timeout") return "Planner is slow right now";
+  if (f.why === "upstream") return "Phoenix is rate-limiting us";
+  return `Planner returned ${f.status}`;
 }
 
 export function PlanCard({ plan }: { plan: PlanView | null }) {

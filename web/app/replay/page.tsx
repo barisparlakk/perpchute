@@ -14,6 +14,9 @@ const OUTCOMES = { all: "All", prevented: "Prevented", partial: "Rescued, still 
 type Outcome = keyof typeof OUTCOMES;
 const PAGE = 25;
 
+/** Shown on "Prevented" rows whose Saved is negative (#35). */
+const WORSE_MTM = "Liquidation prevented, but the 4 h mark-to-market was worse than the unrescued path";
+
 function outcomeOf(e: ReplayEvent): Exclude<Outcome, "all"> {
   return e.prevented ? "prevented" : e.rescueSteps.length > 0 ? "partial" : "none";
 }
@@ -44,7 +47,7 @@ export default async function ReplayPage({ searchParams }: { searchParams: Promi
   };
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10 sm:py-12">
+    <main className="mx-auto max-w-6xl overflow-x-clip px-4 py-10 sm:py-12">
       <p className="text-chute text-sm font-medium">Replay lab</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">What if PerpChute had been on during past liquidations?</h1>
       <p className="text-mute mt-3 max-w-2xl">
@@ -61,9 +64,9 @@ export default async function ReplayPage({ searchParams }: { searchParams: Promi
             <Link
               key={r.summary.preset}
               href={href({ preset: r.summary.preset, outcome: "all" })}
-              className={`rounded-2xl border p-5 transition-colors ${active ? "border-chute bg-chute/5" : "border-line bg-panel hover:border-mute"}`}
+              className={`min-w-0 rounded-2xl border p-5 transition-colors ${active ? "border-chute bg-chute/5" : "border-line bg-panel hover:border-mute"}`}
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium capitalize">{r.summary.preset}</span>
                 <DataBadge {...badgeProps(r)} />
               </div>
@@ -71,6 +74,11 @@ export default async function ReplayPage({ searchParams }: { searchParams: Promi
               <p className="text-mute text-sm">
                 {r.summary.liquidationsPrevented.toLocaleString("en-US")} of {r.summary.liquidationsInWindow.toLocaleString("en-US")} prevented
               </p>
+              {r.extra?.medianKeptFractionPrevented != null && (
+                <p className="text-mute mt-1 text-sm">
+                  Median position kept: <span className="text-text tabular-nums">{(r.extra.medianKeptFractionPrevented * 100).toFixed(1)}%</span>
+                </p>
+              )}
             </Link>
           );
         })}
@@ -274,12 +282,23 @@ function EventTable({
                       </span>
                     </td>
                     <td className="py-2 pr-3 text-right">{usd(e.liquidationLossUsd, 2)}</td>
-                    <td className={`py-2 text-right ${e.usdSaved > 0 ? "text-safe" : "text-mute"}`}>{usd(e.usdSaved, 2)}</td>
+                    {o === "prevented" && e.usdSaved < 0 ? (
+                      <td className="text-label py-2 text-right whitespace-nowrap" title={WORSE_MTM}>
+                        {usd(e.usdSaved, 2)}
+                        <sup aria-hidden className="ml-0.5">†</sup>
+                        <span className="sr-only"> ({WORSE_MTM})</span>
+                      </td>
+                    ) : (
+                      <td className={`py-2 text-right ${e.usdSaved > 0 ? "text-safe" : "text-mute"}`}>{usd(e.usdSaved, 2)}</td>
+                    )}
                   </tr>
                 );
               })}
             </tbody>
           </table>
+          {rows.some((e) => outcomeOf(e) === "prevented" && e.usdSaved < 0) && (
+            <p className="text-label mt-3 text-xs">† {WORSE_MTM}.</p>
+          )}
         </div>
       )}
 
