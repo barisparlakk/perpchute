@@ -9,7 +9,7 @@
  *   4. rescuer: the real CLI in fork mode (src/cli.ts --mode fork), events server on :8787
  *   5. crash: SOL mark + maker book down ≤1% per step (movePrice, same as fork:crash), both twins printed side by side,
  *      rescues printed as the rescuer reports them
- *      until the unprotected twin is Liquidatable (or --drop % is reached), then a short hold
+ *      until the unprotected twin is Liquidatable and a reduce-only rescue has landed (or --drop % is reached), then a short hold
  *   6. summary + rescuer/data/demo-last.json; the rescuer stops, the price goes back to where the run started (so the
  *      next run on the same fork starts from the same price; --keep-crash to skip), the fork stays up (--stop-fork)
  * Fork only: every RPC goes through localRpc() (refuses non-local URLs); keys are fork test keys in .keys/.
@@ -29,7 +29,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== "--"),
   options: {
-    drop: { type: "string", default: "20" }, // cap: the crash stops once the unprotected twin is Liquidatable
+    drop: { type: "string", default: "20" }, // cap; the crash stops earlier once the unprotected twin is Liquidatable and a reduce landed
     "keep-crash": { type: "boolean", default: false }, // leave the price crashed (default: restore it for the next run)
     step: { type: "string", default: "1" }, // % per step while both twins are calm
     fine: { type: "string", default: "0.5" }, // % per step once a twin nears the trigger
@@ -61,6 +61,8 @@ const intervalMs = Number(values.interval) * 1000;
 const TSX_CLI = join(ROOT, "rescuer", "node_modules", "tsx", "dist", "cli.mjs"); // node + tsx cli: no shell, no .cmd shim
 const FORK_DIR = join(ROOT, "rescuer", "data", "fork");
 const PAUSE = join(FORK_DIR, "keeper.pause");
+// GUARD_SO absolute: sub-scripts run from rescuer/ (or fork.sh from the root), so a relative path must not depend on their cwd
+if (process.env.GUARD_SO) process.env.GUARD_SO = resolve(process.env.GUARD_SO);
 const env = { ...process.env, RPC_URL_FORK: RPC, DEMO_QUIET: "1" }; // DEMO_QUIET: sub-scripts skip their standalone "next: …" hints
 
 const c = { dim: "\x1b[2m", b: "\x1b[1m", r: "\x1b[0m", red: "\x1b[31m", grn: "\x1b[32m", yel: "\x1b[33m", mag: "\x1b[35m", cyn: "\x1b[36m" };
@@ -226,21 +228,25 @@ async function waitForRescue() {
 
 await setMarks(rpc, client);
 const start = await readMark(rpc, client, symbol);
-console.log(`\n${c.b}${short ? "RALLY" : "CRASH"} ${symbol} until the unprotected twin is Liquidatable (max ${short ? "+" : "−"}${drop}%): ${step}% steps, ${fine}% once a twin's score passes ${fineFrom}, every ${values.interval}s${c.r}  (mark ${usd(ticksToUsd(client, symbol, start))}; rescuer preset ${values.preset}: trigger at score ${PRESETS[values.preset as PresetName].triggerScore})`);
+console.log(`\n${c.b}${short ? "RALLY" : "CRASH"} ${symbol} until the unprotected twin is Liquidatable and the protected one de-risked (max ${short ? "+" : "−"}${drop}%): ${step}% steps, ${fine}% once a twin's score passes ${fineFrom}, every ${values.interval}s${c.r}  (mark ${usd(ticksToUsd(client, symbol, start))}; rescuer preset ${values.preset}: trigger at score ${PRESETS[values.preset as PresetName].triggerScore})`);
 console.log(`${c.dim}score = maintenance margin / effective collateral × 1000; 1000 ≈ liquidatable${c.r}`);
 let worst = (await row(0, 0, start)).worst;
 let pct = 0;
 const RANK: Record<string, number> = { Safe: 0, AtRisk: 1, Cancellable: 2, Liquidatable: 3, BackstopLiquidatable: 4, HighRisk: 5 };
 const unprotectedDown = () => (RANK[timeline[timeline.length - 1]?.unprotected.tier] ?? 0) >= RANK.Liquidatable;
-for (let i = 1; pct < drop - 1e-9 && !unprotectedDown(); i++) {
+// A cancel can drop the protected score so far that the unprotected twin is liquidated before the protected one is back
+// at the trigger: keep moving (≤ --drop) until a reduce-only has landed too, so every run shows cancel → reduce.
+const reduced = () => rescues.some((r) => r.kind === "ReduceOnly");
+for (let i = 1; pct < drop - 1e-9 && !(unprotectedDown() && reduced()); i++) {
   await sleep(intervalMs);
   await waitForRescue();
+  if (unprotectedDown() && reduced()) break; // the reduce landed during this wait: don't move the price again
   pct = Math.min(drop, Math.round((pct + (worst >= fineFrom ? fine : step)) * 100) / 100); // the score ladder is steep near liquidation (D-205)
   const target = (start * BigInt(Math.round((100 + dir * pct) * 100))) / 10_000n;
   await movePrice(rpc, client, symbol, target, await readMark(rpc, client, symbol));
   worst = (await row(i, pct, target)).worst;
 }
-say(`${unprotectedDown() ? "unprotected twin is Liquidatable: " : ""}holding the moved price (${short ? "+" : "−"}${pct}%) for ${values.settle}s so the rescuer can finish`);
+say(`${unprotectedDown() ? `unprotected twin is Liquidatable${reduced() ? ", protected twin de-risked" : ""}: ` : ""}holding the moved price (${short ? "+" : "−"}${pct}%) for ${values.settle}s so the rescuer can finish`);
 for (let t = 0; t < Number(values.settle); t += 3) {
   await sleep(3000);
   await waitForRescue();
