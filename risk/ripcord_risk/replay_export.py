@@ -72,13 +72,29 @@ def slim_event(e: dict) -> dict:
     }
 
 
+def _with_still_open(summary: dict, pct: float) -> dict:
+    """Insert stillOpen12hPct right after preventedPct (key order kept for small diffs)."""
+    out: dict = {}
+    for k, v in summary.items():
+        out[k] = v
+        if k == "preventedPct":
+            out["stillOpen12hPct"] = pct
+    out.setdefault("stillOpen12hPct", pct)
+    return out
+
+
 def export(preset: str, decimals: dict[str, int], src_dir: Path = OUT_DIR,
            out_dir: Path = SAMPLE_DIR) -> Path:
     full = json.loads((src_dir / f"{preset}.json").read_text())
     used = {e["symbol"] for e in full["events"]}
     decimals = {s: d for s, d in decimals.items() if s in used}
+    events = [slim_event(e) for e in full["events"]]
+    summary = dict(full["summary"])
+    if "stillOpen12hPct" not in summary:  # D-014; the web reads these files as a fallback
+        from .replay_store import still_open_12h_pct
+        summary = _with_still_open(summary, still_open_12h_pct({"events": events}))
     out = {
-        "summary": full["summary"],
+        "summary": summary,
         "extra": full["extra"],
         "meta": {
             "generatedBy": "ripcord_risk.replay → ripcord_risk.replay_export",
@@ -87,7 +103,7 @@ def export(preset: str, decimals: dict[str, int], src_dir: Path = OUT_DIR,
             "liquidationLossUsd": "equity at the trigger bar minus what the trader kept after "
                                   "the real liquidation; 0 when the trigger came too late",
         },
-        "events": [slim_event(e) for e in full["events"]],
+        "events": events,
     }
     out_dir.mkdir(parents=True, exist_ok=True)
     p = out_dir / f"{preset}.json"
