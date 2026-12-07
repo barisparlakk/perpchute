@@ -1,6 +1,8 @@
-# 🪂 PerpChute
+<p align="center"><img src="docs/media/brand/perpchute-app-icon.svg" width="96" alt="PerpChute logo"></p>
 
-**Liquidators get paid when you lose. Rescuers get paid when you don't.**
+<h1 align="center">PerpChute</h1>
+
+<p align="center"><b>Liquidators get paid when you lose. Rescuers get paid when you don't.</b></p>
 
 PerpChute is a parachute for your perp: liquidation rescue for [Phoenix](https://phoenix.trade) perpetuals on Solana. Before your account is liquidated, PerpChute cancels the orders that add risk or trims the position just enough to get back to safety. An on-chain Guard program checks every rescue, before and after, and pays the rescuer a small bounty. You keep the trade.
 
@@ -78,7 +80,7 @@ Threat model, the eight invariants and the tests that cover each one: [`programs
 |---|---|---|
 | [`programs/ripcord-guard`](programs/ripcord-guard) | Anchor Guard program: Phoenix + Hawkeye CPI, 10 instructions, protocol fee, admin pause | 51 (LiteSVM, some with the real Phoenix and Hawkeye binaries) |
 | [`rescuer/`](rescuer) | Rescuer bot: shadow, fork, replay and demo modes; cancel-first planner; Telegram alerts; SSE events | 39 |
-| [`risk/`](risk) | Risk API (FastAPI) and the replay lab on real Phoenix liquidations | 47 |
+| [`risk/`](risk) | Risk API (FastAPI) and the replay lab on real Phoenix liquidations | 52 |
 | [`web/`](web) | Next.js app: protect, dashboard, shadow explorer, replay lab, rescuers | — |
 | [`packages/shared`](packages/shared) | Types, presets, constants, Guard IDL | — |
 
