@@ -11,6 +11,9 @@ import {
   TRIGGER,
   windowText,
 } from "@/components/landing/Instruments2D";
+import { ScrollMotion } from "@/components/landing/ScrollMotion";
+import { Chute, Scene } from "@/components/landing/Sky";
+import { ParachuteMark } from "@/components/ParachuteMark";
 import { DataBadge, type DataSource } from "@/components/ui/DataBadge";
 import { perpSymbol, shortAddr, usd } from "@/lib/format";
 import { getReplay } from "@/lib/replay";
@@ -59,59 +62,124 @@ export default async function Home() {
     }));
   const totalBounty = rescues.reduce((a, r) => a + r.bountyUsdc, 0);
 
+  const kept = replay.extra?.medianKeptFractionPrevented;
+  const bounty = Number(PRESETS.conservative.bountyBase) / 1e6;
+  const proof = [
+    { v: `${s.preventedPct.toFixed(1)}%`, k: "were not liquidated within 4 hours of the trigger." },
+    ...(open12h != null ? [{ v: `${open12h.toFixed(1)}%`, k: "were still open 12 hours after the trigger." }] : []),
+    ...(kept != null ? [{ v: `${(kept * 100).toFixed(1)}%`, k: "of the position kept, median, when the liquidation was prevented." }] : []),
+  ];
+
   return (
     <main className="overflow-x-clip">
-      {/* Hero: centred on the dawn glow, the four numbers sit on the light (issue #28). */}
-      <section aria-labelledby="hero-h" className="dawn relative overflow-hidden">
-        <div className="mx-auto flex max-w-6xl flex-col items-center px-4 pt-20 pb-14 text-center sm:px-6 sm:pt-28">
-          <p className="enter eyebrow">
-            <span aria-hidden className="bg-safe h-1.5 w-1.5 rounded-full shadow-[0_0_8px_var(--color-safe)]" />
-            Liquidation rescue for Phoenix perps on Solana
-          </p>
-          <h1
-            id="hero-h"
-            className="enter mt-7 text-[2.6rem] leading-[1.02] font-bold tracking-[-0.045em] text-balance sm:text-6xl lg:text-[4.6rem]"
-            style={{ ["--i" as string]: 1 }}
-          >
-            Sleep through the crash. <span className="text-sky sm:block">Wake up with your position.</span>
-          </h1>
-          <p className="enter text-mute mt-6 max-w-[36rem] text-lg leading-relaxed" style={{ ["--i" as string]: 2 }}>
-            Before Phoenix liquidates your position, PerpChute cancels the orders that add risk or trims just enough of it to get back
-            under your trigger. You keep the trade, and your funds never leave Phoenix.
-          </p>
-          <div className="enter mt-9 flex flex-wrap justify-center gap-3" style={{ ["--i" as string]: 3 }}>
-            <Link href="/protect" className="btn btn-primary">
-              Protect an account
-            </Link>
-            <Link href="/replay" className="btn btn-light">
-              See the replay
-            </Link>
+      <ScrollMotion />
+      {/* Hero: a window onto the morning sky, one orange canopy coming down. */}
+      <section aria-labelledby="hero-h" className="px-3 pt-3 sm:px-4">
+        <div className="relative isolate mx-auto flex min-h-[640px] max-w-[1400px] flex-col overflow-hidden rounded-[28px] sm:min-h-[min(860px,calc(100svh-150px))]">
+          <Scene src="/landing/hero.jpg" position="center 60%" parallax={0.16} />
+          <div aria-hidden className="absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-b from-transparent to-[rgb(8_10_8/0.82)] md:h-[55%] md:to-[rgb(8_10_8/0.7)]" />
+
+          <div className="relative flex flex-1 flex-col items-center px-5 pt-12 text-center sm:pt-24">
+            <p className="enter text-cream flex items-center gap-3 text-[clamp(3rem,10vw,8.5rem)] leading-none font-bold tracking-[-0.055em]">
+              <ParachuteMark className="text-cream h-[0.9em] w-[0.65em]" />
+              PerpChute
+            </p>
+            <p className="enter text-cream mt-4 text-lg font-medium tracking-[-0.01em] sm:text-xl" style={{ ["--i" as string]: 1 }}>
+              A reserve parachute for your Phoenix perp.
+            </p>
+            <span data-fall="0.32" className="mt-[clamp(1.5rem,6vh,4.5rem)] block will-change-transform">
+              <Chute className="h-auto w-[clamp(52px,6vw,84px)] drop-shadow-[0_6px_14px_rgb(0_0_0/0.25)]" />
+            </span>
           </div>
 
-          <dl className="enter mt-20 grid w-full grid-cols-2 gap-3 text-left sm:mt-28 lg:grid-cols-4" style={{ ["--i" as string]: 4 }}>
-            {NUMBERS(s).map((x) => (
-              <div key={x.k} className="glass flex flex-col-reverse justify-end px-4 py-4 sm:px-6 sm:py-5">
-                <dt className="text-mute mt-1.5 text-[13px] leading-snug sm:text-sm">{x.k}</dt>
-                <dd className="text-2xl font-bold tracking-[-0.03em] sm:text-3xl">{x.v}</dd>
+          <div className="relative mx-5 mt-10 grid gap-8 border-t border-[rgb(243_239_228/0.25)] pt-7 pb-8 sm:mx-8 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:items-end md:pb-10">
+            <h1 id="hero-h" className="enter text-cream text-[2rem] leading-[1.05] font-semibold tracking-[-0.04em] text-balance sm:text-[2.6rem]" style={{ ["--i" as string]: 2 }}>
+              Sleep through the crash. Wake up with your position.
+            </h1>
+            <div className="enter" style={{ ["--i" as string]: 3 }}>
+              <p className="text-cream-mute leading-relaxed">
+                Before Phoenix liquidates you, PerpChute cancels the orders that add risk or trims just enough to get back under your trigger.
+                Your funds never leave Phoenix.
+              </p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Link href="/protect" className="btn btn-primary">
+                  Protect an account
+                </Link>
+                <Link href="/replay" className="btn land-btn-ghost">
+                  See the replay
+                </Link>
               </div>
-            ))}
-          </dl>
-          <p className="text-mute mt-5 flex flex-wrap items-center justify-center gap-3 text-sm">
-            <ReplayBadge replay={replay} />
-            <span>
-              Replay of <span className="readout text-text">{s.liquidationsInWindow.toLocaleString("en-US")}</span> Phoenix liquidations,{" "}
-              {windowText(s.window)}.
-            </span>
-          </p>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* At risk now: only when the watchlist has rows, so an empty feed never shows as a broken panel (#28). */}
+      {/* How it works: three scenes, one per step. */}
+      <section aria-labelledby="how-h" className="mx-auto max-w-6xl px-4 pt-28 sm:px-6">
+        <p data-reveal className="land-label">How it works</p>
+        <h2 id="how-h" data-reveal style={{ ["--d" as string]: 1 }} className="mt-4 max-w-3xl text-[2.2rem] leading-[1.05] font-bold tracking-[-0.045em] text-balance sm:text-6xl">
+          Liquidation doesn&apos;t have to end the trade.
+        </h2>
+        <p data-reveal style={{ ["--d" as string]: 2 }} className="text-mute mt-5 max-w-xl text-lg leading-relaxed">
+          Phoenix closes an underwater position at a loss. PerpChute steps in first, with the smallest move that keeps it open.
+        </p>
+        <ol className="mt-12 grid gap-4 md:grid-cols-3">
+          {STEPS.map((step, i) => (
+            <li key={step.label} data-reveal style={{ ["--d" as string]: i }} className="relative isolate flex aspect-[4/5] flex-col justify-between overflow-hidden rounded-[22px] p-6 md:aspect-[3/4]">
+              <Scene src={step.img} scrim />
+              {step.chute && <Chute className="absolute top-[22%] left-1/2 h-auto w-16 -translate-x-1/2" />}
+              <p className="land-label relative text-cream">
+                <span className="text-chute">0{i + 1}</span> · {step.label}
+              </p>
+              <div className="relative">
+                <h3 className="text-cream text-2xl leading-tight font-bold tracking-[-0.035em] sm:text-[1.75rem]">{step.title}</h3>
+                <p className="text-cream-mute mt-3 leading-relaxed">{step.body}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <div data-reveal className="border-line mt-14 flex flex-wrap items-center gap-x-10 gap-y-3 border-y py-6">
+          <span className="land-label">Built on</span>
+          {["Solana", "Phoenix", "Anchor", "USDC"].map((n) => (
+            <span key={n} className="text-mute text-lg font-semibold tracking-[-0.02em]">
+              {n}
+            </span>
+          ))}
+        </div>
+      </section>
+
+      {/* The proof: replay numbers, each with its source. */}
+      <section aria-labelledby="proof-h" className="mx-auto max-w-6xl px-4 pt-28 sm:px-6">
+        <p data-reveal className="land-label">The proof</p>
+        <h2 id="proof-h" data-reveal style={{ ["--d" as string]: 1 }} className="mt-4 max-w-3xl text-[2.2rem] leading-[1.05] font-bold tracking-[-0.045em] text-balance sm:text-6xl">
+          Replayed on {s.liquidationsInWindow.toLocaleString("en-US")} real Phoenix liquidations.
+        </h2>
+        <dl className={`mt-14 grid gap-10 sm:grid-cols-2 ${proof.length > 2 ? "lg:grid-cols-3" : ""}`}>
+          {proof.map((x, i) => (
+            <div key={x.k} data-reveal style={{ ["--d" as string]: i }} className="border-line border-t pt-6">
+              <dd className="text-[clamp(3rem,6vw,4.75rem)] leading-none font-semibold tracking-[-0.05em] tabular-nums">{x.v}</dd>
+              <dt className="text-mute mt-4 max-w-[19rem] leading-relaxed">{x.k}</dt>
+            </div>
+          ))}
+        </dl>
+        <p data-reveal style={{ ["--d" as string]: 3 }} className="text-label mt-8 flex flex-wrap items-center gap-3 text-sm">
+          <ReplayBadge replay={replay} />
+          <span>
+            Source: PerpChute replay lab, conservative preset (trigger above {TRIGGER}), {windowText(s.window)}.
+          </span>
+          <Link href="/replay" className="link-inst">
+            See every replayed liquidation
+          </Link>
+        </p>
+      </section>
+
+      {/* At risk now: only when the watchlist has rows (#28). */}
       {watched.length > 0 && (
-        <section aria-labelledby="risk-h" className="relative">
-          <div className="mx-auto grid max-w-6xl grid-cols-1 gap-10 px-4 py-24 sm:px-6 md:grid-cols-2 md:items-center">
+        <section aria-labelledby="risk-h" className="mx-auto max-w-6xl px-4 pt-28 sm:px-6">
+          <div className="grid grid-cols-1 gap-10 md:grid-cols-2 md:items-center">
             <div>
-              <h2 id="risk-h" className="text-balance text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">
+              <p data-reveal className="land-label">Right now</p>
+              <h2 id="risk-h" className="mt-4 text-3xl font-bold tracking-[-0.04em] text-balance sm:text-4xl">
                 Closest to liquidation on Phoenix
               </h2>
               <p className="text-mute mt-4 leading-relaxed">
@@ -128,112 +196,87 @@ export default async function Home() {
         </section>
       )}
 
-      {/* A recorded rescue: copy left, the rescue card right. */}
-      <section aria-labelledby="rescue-h" className="relative">
-        <div className={`mx-auto grid max-w-6xl grid-cols-1 gap-10 px-4 pb-24 sm:px-6 md:grid-cols-2 md:items-center ${watched.length > 0 ? "" : "pt-24"}`}>
-          <div>
-            <h2 id="rescue-h" className="text-balance text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">
-              A rescue, recorded on a mainnet fork
-            </h2>
-            <p className="text-mute mt-4 leading-relaxed">
-              The Guard holds your Phoenix position authority: it can cancel orders and place reduce-only orders, never withdraw. When the
-              score crosses the trigger, a rescuer pulls the cord, the Guard checks you came out safer, then pays the bounty.
+      {/* The product: what the Guard may do, a recorded rescue, the replay instrument. */}
+      <section aria-labelledby="product-h" className="mx-auto max-w-6xl px-4 pt-28 sm:px-6">
+        <p data-reveal className="land-label">The product</p>
+        <h2 id="product-h" data-reveal style={{ ["--d" as string]: 1 }} className="mt-4 max-w-3xl text-[2.2rem] leading-[1.05] font-bold tracking-[-0.045em] text-balance sm:text-6xl">
+          Delegate the position. <span className="text-label">Keep the funds.</span>
+        </h2>
+        <div className="mt-12 grid gap-4 md:grid-cols-2">
+          <div data-reveal className="border-line bg-panel flex flex-col justify-between rounded-[22px] border p-7">
+            <div>
+              <p className="land-label">The Guard</p>
+              <h3 className="mt-4 text-2xl leading-tight font-bold tracking-[-0.035em]">It can cancel and trim. It can&apos;t withdraw.</h3>
+              <p className="text-mute mt-3 leading-relaxed">
+                One signature makes a PerpChute Guard your Phoenix position authority. It can cancel orders and place reduce-only orders,
+                nothing else.
+              </p>
+            </div>
+            <dl className="border-line mt-8 grid grid-cols-2 gap-4 border-t pt-5">
+              <div>
+                <dd className="readout text-2xl">2 checks</dd>
+                <dt className="text-mute mt-1 text-sm">on-chain in every rescue: at risk before, safer after</dt>
+              </div>
+              <div>
+                <dd className="readout text-2xl">${bounty.toFixed(2)}</dd>
+                <dt className="text-mute mt-1 text-sm">base bounty, paid only for a verified rescue</dt>
+              </div>
+            </dl>
+          </div>
+
+          <div data-reveal style={{ ["--d" as string]: 1 }} className="border-line bg-panel flex flex-col rounded-[22px] border p-7">
+            <p className="land-label">A rescue, recorded on a mainnet fork</p>
+            <h3 className="mt-4 text-2xl leading-tight font-bold tracking-[-0.035em]">The Guard checks before it pays.</h3>
+            <p className="text-mute mt-3 leading-relaxed">
+              When the score crosses the trigger, a rescuer pulls the cord. If the account didn&apos;t come out safer, nothing happens.
             </p>
-            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+            {rescues.length > 0 && (
+              <ol className="border-line mt-6 overflow-hidden rounded-[14px] border">
+                <li className="label-inst flex items-center justify-between border-b border-white/10 px-4 py-2.5">
+                  <span>Rescue</span>
+                  <DataBadge source="synthetic" label="Recorded · fork demo" title="Real rescues recorded on the local mainnet fork, replayed here" />
+                </li>
+                {rescues.map((r, i) => (
+                  <li key={i} className="flex items-baseline justify-between gap-4 border-b border-white/10 px-4 py-3 text-sm last:border-b-0">
+                    <span>
+                      <span className="readout text-chute mr-3">{i + 1}</span>
+                      {r.kind === "CancelRiskIncreasing" ? "Risky orders cancelled" : `Trimmed ${r.sizeLots} lots`},{" "}
+                      <span className="whitespace-nowrap">{r.market}</span>
+                    </span>
+                    <span className="readout whitespace-nowrap">
+                      {r.preScore} → <span className="text-safe">{r.postScore}</span>
+                    </span>
+                  </li>
+                ))}
+                <li className="text-mute flex justify-between px-4 py-3 text-sm">
+                  <span>Bounty paid from escrow</span>
+                  <span className="readout text-text">{totalBounty.toFixed(2)} USDC</span>
+                </li>
+              </ol>
+            )}
+            <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2">
               <Link href="/dashboard" className="link-inst text-sm">
                 Watch the rescue timeline
               </Link>
               <Link href="/rescuers" className="link-inst text-sm">
                 See the rescuer leaderboard
               </Link>
-              {watched.length === 0 && (
-                <Link href="/shadow" className="link-inst text-sm">
-                  Check any trader in shadow mode
-                </Link>
-              )}
             </div>
           </div>
-          {rescues.length > 0 && (
-            <ol className="glass overflow-hidden">
-              <li className="label-inst flex items-center justify-between border-b border-white/10 px-4 py-2.5">
-                <span>Rescue</span>
-                <DataBadge source="synthetic" label="Recorded · fork demo" title="Real rescues recorded on the local mainnet fork, replayed here" />
-              </li>
-              {rescues.map((r, i) => (
-                <li key={i} className="flex items-baseline justify-between gap-4 border-b border-white/10 px-4 py-3.5 text-sm last:border-b-0">
-                  <span>
-                    <span className="readout text-chute mr-3">{i + 1}</span>
-                    {r.kind === "CancelRiskIncreasing" ? "Risky orders cancelled" : `Trimmed ${r.sizeLots} lots`},{" "}
-                    <span className="whitespace-nowrap">{r.market}</span>
-                  </span>
-                  <span className="readout whitespace-nowrap">
-                    {r.preScore} → <span className="text-safe">{r.postScore}</span>
-                  </span>
-                </li>
-              ))}
-              <li className="text-mute flex justify-between px-4 py-3.5 text-sm">
-                <span>Bounty paid from escrow</span>
-                <span className="readout text-text">{totalBounty.toFixed(2)} USDC</span>
-              </li>
-            </ol>
-          )}
-        </div>
-      </section>
 
-      {/* Replay */}
-      <section aria-labelledby="replay-h" className="relative">
-        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-10 px-4 pb-24 sm:px-6 md:grid-cols-2 md:items-center">
-          <div>
-            <h2 id="replay-h" className="text-balance text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">
-              Replayed on {s.liquidationsInWindow.toLocaleString("en-US")} real liquidations
-            </h2>
-            <p className="text-mute mt-4 leading-relaxed">
-              The Guard&apos;s rules over every Phoenix liquidation from {windowText(s.window)}, conservative preset: trigger at {TRIGGER},
-              at most 75% of a position trimmed per day. <span className="text-text">{s.preventedPct.toFixed(1)}%</span> were not
-              liquidated within 4 hours
-              {open12h != null ? (
-                <>
-                  , and <span className="text-text">{open12h.toFixed(1)}%</span> were still open 12 hours after the trigger
-                </>
-              ) : null}
-              .
-            </p>
-            <div className="mt-7 flex flex-wrap items-center gap-4">
-              <ReplayBadge replay={replay} />
-              <Link href="/replay" className="link-inst text-sm">
-                See every replayed liquidation
-              </Link>
-            </div>
+          <div data-reveal className="md:col-span-2">
+            <ReplayInstrument replay={replay} open12h={open12h} />
           </div>
-          <ReplayInstrument replay={replay} open12h={open12h} />
-        </div>
-      </section>
-
-      {/* How it works */}
-      <section aria-labelledby="how-h" className="border-line relative border-y">
-        <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-          <h2 id="how-h" className="text-balance text-3xl font-semibold tracking-[-0.035em]">
-            How a rescue works
-          </h2>
-          <ol className="border-line mt-10 grid border-t md:grid-cols-3">
-            {STEPS.map((step, i) => (
-              <li key={step.title} className={`border-line pt-6 pb-2 md:pr-8 ${i > 0 ? "max-md:mt-8 max-md:border-t md:border-l md:pl-8" : ""}`}>
-                <span className="readout text-chute text-sm">{i + 1}</span>
-                <h3 className="mt-3 text-lg font-medium">{step.title}</h3>
-                <p className="text-mute mt-2 leading-relaxed">{step.body}</p>
-              </li>
-            ))}
-          </ol>
         </div>
       </section>
 
       {/* Close */}
-      <section aria-labelledby="close-h" className="relative">
-        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-20 sm:px-6 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:items-end">
-          <h2 id="close-h" className="text-balance text-4xl leading-[1.05] font-semibold tracking-[-0.04em] sm:text-5xl">
-            Liquidators get paid when you lose. <span className="text-sky">Rescuers get paid when you don&apos;t.</span>
+      <section aria-labelledby="close-h" className="mx-auto max-w-6xl px-4 pt-28 sm:px-6">
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:items-end">
+          <h2 id="close-h" data-reveal className="text-4xl leading-[1.05] font-bold tracking-[-0.045em] text-balance sm:text-5xl">
+            Liquidators get paid when you lose. <span className="text-label">Rescuers get paid when you don&apos;t.</span>
           </h2>
-          <div>
+          <div data-reveal style={{ ["--d" as string]: 1 }}>
             <p className="text-mute leading-relaxed">
               A rescuer earns its bounty from your prepaid escrow only when the Guard confirms your account came out safer.
             </p>
@@ -243,6 +286,11 @@ export default async function Home() {
           </div>
         </div>
       </section>
+
+      {/* The name, painted with the morning sky. */}
+      <p aria-hidden data-reveal className="land-word mt-24 -mb-[0.12em] text-center text-[clamp(4.5rem,21vw,19rem)] leading-[0.9] font-bold tracking-[-0.06em] select-none">
+        PerpChute
+      </p>
     </main>
   );
 }
@@ -280,28 +328,24 @@ function WatchList({ rows, source, className = "" }: { rows: WatchRow[]; source:
   );
 }
 
-/** The stats strip. Percent leads (no $ "saved" headline); the bounty comes from the shared policy, the checks from SPEC. */
-function NUMBERS(s: { preventedPct: number; liquidationsInWindow: number }) {
-  const bounty = Number(PRESETS.conservative.bountyBase) / 1e6;
-  return [
-    { v: `${s.preventedPct.toFixed(1)}%`, k: "not liquidated within 4h, conservative replay" },
-    { v: s.liquidationsInWindow.toLocaleString("en-US"), k: "Phoenix liquidations replayed" },
-    { v: `$${bounty.toFixed(2)}`, k: "base bounty, paid only for a verified rescue" },
-    { v: "2 checks", k: "on-chain in every rescue: at risk before, safer after" },
-  ];
-}
-
-const STEPS = [
+const STEPS: { label: string; title: string; body: string; img: string; chute?: boolean }[] = [
   {
-    title: "Delegate the position, not the funds",
-    body: "One signature makes a PerpChute Guard your Phoenix position authority. It can cancel orders and place reduce-only orders. It can't withdraw.",
+    label: "Watch",
+    title: "Rescuers watch your margin.",
+    body: "Anyone can run a rescuer. They read your Phoenix account and wait for your margin score to cross the trigger you set.",
+    img: "/landing/watch.jpg",
   },
   {
-    title: "Rescuers watch your margin",
-    body: "Anyone can run a rescuer. When your margin score crosses your trigger, the first rescuer to act sends the rescue.",
+    label: "Step in",
+    title: "Cancel or trim, just enough.",
+    body: "The first rescuer to act cancels the orders that add risk, or trims only what it takes to get back under your trigger.",
+    img: "/landing/deploy.jpg",
+    chute: true,
   },
   {
-    title: "The Guard checks before it pays",
-    body: "In one transaction the Guard confirms the risk, acts, confirms you are safer and pays a small bounty. If any check fails, nothing happens.",
+    label: "Land",
+    title: "You keep the trade.",
+    body: "The Guard confirms you came out safer before it pays a small bounty. If any check fails, nothing happens.",
+    img: "/landing/landed.jpg",
   },
 ];

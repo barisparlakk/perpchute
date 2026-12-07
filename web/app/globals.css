@@ -21,6 +21,8 @@
   --color-warn: #d9973a; /* at risk, demo data */
   --color-safe: #5be3a6; /* only for "safe" and the status dot */
   --color-danger: #e5534b; /* only for liquidation */
+  --color-cream: #f3efe4; /* landing: type set on the painted scenes */
+  --color-cream-mute: #d8d4c6;
 
   /* Soft, rounded chrome around hard-edged instruments. */
   --radius-sm: 6px;
@@ -317,3 +319,95 @@ body {
   }
 }
 
+
+/* ---------- landing: painted scenes (web/public/landing) ---------- */
+
+/* Outlined cream button for use on a scene (a utility, so it beats .btn's transparent border). */
+@utility land-btn-ghost {
+  border-color: rgb(243 239 228 / 0.5);
+  color: var(--color-cream);
+  background: rgb(8 10 8 / 0.2);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      border-color: var(--color-cream);
+      background: rgb(8 10 8 / 0.32);
+    }
+  }
+}
+
+@keyframes chute-drift {
+  from {
+    transform: translate(0, 0) rotate(-3deg);
+  }
+  to {
+    transform: translate(6px, 10px) rotate(3deg);
+  }
+}
+
+@layer components {
+  /* Film grain over a scene: SVG noise, blended so it reads on both sky and grass. */
+  .land-grain {
+    pointer-events: none;
+    opacity: 0.22;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 1.4 -0.2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+  /* Darkens the lower part of a scene so cream type stays readable. */
+  .land-scrim {
+    background: linear-gradient(to bottom, rgb(8 10 8 / 0) 35%, rgb(8 10 8 / 0.55) 72%, rgb(8 10 8 / 0.85) 100%);
+  }
+  /* Small mono label above a heading or on a card. */
+  .land-label {
+    font-family: var(--font-geist-mono), ui-monospace, monospace;
+    font-size: 11.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-cream-mute);
+  }
+  /* The closing wordmark, filled with the hero scene. */
+  .land-word {
+    background-image: url(/landing/hero.jpg);
+    background-size: 100% auto;
+    background-position: center 76%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  /* Scroll reveal (ScrollMotion adds html.reveal-on only when JS runs and motion is allowed). */
+  html.reveal-on [data-reveal] {
+    opacity: 0;
+    transform: translateY(28px);
+    transition:
+      opacity 800ms var(--ease-settle),
+      transform 900ms var(--ease-settle);
+    transition-delay: calc(var(--d, 0) * 110ms);
+  }
+  html.reveal-on [data-reveal].is-in {
+    opacity: 1;
+    transform: none;
+  }
+  .chute-drift {
+    animation: chute-drift 5.5s ease-in-out infinite alternate;
+    transform-origin: 50% 0%;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    /* Scroll reveal (ScrollMotion adds html.reveal-on only when JS runs and motion is allowed). */
+  html.reveal-on [data-reveal] {
+    opacity: 0;
+    transform: translateY(28px);
+    transition:
+      opacity 800ms var(--ease-settle),
+      transform 900ms var(--ease-settle);
+    transition-delay: calc(var(--d, 0) * 110ms);
+  }
+  html.reveal-on [data-reveal].is-in {
+    opacity: 1;
+    transform: none;
+  }
+  .chute-drift {
+      animation: none;
+    }
+  }
+}
