@@ -201,7 +201,11 @@ process.on("SIGINT", () => {
   process.exit(130);
 });
 process.on("exit", stopRescuer); // also on a throw in steps 5–6 (spawnSync works inside exit handlers)
-for (let i = 0; i < 60 && !rescuerExited && !rescuerLog.some((l) => l.includes("events server")); i++) await sleep(500);
+// A cold fork can take minutes to serve the rescuer's exchange snapshot (readyForkClient: ≤60 s per try, retries).
+for (let i = 0; i < 600 && !rescuerExited && !rescuerLog.some((l) => l.includes("events server")); i++) {
+  if (i === 20) console.log(`  ${c.dim}rescuer loading the exchange snapshot from the fork (a cold fork can take a minute or two)…${c.r}`);
+  await sleep(500);
+}
 if (rescuerExited || !rescuerLog.some((l) => l.includes("events server"))) throw new Error(`rescuer did not start (rescuer/data/fork/demo-rescuer.log):\n${rescuerLog.slice(-10).join("\n")}`);
 console.log(`  ${c.dim}rescuer up (pid ${rescuer.pid}, logs: rescuer/data/fork/demo-rescuer.log)${c.r}`);
 
