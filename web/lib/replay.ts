@@ -14,6 +14,7 @@ export type ReplayOrigin = "risk-api" | "committed" | "fixture";
 
 export interface ReplayExtra {
   triggered?: number;
+  steps?: number; // verified rescue steps (each paid a bounty) over the whole replay
   tooLate?: number;
   medianLeadMin?: number;
   medianKeptFractionPrevented?: number;

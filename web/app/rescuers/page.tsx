@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { PresetName } from "@ripcord/shared";
+import { ReplayBadge, windowText } from "@/components/landing/Instruments2D";
 import { Card } from "@/components/ui/Card";
 import { DataBadge } from "@/components/ui/DataBadge";
 import { rescuerLabel, usd } from "@/lib/format";
+import { getReplay } from "@/lib/replay";
 import { getLeaderboard, type LeaderboardOrigin } from "@/lib/rescues";
+
+const PRESET_ORDER: PresetName[] = ["conservative", "balanced", "aggressive"];
 
 export const metadata: Metadata = { title: "Rescuers" };
 export const dynamic = "force-dynamic";
@@ -28,7 +33,17 @@ const ORIGIN: Record<LeaderboardOrigin, { badge: Parameters<typeof DataBadge>[0]
 };
 
 export default async function RescuersPage() {
-  const board = await getLeaderboard();
+  const [board, ...replays] = await Promise.all([getLeaderboard(), ...PRESET_ORDER.map((p) => getReplay(p))]);
+  const lead = replays[0]; // conservative: the preset the headline numbers use everywhere (D-011)
+  const ls = lead.summary;
+  const steps = lead.extra?.steps;
+  const perStep = steps ? ls.bountiesPaidUsd / steps : null;
+  const presetRows = PRESET_ORDER.map((p, i) => ({
+    preset: p,
+    bounties: replays[i].summary.bountiesPaidUsd,
+    steps: replays[i].extra?.steps ?? null,
+    prevented: replays[i].summary.liquidationsPrevented,
+  }));
   const o = ORIGIN[board.origin];
   const total = board.rows.reduce((k, r) => k + Number(r.bountiesUsdcAtoms) / 1e6, 0);
   const rescues = board.rows.reduce((k, r) => k + r.rescues, 0);
@@ -43,9 +58,54 @@ export default async function RescuersPage() {
         owner&apos;s limits, checks the account is safer afterwards, and only then pays a capped bounty.
       </p>
 
-      <Card className="mt-8 p-5 sm:p-6">
+      {/* The replay first: what the Guard's bounty rules would have paid over every real Phoenix liquidation. */}
+      <section aria-labelledby="replay-h" className="mt-10">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="replay-h" className="text-xl font-semibold tracking-tight sm:text-2xl">
+            What rescuers would have been paid on Phoenix
+          </h2>
+          <ReplayBadge replay={lead} />
+        </div>
+        <p className="text-mute mt-2 max-w-2xl text-sm leading-relaxed">
+          The Guard&apos;s rules replayed over all {ls.liquidationsInWindow.toLocaleString("en-US")} Phoenix liquidations from{" "}
+          {windowText(ls.window)}, conservative preset. A rescuer is paid for each rescue step the Guard verifies. Simulated: no real
+          rescuer was paid.
+        </p>
+        <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4">
+          <Stat k="bounties paid" v={usd(ls.bountiesPaidUsd, 2)} big />
+          {steps != null && <Stat k="rescue steps paid" v={steps.toLocaleString("en-US")} />}
+          <Stat k="liquidations prevented" v={ls.liquidationsPrevented.toLocaleString("en-US")} />
+          {perStep != null && <Stat k="average bounty per step" v={usd(perStep, 2)} />}
+        </dl>
+        <div className="border-line mt-7 overflow-x-auto rounded-xl border">
+          <table className="w-full min-w-[330px] text-sm tabular-nums">
+            <thead>
+              <tr className="text-mute border-line border-b text-left text-xs">
+                <th scope="col" className="px-3 py-2.5 sm:px-4 font-normal">Preset</th>
+                <th scope="col" className="px-3 py-2.5 sm:px-4 text-right font-normal">Rescue steps</th>
+                <th scope="col" className="px-3 py-2.5 sm:px-4 text-right font-normal">Prevented</th>
+                <th scope="col" className="px-3 py-2.5 sm:px-4 text-right font-normal">Bounties paid</th>
+              </tr>
+            </thead>
+            <tbody>
+              {presetRows.map((r) => (
+                <tr key={r.preset} className="border-line border-b last:border-b-0">
+                  <th scope="row" className="px-3 py-2.5 sm:px-4 text-left font-normal capitalize">
+                    {r.preset}
+                  </th>
+                  <td className="px-3 py-2.5 sm:px-4 text-right">{r.steps != null ? r.steps.toLocaleString("en-US") : "–"}</td>
+                  <td className="px-3 py-2.5 sm:px-4 text-right">{r.prevented.toLocaleString("en-US")}</td>
+                  <td className="px-3 py-2.5 sm:px-4 text-right font-medium">{usd(r.bounties, 2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <Card className="mt-10 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-medium">Leaderboard</h2>
+          <h2 className="font-medium">Leaderboard on the mainnet fork</h2>
           <DataBadge {...o.badge} />
         </div>
         <p className="text-mute mt-1 text-xs">{o.note}</p>
@@ -91,6 +151,15 @@ export default async function RescuersPage() {
         often a rescue would have helped in the <Link href="/replay" className="text-chute hover:underline">replay lab</Link>.
       </p>
     </main>
+  );
+}
+
+function Stat({ k, v, big = false }: { k: string; v: string; big?: boolean }) {
+  return (
+    <div className="flex flex-col-reverse">
+      <dt className="text-mute mt-1 text-sm">{k}</dt>
+      <dd className={`font-semibold tracking-[-0.03em] tabular-nums ${big ? "text-chute text-3xl sm:text-4xl" : "text-2xl sm:text-3xl"}`}>{v}</dd>
+    </div>
   );
 }
 
