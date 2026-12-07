@@ -1,4 +1,4 @@
-# Ripcord Guard — security notes
+# PerpChute Guard (ripcord-guard): security notes
 
 Program `ripcord_guard`, ID `B2MAoFHCwkEp2jDWYENfZzYZQ8pD15aqyr3GMNp33vx8` (local fork only; never deployed to devnet or mainnet).
 Spec: SPEC §5. Decisions: D-101…D-112 in `docs/DECISIONS.md`.
