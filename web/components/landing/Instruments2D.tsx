@@ -12,21 +12,10 @@ import type { ReplayData } from "@/lib/replay";
 export const TRIGGER = PRESETS.conservative.triggerScore; // 700: the preset the replay headline uses
 export const LIQUIDATION_SCORE = 1000;
 
-/**
- * Share of all 2,771 conservative-preset episodes still open 12h after the trigger (D-013).
- * Fallback only: the Risk API sends `stillOpen12hPct` in the replay summary (D-014). The constant is shown only next to
- * the exact result set it was computed from.
- */
-export const STILL_OPEN_12H_PCT = 33.2;
-export const STILL_OPEN_12H_EPISODES = 2771;
-
-/** Share still open 12h after the trigger: the Risk API's figure, else the D-013 constant for its own result set, else none. */
+/** Share still open 12h after the trigger: from the replay summary (Risk API or the committed results, D-014), else none. */
 export function stillOpen12h(replay: ReplayData): number | null {
-  // Optional field (D-014); read structurally so this builds before and after the shared type has it.
-  const s = replay.summary as ReplayData["summary"] & { stillOpen12hPct?: number | null };
-  if (typeof s.stillOpen12hPct === "number" && Number.isFinite(s.stillOpen12hPct)) return s.stillOpen12hPct;
-  const same = replay.origin !== "fixture" && s.preset === "conservative" && s.liquidationsInWindow === STILL_OPEN_12H_EPISODES;
-  return same ? STILL_OPEN_12H_PCT : null;
+  const v = replay.summary.stillOpen12hPct;
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
 // ---------- hero instruments ----------
