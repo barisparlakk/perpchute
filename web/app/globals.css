@@ -375,12 +375,38 @@ body {
     background-clip: text;
     color: transparent;
   }
+  /* Scroll reveal (ScrollMotion adds html.reveal-on only when JS runs and motion is allowed). */
+  html.reveal-on [data-reveal] {
+    opacity: 0;
+    transform: translateY(28px);
+    transition:
+      opacity 800ms var(--ease-settle),
+      transform 900ms var(--ease-settle);
+    transition-delay: calc(var(--d, 0) * 110ms);
+  }
+  html.reveal-on [data-reveal].is-in {
+    opacity: 1;
+    transform: none;
+  }
   .chute-drift {
     animation: chute-drift 5.5s ease-in-out infinite alternate;
     transform-origin: 50% 0%;
   }
   @media (prefers-reduced-motion: reduce) {
-    .chute-drift {
+    /* Scroll reveal (ScrollMotion adds html.reveal-on only when JS runs and motion is allowed). */
+  html.reveal-on [data-reveal] {
+    opacity: 0;
+    transform: translateY(28px);
+    transition:
+      opacity 800ms var(--ease-settle),
+      transform 900ms var(--ease-settle);
+    transition-delay: calc(var(--d, 0) * 110ms);
+  }
+  html.reveal-on [data-reveal].is-in {
+    opacity: 1;
+    transform: none;
+  }
+  .chute-drift {
       animation: none;
     }
   }

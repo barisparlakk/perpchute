@@ -31,10 +31,26 @@ export function Chute({ className = "" }: { className?: string }) {
 }
 
 /** A painted scene as a background layer, with grain and an optional bottom scrim for text. */
-export function Scene({ src, scrim = false, position = "center" }: { src: string; scrim?: boolean; position?: string }) {
+export function Scene({
+  src,
+  scrim = false,
+  position = "center",
+  parallax,
+}: {
+  src: string;
+  scrim?: boolean;
+  position?: string;
+  /** Scroll speed of the scene relative to the page (0.15 = drifts down 15% of the scroll); see ScrollMotion. */
+  parallax?: number;
+}) {
   return (
     <>
-      <div aria-hidden className="absolute inset-0 bg-cover" style={{ backgroundImage: `url(${src})`, backgroundPosition: position }} />
+      <div
+        aria-hidden
+        data-parallax={parallax}
+        className={`absolute inset-x-0 bottom-0 bg-cover will-change-transform ${parallax ? "-top-[22%]" : "top-0"}`}
+        style={{ backgroundImage: `url(${src})`, backgroundPosition: position }}
+      />
       {scrim && <div aria-hidden className="land-scrim absolute inset-0" />}
       <div aria-hidden className="land-grain absolute inset-0" />
     </>

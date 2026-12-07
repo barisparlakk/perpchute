@@ -11,6 +11,7 @@ import {
   TRIGGER,
   windowText,
 } from "@/components/landing/Instruments2D";
+import { ScrollMotion } from "@/components/landing/ScrollMotion";
 import { Chute, Scene } from "@/components/landing/Sky";
 import { ParachuteMark } from "@/components/ParachuteMark";
 import { DataBadge, type DataSource } from "@/components/ui/DataBadge";
@@ -71,10 +72,11 @@ export default async function Home() {
 
   return (
     <main className="overflow-x-clip">
+      <ScrollMotion />
       {/* Hero: a window onto the morning sky, one orange canopy coming down. */}
       <section aria-labelledby="hero-h" className="px-3 pt-3 sm:px-4">
         <div className="relative isolate mx-auto flex min-h-[640px] max-w-[1400px] flex-col overflow-hidden rounded-[28px] sm:min-h-[min(860px,calc(100svh-150px))]">
-          <Scene src="/landing/hero.jpg" position="center 60%" />
+          <Scene src="/landing/hero.jpg" position="center 60%" parallax={0.16} />
           <div aria-hidden className="absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-b from-transparent to-[rgb(8_10_8/0.82)] md:h-[55%] md:to-[rgb(8_10_8/0.7)]" />
 
           <div className="relative flex flex-1 flex-col items-center px-5 pt-12 text-center sm:pt-24">
@@ -85,7 +87,9 @@ export default async function Home() {
             <p className="enter text-cream mt-4 text-lg font-medium tracking-[-0.01em] sm:text-xl" style={{ ["--i" as string]: 1 }}>
               A reserve parachute for your Phoenix perp.
             </p>
-            <Chute className="mt-[clamp(1.5rem,6vh,4.5rem)] h-auto w-[clamp(52px,6vw,84px)] drop-shadow-[0_6px_14px_rgb(0_0_0/0.25)]" />
+            <span data-fall="0.32" className="mt-[clamp(1.5rem,6vh,4.5rem)] block will-change-transform">
+              <Chute className="h-auto w-[clamp(52px,6vw,84px)] drop-shadow-[0_6px_14px_rgb(0_0_0/0.25)]" />
+            </span>
           </div>
 
           <div className="relative mx-5 mt-10 grid gap-8 border-t border-[rgb(243_239_228/0.25)] pt-7 pb-8 sm:mx-8 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:items-end md:pb-10">
@@ -112,16 +116,16 @@ export default async function Home() {
 
       {/* How it works: three scenes, one per step. */}
       <section aria-labelledby="how-h" className="mx-auto max-w-6xl px-4 pt-28 sm:px-6">
-        <p className="land-label">How it works</p>
-        <h2 id="how-h" className="mt-4 max-w-3xl text-[2.2rem] leading-[1.05] font-bold tracking-[-0.045em] text-balance sm:text-6xl">
+        <p data-reveal className="land-label">How it works</p>
+        <h2 id="how-h" data-reveal style={{ ["--d" as string]: 1 }} className="mt-4 max-w-3xl text-[2.2rem] leading-[1.05] font-bold tracking-[-0.045em] text-balance sm:text-6xl">
           Liquidation doesn&apos;t have to end the trade.
         </h2>
-        <p className="text-mute mt-5 max-w-xl text-lg leading-relaxed">
+        <p data-reveal style={{ ["--d" as string]: 2 }} className="text-mute mt-5 max-w-xl text-lg leading-relaxed">
           Phoenix closes an underwater position at a loss. PerpChute steps in first, with the smallest move that keeps it open.
         </p>
         <ol className="mt-12 grid gap-4 md:grid-cols-3">
           {STEPS.map((step, i) => (
-            <li key={step.label} className="relative isolate flex aspect-[4/5] flex-col justify-between overflow-hidden rounded-[22px] p-6 md:aspect-[3/4]">
+            <li key={step.label} data-reveal style={{ ["--d" as string]: i }} className="relative isolate flex aspect-[4/5] flex-col justify-between overflow-hidden rounded-[22px] p-6 md:aspect-[3/4]">
               <Scene src={step.img} scrim />
               {step.chute && <Chute className="absolute top-[22%] left-1/2 h-auto w-16 -translate-x-1/2" />}
               <p className="land-label relative text-cream">
@@ -134,7 +138,7 @@ export default async function Home() {
             </li>
           ))}
         </ol>
-        <div className="border-line mt-14 flex flex-wrap items-center gap-x-10 gap-y-3 border-y py-6">
+        <div data-reveal className="border-line mt-14 flex flex-wrap items-center gap-x-10 gap-y-3 border-y py-6">
           <span className="land-label">Built on</span>
           {["Solana", "Phoenix", "Anchor", "USDC"].map((n) => (
             <span key={n} className="text-mute text-lg font-semibold tracking-[-0.02em]">
@@ -146,19 +150,19 @@ export default async function Home() {
 
       {/* The proof: replay numbers, each with its source. */}
       <section aria-labelledby="proof-h" className="mx-auto max-w-6xl px-4 pt-28 sm:px-6">
-        <p className="land-label">The proof</p>
-        <h2 id="proof-h" className="mt-4 max-w-3xl text-[2.2rem] leading-[1.05] font-bold tracking-[-0.045em] text-balance sm:text-6xl">
+        <p data-reveal className="land-label">The proof</p>
+        <h2 id="proof-h" data-reveal style={{ ["--d" as string]: 1 }} className="mt-4 max-w-3xl text-[2.2rem] leading-[1.05] font-bold tracking-[-0.045em] text-balance sm:text-6xl">
           Replayed on {s.liquidationsInWindow.toLocaleString("en-US")} real Phoenix liquidations.
         </h2>
         <dl className={`mt-14 grid gap-10 sm:grid-cols-2 ${proof.length > 2 ? "lg:grid-cols-3" : ""}`}>
-          {proof.map((x) => (
-            <div key={x.k} className="border-line border-t pt-6">
+          {proof.map((x, i) => (
+            <div key={x.k} data-reveal style={{ ["--d" as string]: i }} className="border-line border-t pt-6">
               <dd className="text-[clamp(3rem,6vw,4.75rem)] leading-none font-semibold tracking-[-0.05em] tabular-nums">{x.v}</dd>
               <dt className="text-mute mt-4 max-w-[19rem] leading-relaxed">{x.k}</dt>
             </div>
           ))}
         </dl>
-        <p className="text-label mt-8 flex flex-wrap items-center gap-3 text-sm">
+        <p data-reveal style={{ ["--d" as string]: 3 }} className="text-label mt-8 flex flex-wrap items-center gap-3 text-sm">
           <ReplayBadge replay={replay} />
           <span>
             Source: PerpChute replay lab, conservative preset (trigger above {TRIGGER}), {windowText(s.window)}.
@@ -174,7 +178,7 @@ export default async function Home() {
         <section aria-labelledby="risk-h" className="mx-auto max-w-6xl px-4 pt-28 sm:px-6">
           <div className="grid grid-cols-1 gap-10 md:grid-cols-2 md:items-center">
             <div>
-              <p className="land-label">Right now</p>
+              <p data-reveal className="land-label">Right now</p>
               <h2 id="risk-h" className="mt-4 text-3xl font-bold tracking-[-0.04em] text-balance sm:text-4xl">
                 Closest to liquidation on Phoenix
               </h2>
@@ -194,12 +198,12 @@ export default async function Home() {
 
       {/* The product: what the Guard may do, a recorded rescue, the replay instrument. */}
       <section aria-labelledby="product-h" className="mx-auto max-w-6xl px-4 pt-28 sm:px-6">
-        <p className="land-label">The product</p>
-        <h2 id="product-h" className="mt-4 max-w-3xl text-[2.2rem] leading-[1.05] font-bold tracking-[-0.045em] text-balance sm:text-6xl">
+        <p data-reveal className="land-label">The product</p>
+        <h2 id="product-h" data-reveal style={{ ["--d" as string]: 1 }} className="mt-4 max-w-3xl text-[2.2rem] leading-[1.05] font-bold tracking-[-0.045em] text-balance sm:text-6xl">
           Delegate the position. <span className="text-label">Keep the funds.</span>
         </h2>
         <div className="mt-12 grid gap-4 md:grid-cols-2">
-          <div className="border-line bg-panel flex flex-col justify-between rounded-[22px] border p-7">
+          <div data-reveal className="border-line bg-panel flex flex-col justify-between rounded-[22px] border p-7">
             <div>
               <p className="land-label">The Guard</p>
               <h3 className="mt-4 text-2xl leading-tight font-bold tracking-[-0.035em]">It can cancel and trim. It can&apos;t withdraw.</h3>
@@ -220,7 +224,7 @@ export default async function Home() {
             </dl>
           </div>
 
-          <div className="border-line bg-panel flex flex-col rounded-[22px] border p-7">
+          <div data-reveal style={{ ["--d" as string]: 1 }} className="border-line bg-panel flex flex-col rounded-[22px] border p-7">
             <p className="land-label">A rescue, recorded on a mainnet fork</p>
             <h3 className="mt-4 text-2xl leading-tight font-bold tracking-[-0.035em]">The Guard checks before it pays.</h3>
             <p className="text-mute mt-3 leading-relaxed">
@@ -260,7 +264,7 @@ export default async function Home() {
             </div>
           </div>
 
-          <div className="md:col-span-2">
+          <div data-reveal className="md:col-span-2">
             <ReplayInstrument replay={replay} open12h={open12h} />
           </div>
         </div>
@@ -269,10 +273,10 @@ export default async function Home() {
       {/* Close */}
       <section aria-labelledby="close-h" className="mx-auto max-w-6xl px-4 pt-28 sm:px-6">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:items-end">
-          <h2 id="close-h" className="text-4xl leading-[1.05] font-bold tracking-[-0.045em] text-balance sm:text-5xl">
+          <h2 id="close-h" data-reveal className="text-4xl leading-[1.05] font-bold tracking-[-0.045em] text-balance sm:text-5xl">
             Liquidators get paid when you lose. <span className="text-label">Rescuers get paid when you don&apos;t.</span>
           </h2>
-          <div>
+          <div data-reveal style={{ ["--d" as string]: 1 }}>
             <p className="text-mute leading-relaxed">
               A rescuer earns its bounty from your prepaid escrow only when the Guard confirms your account came out safer.
             </p>
@@ -284,7 +288,7 @@ export default async function Home() {
       </section>
 
       {/* The name, painted with the morning sky. */}
-      <p aria-hidden className="land-word mt-24 -mb-[0.12em] text-center text-[clamp(4.5rem,21vw,19rem)] leading-[0.9] font-bold tracking-[-0.06em] select-none">
+      <p aria-hidden data-reveal className="land-word mt-24 -mb-[0.12em] text-center text-[clamp(4.5rem,21vw,19rem)] leading-[0.9] font-bold tracking-[-0.06em] select-none">
         PerpChute
       </p>
     </main>
