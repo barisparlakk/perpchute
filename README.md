@@ -80,7 +80,7 @@ Threat model, the eight invariants and the tests that cover each one: [`programs
 |---|---|---|
 | [`programs/ripcord-guard`](programs/ripcord-guard) | Anchor Guard program: Phoenix + Hawkeye CPI, 10 instructions, protocol fee, admin pause | 51 (LiteSVM, some with the real Phoenix and Hawkeye binaries) |
 | [`rescuer/`](rescuer) | Rescuer bot: shadow, fork, replay and demo modes; cancel-first planner; Telegram alerts; SSE events | 39 |
-| [`risk/`](risk) | Risk API (FastAPI) and the replay lab on real Phoenix liquidations | 47 |
+| [`risk/`](risk) | Risk API (FastAPI) and the replay lab on real Phoenix liquidations | 52 |
 | [`web/`](web) | Next.js app: protect, dashboard, shadow explorer, replay lab, rescuers | — |
 | [`packages/shared`](packages/shared) | Types, presets, constants, Guard IDL | — |
 
