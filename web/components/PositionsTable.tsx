@@ -34,7 +34,7 @@ export function PositionsTable({ positions }: { positions: PositionView[] }) {
                 <td>{price(p.markPrice)}</td>
                 <td>{price(p.liqPrice)}</td>
                 <td><Distance d={p.distanceToLiq} /></td>
-                <td className={p.unrealizedPnlUsd >= 0 ? "text-safe" : "text-danger"}>{usd(p.unrealizedPnlUsd, 2)}</td>
+                <td className={p.unrealizedPnlUsd > -0.005 ? "text-safe" : "text-danger"}>{usd(p.unrealizedPnlUsd, 2)}</td>
               </tr>
             ))}
           </tbody>

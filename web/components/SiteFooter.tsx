@@ -30,6 +30,21 @@ export function SiteFooter() {
               Run a rescuer
             </Link>
           </li>
+          <li>
+            <Link href="/feedback" className="hover:text-text inline-flex h-11 items-center transition-colors">
+              Feedback
+            </Link>
+          </li>
+          <li>
+            <a
+              href="https://github.com/barisparlakk/perpchute"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-text inline-flex h-11 items-center transition-colors"
+            >
+              GitHub
+            </a>
+          </li>
         </ul>
       </div>
     </footer>

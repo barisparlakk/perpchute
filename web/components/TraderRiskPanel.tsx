@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { PRESETS, type PresetName } from "@ripcord/shared";
 import type { PlanFallback, TraderView } from "@/lib/types";
-import { pct, usd } from "@/lib/format";
+import { pct, usdAmount } from "@/lib/format";
 import { PlanCard } from "./PlanCard";
 import { PositionsTable } from "./PositionsTable";
 import { RiskGauge } from "./RiskGauge";
@@ -126,8 +126,8 @@ export function TraderRiskPanel({ authority }: { authority: string }) {
           </div>
           <dl className="mt-2 grid grid-cols-3 gap-3 text-sm">
             <Stat label="P(liq 1h)" value={sub.pLiq ? pct(sub.pLiq.h1h) : "—"} hint={sub.pLiq ? undefined : onChainOnly ? "needs Phoenix data · retrying" : pLiqHint(view.riskEngineIssue)} />
-            <Stat label="Collateral" value={usd(sub.effectiveCollateralUsd)} />
-            <Stat label="Maint. margin" value={usd(sub.maintenanceMarginUsd)} />
+            <Stat label="Collateral" value={usdAmount(sub.effectiveCollateralUsd)} />
+            <Stat label="Maint. margin" value={usdAmount(sub.maintenanceMarginUsd)} />
           </dl>
           <p className="text-mute mt-4 text-xs">
             Score = maintenance margin ÷ effective collateral × 1000. Ticks mark the {preset} target ({policy.targetScore}) and trigger (

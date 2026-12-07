@@ -114,7 +114,7 @@ export function ReviewPanel({ build, onDone }: { build: BuildResponse; onDone: (
 
 function AlertsCta() {
   const bot = process.env.NEXT_PUBLIC_TELEGRAM_BOT;
-  if (!bot) return <span className="text-mute text-sm">Risk alerts via Telegram are coming soon.</span>;
+  if (!bot) return <span className="text-mute text-sm">Telegram alerts run in the rescuer bot today; in-app sign-up is coming soon.</span>;
   return (
     <a href={`https://t.me/${bot}`} target="_blank" rel="noreferrer" className="border-line hover:border-mute rounded-full border px-5 py-2.5 text-sm">
       Enable Telegram alerts

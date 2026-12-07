@@ -14,7 +14,7 @@ const DESCRIPTION =
   "A parachute for leveraged traders on Phoenix: an on-chain guard that steps in before liquidation, cancelling risky orders or trimming the position, and only keeps the change if margin health actually improved.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://perpchute.com"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://www.perpchute.com"),
   title: { default: "PerpChute · a parachute for your perp", template: "%s · PerpChute" },
   description: DESCRIPTION,
   applicationName: "PerpChute",
