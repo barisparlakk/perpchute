@@ -60,7 +60,7 @@ export default async function Home() {
   const totalBounty = rescues.reduce((a, r) => a + r.bountyUsdc, 0);
 
   return (
-    <main>
+    <main className="overflow-x-clip">
       {/* Hero: centred on the dawn glow, the four numbers sit on the light (issue #28). */}
       <section aria-labelledby="hero-h" className="dawn relative overflow-hidden">
         <div className="mx-auto flex max-w-6xl flex-col items-center px-4 pt-20 pb-14 text-center sm:px-6 sm:pt-28">
@@ -109,7 +109,7 @@ export default async function Home() {
       {/* At risk now: only when the watchlist has rows, so an empty feed never shows as a broken panel (#28). */}
       {watched.length > 0 && (
         <section aria-labelledby="risk-h" className="relative">
-          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-24 sm:px-6 md:grid-cols-2 md:items-center">
+          <div className="mx-auto grid max-w-6xl grid-cols-1 gap-10 px-4 py-24 sm:px-6 md:grid-cols-2 md:items-center">
             <div>
               <h2 id="risk-h" className="text-balance text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">
                 Closest to liquidation on Phoenix
@@ -130,7 +130,7 @@ export default async function Home() {
 
       {/* A recorded rescue: copy left, the rescue card right. */}
       <section aria-labelledby="rescue-h" className="relative">
-        <div className={`mx-auto grid max-w-6xl gap-10 px-4 pb-24 sm:px-6 md:grid-cols-2 md:items-center ${watched.length > 0 ? "" : "pt-24"}`}>
+        <div className={`mx-auto grid max-w-6xl grid-cols-1 gap-10 px-4 pb-24 sm:px-6 md:grid-cols-2 md:items-center ${watched.length > 0 ? "" : "pt-24"}`}>
           <div>
             <h2 id="rescue-h" className="text-balance text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">
               A rescue, recorded on a mainnet fork
@@ -182,7 +182,7 @@ export default async function Home() {
 
       {/* Replay */}
       <section aria-labelledby="replay-h" className="relative">
-        <div className="mx-auto grid max-w-6xl gap-10 px-4 pb-24 sm:px-6 md:grid-cols-2 md:items-center">
+        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-10 px-4 pb-24 sm:px-6 md:grid-cols-2 md:items-center">
           <div>
             <h2 id="replay-h" className="text-balance text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">
               Replayed on {s.liquidationsInWindow.toLocaleString("en-US")} real liquidations
@@ -229,7 +229,7 @@ export default async function Home() {
 
       {/* Close */}
       <section aria-labelledby="close-h" className="relative">
-        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-20 sm:px-6 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:items-end">
+        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-20 sm:px-6 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:items-end">
           <h2 id="close-h" className="text-balance text-4xl leading-[1.05] font-semibold tracking-[-0.04em] sm:text-5xl">
             Liquidators get paid when you lose. <span className="text-sky">Rescuers get paid when you don&apos;t.</span>
           </h2>
