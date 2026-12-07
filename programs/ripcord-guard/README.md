@@ -1,4 +1,4 @@
-# ripcord-guard
+# ripcord-guard (the PerpChute Guard)
 
 Anchor program that de-risks a Phoenix perps account before it gets liquidated. The trader makes the Guard's **Protection PDA** their Phoenix position authority. Anyone may then call `rescue`, which:
 
@@ -19,7 +19,7 @@ flowchart LR
     owner["Trader wallet<br/>(owner)"]
     rescuer["Rescuer bot<br/>(anyone)"]
 
-    subgraph guard["Ripcord Guard program"]
+    subgraph guard["PerpChute Guard program"]
         protection["Protection PDA<br/>policy · cooldown · counters<br/>= Phoenix position authority"]
         rescue["rescue()<br/>1 at risk? 2 act 3 safer? 4 pay"]
         escrow[("Escrow<br/>USDC ATA of the PDA")]
