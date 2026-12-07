@@ -249,11 +249,24 @@ def live_plan(
     policy: Policy | None = None,
     client=None,
 ) -> RescuePlan:
-    from .data.phoenix import PhoenixClient, trader_pda
+    from .data.phoenix import trader_pda
     from .engine import fetch_sigma, lot_decimals, market_meta
 
-    own = client is None
-    client = client or PhoenixClient(retries=2)
+    if client is None:  # API path: shared client + TTL caches, last good data on a 429 (live.py)
+        from . import live
+
+        tv = live.trader_view(trader_pda(authority, pda_index, sub)).value
+        syms = {str(p.get("symbol")) for p in tv.get("positions", [])}
+        meta = live.market_meta()
+        return plan_from_trader_view(
+            tv, {s: live.sigma(s).value for s in syms}, {s: live.orderbook(s).value for s in syms},
+            policy or PRESETS["balanced"],
+            TraderRef(authority=authority, pda_index=pda_index, subaccount_index=sub),
+            lot_dec={s: int(m["baseLotsDecimals"]) for s, m in meta.items()
+                     if m.get("baseLotsDecimals") is not None},
+            taker_fee={s: float(m.get("takerFee") or 0.0) for s, m in meta.items()},
+        )
+    own = False
     try:
         tv = client.trader_view(trader_pda(authority, pda_index, sub))
         syms = {str(p.get("symbol")) for p in tv.get("positions", [])}

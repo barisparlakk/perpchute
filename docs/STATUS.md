@@ -92,10 +92,11 @@ _Last human sync: —_
   - `/replay/summary` now has `stillOpen12hPct` (optional in `packages/shared` types; conservative 33.24).
   - Fixed P(liq) = 0.0 for every account after a failed σ fetch (Phoenix 429): last good σ → per-market default.
   - `RIPCORD_WATCHLIST_REFS` lets a host get the watchlist as a secret.
+- **Done (Mon Dec 7, D-015, issue #35 P0 1):** Phoenix 429s no longer break `/risk`. A shared client with TTL caches (trader 30 s, σ 5 min, book 10 s); a 429 retries ≤ 3 tries within 3 s, honouring Retry-After; a failed refresh serves the last good answer (≤ 15 min) with `stale: true` and `ageMs` instead of a 503. A trader never seen before still gets a 503 while Phoenix is rate-limiting. 59 tests pass. HF needs a redeploy after the merge.
 - **Next:** read the logger's first false positives (trigger crossed, no liquidation) on Monday for the pitch. M5 could be revisited with the logger's real-account labels after the hackathon.
 - **Blocked:** none.
 - **Needs from others:**
-  - **Humans:** `packages/shared/src/types.ts` changed: optional `ReplaySummary.stillOpen12hPct` (D-014).
+  - **Humans:** `packages/shared/src/types.ts` changed: optional `ReplaySummary.stillOpen12hPct` (D-014); optional `RiskSnapshot.stale` and `ageMs` (D-015, omitted when fresh; the web may show "data from N s ago").
   - **Barış:** decide whether the production Risk API (HF Space) gets a watchlist for `/markets/at-risk`. If yes:
     1. `cd risk && uv run python -m ripcord_risk.at_risk refs` writes `risk/data/watchlist_refs.txt`.
     2. In the Space, go to Settings → Variables and secrets → **New secret**, name `RIPCORD_WATCHLIST_REFS`, and paste the file content.

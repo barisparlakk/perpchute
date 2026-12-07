@@ -242,9 +242,10 @@ def live_snapshot(
     client: PhoenixClient | None = None,
     sigma_fn: Callable[[PhoenixClient, str], float] = fetch_sigma,
 ) -> RiskSnapshot:
-    own = client is None
-    # Few retries on the request path: a user waiting on /risk should get a fast 503, not 30 s.
-    client = client or PhoenixClient(retries=2)
+    ref = TraderRef(authority=authority, pda_index=pda_index, subaccount_index=sub)
+    if client is None:
+        return _live_snapshot_cached(ref)
+    own = False
     try:
         tv = client.trader_view(trader_pda(authority, pda_index, sub))
         syms = {str(p.get("symbol")) for p in tv.get("positions", [])}
@@ -256,3 +257,20 @@ def live_snapshot(
     finally:
         if own:
             client.close()
+
+
+def _live_snapshot_cached(ref: TraderRef) -> RiskSnapshot:
+    """API path (live.py): shared client, TTL caches, last good data when Phoenix rate-limits."""
+    from . import live
+
+    tv = live.trader_view(trader_pda(ref.authority, ref.pda_index, ref.subaccount_index))
+    syms = {str(p.get("symbol")) for p in tv.value.get("positions", [])}
+    sig = {s: live.sigma(s) for s in syms}
+    meta = live.market_meta()
+    dec = {s: int(m["baseLotsDecimals"]) for s, m in meta.items()
+           if m.get("baseLotsDecimals") is not None}
+    snap = snapshot_from_trader_view(tv.value, {s: r.value for s, r in sig.items()}, ref,
+                                     lot_dec=dec)
+    if tv.stale or any(r.stale for r in sig.values()):
+        snap = snap.model_copy(update={"stale": True, "age_ms": tv.age_ms})
+    return snap

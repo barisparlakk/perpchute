@@ -664,3 +664,18 @@ Requests from Agent E (landing page, barisparlakk/perpchute#25).
   - `load_watchlist` now reads `RIPCORD_WATCHLIST_REFS` first: a comma-separated list of `authority:pdaIndex:subaccountIndex`, meant to be set as a host **secret**.
   - `uv run python -m ripcord_risk.at_risk refs [n]` writes it to `risk/data/watchlist_refs.txt` (gitignored): 300 refs, 14.7 kB.
   - Whether production gets a watchlist at all is Barış's call. Without one, the route returns `[]` and the hero falls back to the replay.
+
+## D-015 · 2026-12-07 · Agent C · Phoenix 429s: cached request-path reads, retry with Retry-After, stale answers instead of 503 (`RiskSnapshot.stale?`, `ageMs?`)
+Issue barisparlakk/perpchute#35, P0 item 1. From Hugging Face, `perp-api.phoenix.trade` answers HTTP 429 now and then. Every `/risk` call opened a new client, re-fetched the trader view and 24h of 5m candles per market, slept 1 s + 2 s on a 429 and then returned 503, so the web sat on skeletons.
+- **Shared contract change (backward compatible).** `packages/shared/src/types.ts` `RiskSnapshot` gains `stale?: boolean` and `ageMs?: number`. Both are **omitted** on a fresh answer (never `null`). When present, the answer uses data from before a failed Phoenix refresh: `ageMs` is the age of the trader view in ms.
+  - The web does not have to read them: every other field is unchanged. It can use them for wording such as "Phoenix is rate-limiting us; showing data from N s ago".
+- **Request path (`risk/ripcord_risk/live.py`).** One shared Phoenix client, no disk cache, and per-key TTL caches:
+  - trader view 30 s, order book 10 s, σ 5 min, market meta 1 h (loaded in the background at startup);
+  - when a refresh fails (429, 5xx, network), the last good value is served for up to 15 min and the snapshot is marked stale. A 404 (no Phoenix account) is never masked.
+  - σ uses one quick try. On failure it is the cached σ, else the D-014 fallback (last good σ or the per-market p90 default); either marks the snapshot stale.
+- **Retry (`PhoenixClient`).** At most 3 tries per read. A 429 waits `Retry-After` (delta-seconds) when given, else `0.4 s · 2^k` with 0.5–1.0 jitter, capped at 8 s. No retry starts more than 3 s after the first try, and there is no sleep after the last one. A 429 that survives every try raises `PhoenixRateLimited` (a `PhoenixUnavailable`).
+- **Limits.**
+  - A trader seen for the first time while Phoenix is rate-limiting still gets a 503: there is nothing to fall back on. Smoke test against the real API with the snapshot logger also running: first call 503 after 4.9 s, second 200 in 2.9 s, third 200 from cache in 3 ms. All are inside the web's 8 s timeout.
+  - The at-risk scanner keeps its own client and caches; it does not share these.
+  - Caches are per process (one uvicorn worker on HF).
+- **Tests:** `risk/tests/test_live_cache.py` (httpx `MockTransport`, no network): cache hit, 429 retry with Retry-After, backoff inside the deadline, stale-on-failure, API 200 with `stale` instead of 503, unknown trader still 503, σ failure marks stale.

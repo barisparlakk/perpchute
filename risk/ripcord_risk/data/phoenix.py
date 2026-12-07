@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import random
 import time
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,19 @@ class PhoenixNotFound(PhoenixUnavailable):
     """HTTP 404: e.g. the wallet has no Phoenix trader account."""
 
 
+class PhoenixRateLimited(PhoenixUnavailable):
+    """HTTP 429 after every allowed retry."""
+
+
+def retry_after_s(r: httpx.Response) -> float | None:
+    """Retry-After in seconds (the delta-seconds form only; an HTTP date is ignored)."""
+    v = r.headers.get("Retry-After")
+    try:
+        return max(0.0, float(v)) if v is not None else None
+    except ValueError:
+        return None
+
+
 def api_url() -> str:
     return os.environ.get("PHOENIX_API_URL", DEFAULT_API_URL).rstrip("/")
 
@@ -54,15 +68,36 @@ class PhoenixClient:
         timeout: float = 10.0,
         cache: bool = True,
         retries: int = 5,
+        deadline_s: float | None = None,
+        backoff_s: float = 1.0,
+        transport: httpx.BaseTransport | None = None,
     ):
+        """`retries` = attempts in total. `deadline_s`: never start a retry that would begin later
+        than this many seconds after the first try (request path: the caller is a browser with
+        an 8 s timeout). Backoff on 429/5xx: Retry-After if Phoenix sends it, else
+        backoff_s·2^attempt, times a random 0.5–1.0 jitter so parallel requests spread out."""
         self.base_url = (base_url or api_url()).rstrip("/")
         self.cache = cache
         self.retries = retries
+        self.deadline_s = deadline_s
+        self.backoff_s = backoff_s
         self._http = httpx.Client(
             base_url=self.base_url,
             timeout=timeout,
             headers={"User-Agent": "ripcord-risk/0.1", "Accept": "application/json"},
+            transport=transport,
         )
+
+    def _wait(self, attempt: int, t0: float, hint: float | None = None) -> bool:
+        """Sleep before the next attempt; False when no attempt is left or the deadline is hit."""
+        if attempt + 1 >= self.retries:
+            return False
+        delay = hint if hint is not None else self.backoff_s * 2**attempt * random.uniform(0.5, 1.0)
+        delay = min(delay, 8.0)
+        if self.deadline_s is not None and time.monotonic() - t0 + delay > self.deadline_s:
+            return False
+        time.sleep(delay)
+        return True
 
     def close(self) -> None:
         self._http.close()
@@ -70,14 +105,18 @@ class PhoenixClient:
     def get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         params = {k: v for k, v in (params or {}).items() if v is not None}
         last_exc: Exception | None = None
+        limited = False
+        t0 = time.monotonic()
         for attempt in range(self.retries):
             try:
                 r = self._http.get(path, params=params)
                 if r.status_code == 429 or r.status_code >= 500:
+                    limited = r.status_code == 429
                     last_exc = httpx.HTTPStatusError(
                         f"HTTP {r.status_code}", request=r.request, response=r
                     )
-                    time.sleep(min(1.0 * 2**attempt, 8.0))
+                    if not self._wait(attempt, t0, retry_after_s(r) if limited else None):
+                        break
                     continue
                 if r.status_code >= 400:
                     # 4xx is a request problem, retrying will not help.
@@ -100,8 +139,11 @@ class PhoenixClient:
             except (httpx.HTTPError, ValueError) as e:
                 # Connection resets / DNS hiccups were common from the dev network: back off.
                 last_exc = e
-                time.sleep(min(0.5 * 2**attempt, 8.0))
-        raise PhoenixUnavailable(f"GET {self.base_url}{path} failed: {last_exc}")
+                limited = False
+                if not self._wait(attempt, t0):
+                    break
+        exc = PhoenixRateLimited if limited else PhoenixUnavailable
+        raise exc(f"GET {self.base_url}{path} failed: {last_exc}")
 
     # --- exchange / markets -------------------------------------------------------------------
     def markets(self) -> Any:
