@@ -94,14 +94,15 @@ Each flow is one transaction, signed by the trader's wallet. This is the order `
 
 **Protect:**
 1. Guard `create_protection(policy, pda_index, subaccount_index)`: creates the Protection PDA and escrow ATA.
-2. Guard `fund_escrow(amount)`: optional, for the bounty budget in USDC atoms.
-3. Phoenix `DelegateTrader(newPositionAuthority = Protection PDA)`. TS: `buildDelegateTraderIx({ traderWallet: owner, traderAccount: trader, newPositionAuthority: protection })`.
+2. Phoenix `DelegateTrader(newPositionAuthority = Protection PDA)`. TS: `buildDelegateTraderIx({ traderWallet: owner, traderAccount: trader, newPositionAuthority: protection })`.
+3. Guard `fund_escrow(amount)`: the bounty budget in USDC atoms. Left out when the amount is 0.
 
 No instruction reads another's result: `create_protection` doesn't check the delegation, and Phoenix doesn't need the PDA to exist. So `DelegateTrader → create_protection → fund_escrow` should be equivalent, but **only create-before-delegate has run**: B's `scripts/protect.mts` sends `create_protection` + `DelegateTrader` in one tx, then `fund_escrow`. Bundling them means the trader is never delegated without a Protection, or the reverse.
 
 **Exit:**
 1. Phoenix `DelegateTrader(newPositionAuthority = owner)`.
-2. Guard `close_protection`.
+2. Associated Token `CreateIdempotent` for the owner's USDC account, so the escrow has somewhere to go (a no-op if it exists).
+3. Guard `close_protection`.
 
 To pause without exiting, use `set_active(false)`, which keeps the delegation.
 
