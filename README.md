@@ -6,7 +6,7 @@
 
 PerpChute is a parachute for your perp: liquidation rescue for [Phoenix](https://phoenix.trade) perpetuals on Solana. Before your account is liquidated, PerpChute cancels the orders that add risk or trims the position just enough to get back to safety. An on-chain Guard program checks every rescue, before and after, and pays the rescuer a small bounty. You keep the trade.
 
-**Live site:** [perpchute.com](https://perpchute.com) · **Risk API:** [perpchute-risk on HF](https://barisparlak-perpchute-risk.hf.space/docs) · Built for the Solana *Perps and Prediction Markets* hackathon.
+**Live site:** [perpchute.com](https://perpchute.com) · **Demo video:** [youtu.be/2gALyBf4Leo](https://youtu.be/2gALyBf4Leo) · **Risk API:** [perpchute-risk on HF](https://barisparlak-perpchute-risk.hf.space/docs) · Built for the Solana *Perps and Prediction Markets* hackathon.
 
 ![PerpChute homepage](docs/media/homepage.jpg)
 
@@ -80,11 +80,22 @@ Threat model, the eight invariants and the tests that cover each one: [`programs
 |---|---|---|
 | [`programs/ripcord-guard`](programs/ripcord-guard) | Anchor Guard program: Phoenix + Hawkeye CPI, 10 instructions, protocol fee, admin pause | 51 (LiteSVM, some with the real Phoenix and Hawkeye binaries) |
 | [`rescuer/`](rescuer) | Rescuer bot: shadow, fork, replay and demo modes; cancel-first planner; Telegram alerts; SSE events | 39 |
-| [`risk/`](risk) | Risk API (FastAPI) and the replay lab on real Phoenix liquidations | 52 |
+| [`risk/`](risk) | Risk API (FastAPI) and the replay lab on real Phoenix liquidations | 65 |
 | [`web/`](web) | Next.js app: protect, dashboard, shadow explorer, replay lab, rescuers | — |
 | [`packages/shared`](packages/shared) | Types, presets, constants, Guard IDL | — |
 
+155 tests in all, run by CI on every push to `main`.
+
 "Ripcord" was the project's codename, so code identifiers (`ripcord-guard`, `@ripcord/*`) keep it.
+
+## Built with
+
+- **Phoenix Rise**: [`@ellipsis-labs/rise`](https://www.npmjs.com/package/@ellipsis-labs/rise) in the rescuer and the web app, and `phoenix-rise-ix` for the Guard's CPI into Phoenix. The Guard reads margin through Phoenix's Hawkeye risk engine.
+- **Solana**: Anchor 1.1.2, LiteSVM for tests, Surfpool for the local mainnet fork, `@solana/kit`.
+- **Wallets**: Solana wallet adapter with Solflare.
+- **Web**: Next.js 15 and React 19 on Vercel.
+- **Risk API**: Python, FastAPI, NumPy, pandas and SciPy, on a Hugging Face Space.
+- **Alerts**: Telegram Bot API.
 
 ## Run it
 
