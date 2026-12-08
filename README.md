@@ -6,7 +6,7 @@
 
 PerpChute is a parachute for your perp: liquidation rescue for [Phoenix](https://phoenix.trade) perpetuals on Solana. Before your account is liquidated, PerpChute cancels the orders that add risk or trims the position just enough to get back to safety. An on-chain Guard program checks every rescue, before and after, and pays the rescuer a small bounty. You keep the trade.
 
-**Live site:** [perpchute.com](https://perpchute.com) · **Risk API:** [perpchute-risk on HF](https://barisparlak-perpchute-risk.hf.space/docs) · Built for the Solana *Perps and Prediction Markets* hackathon.
+**Live site:** [perpchute.com](https://perpchute.com) · **Demo video:** [youtu.be/2gALyBf4Leo](https://youtu.be/2gALyBf4Leo) · **Risk API:** [perpchute-risk on HF](https://barisparlak-perpchute-risk.hf.space/docs) · Built for the Solana *Perps and Prediction Markets* hackathon.
 
 ![PerpChute homepage](docs/media/homepage.jpg)
 
