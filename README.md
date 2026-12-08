@@ -6,7 +6,7 @@
 
 PerpChute is a parachute for your perp: liquidation rescue for [Phoenix](https://phoenix.trade) perpetuals on Solana. Before your account is liquidated, PerpChute cancels the orders that add risk or trims the position just enough to get back to safety. An on-chain Guard program checks every rescue, before and after, and pays the rescuer a small bounty. You keep the trade.
 
-**Live site:** [perpchute.com](https://perpchute.com) · **Demo video:** [youtu.be/2gALyBf4Leo](https://youtu.be/2gALyBf4Leo) · **Risk API:** [perpchute-risk on HF](https://barisparlak-perpchute-risk.hf.space/docs) · Built for the Solana *Perps and Prediction Markets* hackathon.
+**Live site:** [www.perpchute.com](https://www.perpchute.com) · **Demo video:** [youtu.be/2gALyBf4Leo](https://youtu.be/2gALyBf4Leo) · **Risk API:** [perpchute-risk on HF](https://barisparlak-perpchute-risk.hf.space/docs) · Built from scratch for the Solana *Perps and Prediction Markets* hackathon (first commit 3 Dec 2026).
 
 ![PerpChute homepage](docs/media/homepage.jpg)
 
@@ -55,7 +55,9 @@ The full diagram, the account contract and the compute units are in [`programs/r
 | Balanced (800) | 33.1% (917) | 45.0% |
 | Aggressive (900) | 14.3% (396) | 55.1% |
 
-Method and caveats: [`docs/DECISIONS.md`](docs/DECISIONS.md) (D-011) and [`risk/DATA.md`](risk/DATA.md). Explore every replayed liquidation in the [Replay lab](https://perpchute.com/replay).
+With the conservative preset, 33.2% of these positions were still open 12 hours after the trigger, and rescuers would have been paid $2,753.71 in bounties over 5,841 rescue steps (simulated).
+
+Method and caveats: [`docs/DECISIONS.md`](docs/DECISIONS.md) (D-011) and [`risk/DATA.md`](risk/DATA.md). Explore every replayed liquidation in the [Replay lab](https://www.perpchute.com/replay).
 
 **Real rescues against the real Phoenix program** (local fork of Solana mainnet):
 
